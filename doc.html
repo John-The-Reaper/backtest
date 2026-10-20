@@ -412,6 +412,19 @@
     .df-col .col-name { font-family: var(--font-mono); color: var(--accent2); width: 100px; flex-shrink: 0; }
     .df-col .col-type { font-family: var(--font-mono); color: var(--warn); width: 80px; flex-shrink: 0; }
     .df-col .col-desc { color: var(--text-muted); }
+    /* Tables de référence des clients data_manager. */
+    .dm-reference { table-layout: fixed; }
+    .dm-reference td,
+    .dm-reference td:first-child,
+    .dm-reference td:nth-child(2) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+    .dm-reference th:first-child { width: 30%; }
+    .dm-reference code { overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -433,12 +446,28 @@
   <a href="#dm-get-many" class="method">get_many</a>
   <a href="#dm-limits">Limites &amp; comportements</a>
 
-  <div class="nav-section">Providers</div>
+  <a href="#dm-catalog">Autres données disponibles</a>
+
+  <div class="nav-section">Providers OHLCV</div>
   <a href="#prov">Vue d'ensemble</a>
   <a href="#prov-base" class="method">Provider (base)</a>
   <a href="#prov-ccxt" class="method">CCXTProvider</a>
   <a href="#prov-yfinance" class="method">YFinanceProvider</a>
   <a href="#prov-ibkr" class="method">IBKRProvider</a>
+  <a href="#prov-alpaca" class="method">AlpacaProvider</a>
+  <a href="#prov-etoro" class="method">EToroProvider</a>
+  <a href="#dm-etoro-coinbase" class="method">Écarts eToro / Coinbase</a>
+
+  <div class="nav-section">Options &amp; données enrichies</div>
+  <a href="#dm-options">Options IBKR</a>
+  <a href="#dm-option-fallbacks" class="method">Compléments Yahoo / Alpaca</a>
+  <a href="#dm-option-standalone" class="method">Options sans IBKR</a>
+  <a href="#dm-greeks" class="method">Greeks &amp; GEX</a>
+  <a href="#dm-market">Cotations &amp; flux</a>
+  <a href="#dm-fundamentals">Fondamentaux &amp; analystes</a>
+  <a href="#dm-ownership">Détention &amp; ventes à découvert</a>
+  <a href="#dm-news">Actualités &amp; dépôts SEC</a>
+  <a href="#dm-macro">Macro, ETF &amp; dérivés</a>
 
   <div class="nav-section">Brokers</div>
   <a href="#bro">Vue d'ensemble</a>
@@ -471,7 +500,7 @@
 
   <h1>backtest-lib <span class="version">v0.1.0</span></h1>
   <p class="subtitle">
-    Librairie locale pour le téléchargement de données de marché (crypto via ccxt, actions via yfinance/IBKR)
+    Librairie locale pour le téléchargement de données de marché (crypto via ccxt, actions via yfinance/IBKR/Alpaca)
     avec cache Feather, backtest vectorisé (vectorbt) et analyse des résultats.
   </p>
 
@@ -483,6 +512,7 @@
 
   <pre><code><span class="cm"># Depuis le dossier du projet</span>
 pip install -e /home/faucheur/code/backtest
+pip install -e "/home/faucheur/code/data_manager[all]"
 
 <span class="cm"># Import dans n'importe quel script</span>
 <span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, CCXTProvider, YFinanceProvider
@@ -498,13 +528,28 @@ pip install -e /home/faucheur/code/backtest
 
   <!-- ══════════════════════════════════════════════ DATA MANAGER -->
   <h2 id="dm">DataManager</h2>
+  <p class="subtitle">Référence du paquet <code>market-data-manager</code> — mise à jour le 13 octobre 2026 à partir du code local.</p>
+  <p>Python 3.11+ ; dépendances communes : pandas, PyArrow, Pydantic et Rich.
+  Les extras <code>ccxt</code>, <code>yfinance</code>, <code>ibkr</code>, <code>alpaca</code> et <code>coinbase</code>
+  installent les intégrations optionnelles ; <code>all</code> les regroupe et <code>dev</code> ajoute les outils de développement.
+  Pour une installation ciblée : <code>pip install -e "/home/faucheur/code/data_manager[yfinance,ibkr]"</code>.
+  Les classes de providers sont importées à la demande.</p>
+  <div class="note"><strong>Vérifier le paquet importé</strong>
+  Depuis le 13 octobre 2026, backtest dépend du paquet voisin <code>../data_manager</code> en editable via uv.
+  L’ancienne copie est conservée sous <code>backtest/legacy/data_manager</code>, exclue du paquet installé.
+  Depuis backtest : <code>uv sync --locked</code>, puis
+  <code>uv run --locked python -c "import data_manager; print(data_manager.__file__)"</code>.
+  Le chemin doit pointer dans <code>/home/faucheur/code/data_manager</code>.
+  Python 3.12 et <code>uv.lock</code> fixent l’environnement backtest ; les deux dossiers doivent rester voisins.
+  Les conventions Codex sont dans les fichiers <code>AGENTS.md</code> des deux projets ;
+  le skill d’acquisition est partagé sous <code>.agents/skills/data-manager</code>.</div>
   <div class="class-block">
     <div class="class-title">class DataManager</div>
     <div class="class-import">from data_manager import DataManager</div>
     <p class="class-desc">
-      Façade unique au-dessus de plusieurs sources de données OHLCV (ccxt, yfinance, IBKR).
+      Façade OHLCV au-dessus de plusieurs sources (ccxt, yfinance, IBKR, Alpaca).
       Délègue le téléchargement à un <a href="#prov">Provider</a> et persiste les résultats dans un cache local Feather.
-      Récupération incrémentale : seuls les intervalles non couverts par le cache sont demandés au provider.
+      Récupération incrémentale : seuls les intervalles manquants aux bords du cache sont demandés au provider. Les autres clients du paquet (options, news, fondamentaux, flux) s’utilisent directement et ne passent pas par cette façade ni par son cache Feather.
     </p>
   </div>
 
@@ -522,7 +567,7 @@ pip install -e /home/faucheur/code/backtest
         <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
         <tr>
           <td>provider <span class="required">requis</span></td><td>Provider</td>
-          <td>Instance d'un provider concret : <a href="#prov-ccxt">CCXTProvider</a>, <a href="#prov-yfinance">YFinanceProvider</a>, <a href="#prov-ibkr">IBKRProvider</a>, ou un provider custom (voir <a href="#prov-base">Provider</a>).</td>
+          <td>Instance d'un provider concret : <a href="#prov-ccxt">CCXTProvider</a>, <a href="#prov-yfinance">YFinanceProvider</a>, <a href="#prov-ibkr">IBKRProvider</a>, <a href="#prov-alpaca">AlpacaProvider</a>, ou un provider custom (voir <a href="#prov-base">Provider</a>).</td>
           <td>—</td>
         </tr>
         <tr>
@@ -552,7 +597,7 @@ dm <span class="op">=</span> DataManager(YFinanceProvider())                    
       </p>
       <table>
         <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
-        <tr><td>symbol <span class="required">requis</span></td><td>str</td><td>Identifiant accepté par le provider. Ex : <code>"BTC/USDT"</code> (ccxt), <code>"MSTR"</code> (yfinance), <code>"AAPL"</code> ou <code>ib_insync.Contract</code> (ibkr).</td><td>—</td></tr>
+        <tr><td>symbol <span class="required">requis</span></td><td>str</td><td>Identifiant accepté par le provider. Ex : <code>"BTC/USDT"</code> (ccxt), <code>"MSTR"</code> (yfinance), <code>"AAPL"</code> (ibkr). Le cache du manager attend un symbole texte.</td><td>—</td></tr>
         <tr><td>timeframe <span class="required">requis</span></td><td>str</td><td>Résolution des bougies. Format propre à chaque provider — voir leurs sections respectives.</td><td>—</td></tr>
         <tr>
           <td>start <span class="required">requis</span></td><td>str | int | float | datetime</td>
@@ -592,8 +637,8 @@ df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span c
     </div>
     <div class="method-body">
       <p class="method-desc">
-        Version batch de <code>get</code>. Avec <code>max_workers &gt; 1</code>, les téléchargements sont parallélisés via <code>ThreadPoolExecutor</code> ;
-        chaque worker reçoit une <code>deepcopy</code> du provider pour ne pas partager l'état interne (sessions HTTP, cache markets ccxt, etc.).
+        Version multi-symboles de <code>get</code>. Si le provider expose <code>fetch_many</code> (Alpaca), les symboles ayant les mêmes plages manquantes sont regroupés en lots de <code>provider.batch_size</code> (25 pour Alpaca). Avec <code>max_workers &gt; 1</code>, les téléchargements sont parallélisés via <code>ThreadPoolExecutor</code> ;
+        chaque tâche parallèle reçoit une <code>deepcopy</code> du provider pour ne pas partager l'état interne (sessions HTTP, cache markets ccxt, etc.).
         Une barre de progression <code>rich</code> est affichée pendant l'exécution.
       </p>
       <table>
@@ -602,7 +647,7 @@ df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span c
         <tr><td>timeframe <span class="required">requis</span></td><td>str</td><td>Timeframe commun à tous les symboles.</td><td>—</td></tr>
         <tr><td>start <span class="required">requis</span></td><td>str | int | float | datetime</td><td>Date ou durée glissante (cf. <a href="#dm-get">get</a>).</td><td>—</td></tr>
         <tr><td>end <span class="optional">optionnel</span></td><td>str | int | float | datetime</td><td>Date de fin, ou <code>None</code> pour utiliser <code>start</code> comme durée.</td><td><code>None</code></td></tr>
-        <tr><td>max_workers <span class="optional">optionnel</span></td><td>int</td><td>Threads parallèles. <code>1</code> = séquentiel. Recommandé : 4–8 selon la limite de taux du provider.</td><td><code>1</code></td></tr>
+        <tr><td>max_workers <span class="optional">optionnel</span></td><td>int</td><td>Threads parallèles. <code>1</code> = séquentiel. À adapter au provider ; conserver <code>1</code> pour les gros téléchargements IBKR, dont le pacing est partagé par compte.</td><td><code>1</code></td></tr>
         <tr><td>validate <span class="optional">optionnel</span></td><td>bool</td><td>Valide chaque symbole avant le batch.</td><td><code>True</code></td></tr>
       </table>
       <div class="returns">
@@ -623,7 +668,7 @@ btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code
         <tr><th>Sujet</th><th>Comportement</th></tr>
         <tr>
           <td><strong>Cache incrémental</strong></td>
-          <td>Le cache vérifie si la plage demandée est déjà couverte. Si oui, retour direct sans appel réseau. Sinon, seuls les intervalles manquants <em>aux bords</em> (avant <code>min</code>, après <code>max</code> du cache) sont demandés au provider. Les trous internes ne sont pas comblés (hypothèse : séries continues pour un timeframe donné).</td>
+          <td>Le cache vérifie si la plage demandée est déjà couverte. Si oui, aucune requête de bougies ; <code>validate=True</code> peut néanmoins déclencher un appel réseau avant la lecture du cache. Sinon, seuls les intervalles manquants <em>aux bords</em> (avant <code>min</code>, après <code>max</code> du cache) sont demandés au provider. Les trous internes ne sont pas comblés (hypothèse : séries continues pour un timeframe donné).</td>
         </tr>
         <tr>
           <td><strong>Cache partagé par (symbol, timeframe, source)</strong></td>
@@ -631,15 +676,15 @@ btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code
         </tr>
         <tr>
           <td><strong>Tolérance bougie en cours</strong></td>
-          <td>Le dernier intervalle est considéré couvert si le cache se termine à moins d'un timeframe de l'instant présent — évite de retélécharger une bougie en formation. Calculé via <code>parse_timeframe</code> de ccxt quand le provider est un <code>CCXTProvider</code>, sinon désactivé.</td>
+          <td>Le dernier intervalle est considéré couvert si le cache se termine à moins d'un timeframe de l'instant présent — évite de retélécharger une bougie en formation. Calculé via <code>parse_timeframe</code> pour ccxt. Pour la source <code>yfinance</code> non ajustée : 1d, 5d, 1w/1wk, 1mo (31 jours) et 3mo (93 jours). Tolérance nulle pour les autres cas, y compris <code>yfinance_adjusted</code>.</td>
         </tr>
         <tr>
           <td><strong>Durées glissantes</strong></td>
           <td>Quand <code>end=None</code>, <code>start</code> est parsé comme une durée. Formats acceptés : <code>"30min"</code>, <code>"6h"</code>, <code>"7j"</code> / <code>"14d"</code>, <code>"2w"</code>, <code>"3mois"</code>, <code>"1an"</code> / <code>"2y"</code>. Espaces tolérés. 1 mois = 30 jours fixes, 1 an = 365 jours fixes.</td>
         </tr>
         <tr>
-          <td><strong>Erreurs en mode parallèle</strong></td>
-          <td>Avec <code>max_workers &gt; 1</code>, tous les symboles sont tentés avant remontée d'erreur. Si au moins un échoue, un <code>RuntimeError</code> est levé à la fin avec la liste des symboles en échec ; les résultats partiels ne sont pas retournés.</td>
+          <td><strong>Erreurs dans get_many</strong></td>
+          <td>Les erreurs de téléchargement sont regroupées, en séquentiel comme en parallèle ; une erreur de validation préalable peut interrompre immédiatement l’appel. Si au moins un échoue, un <code>RuntimeError</code> est levé à la fin avec la liste des symboles en échec ; les résultats partiels ne sont pas retournés.</td>
         </tr>
         <tr>
           <td><strong>Timeframes</strong></td>
@@ -651,11 +696,26 @@ btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code
 
   <hr />
 
+
+  <h3 id="dm-catalog">Choisir le bon point d’entrée</h3>
+  <p><code>DataManager.get()</code> et <code>get_many()</code> renvoient des DataFrames OHLCV.
+  Les modules spécialisés ci-dessous renvoient des modèles normalisés, des listes/tuples ou des flux asynchrones.
+  Ils n’ajoutent pas de colonnes au DataFrame du backtest et n’héritent pas automatiquement du cache Feather.</p>
+<table class="dm-reference"><tr><th>Besoin</th><th>Point d’entrée</th></tr>
+<tr><td>Bougies historiques et cache</td><td><a href="#prov">DataManager + Provider</a></td></tr>
+<tr><td>Chaînes d’options, compléments, Greeks et GEX</td><td><a href="#dm-options">data_manager.ibkr</a> / <a href="#dm-option-fallbacks">data_manager.options</a></td></tr>
+<tr><td>Trades, bid/ask, carnets et comptes Coinbase</td><td><a href="#dm-market">data_manager.alpaca / coinbase / quotes</a></td></tr>
+<tr><td>Résultats, états financiers, estimations et consensus</td><td><a href="#dm-fundamentals">data_manager.sec / fmp / finnhub / fundamentals</a></td></tr>
+<tr><td>Détention, insiders, short interest, disponibilité à l’emprunt</td><td><a href="#dm-ownership">data_manager.ownership / sec / finra / alpaca</a></td></tr>
+<tr><td>Actualités et dépôts réglementaires</td><td><a href="#dm-news">data_manager.news / alpaca</a></td></tr>
+<tr><td>Séries macro, flux ETF et contrats perpétuels</td><td><a href="#dm-macro">data_manager.fred / etf / derivatives</a></td></tr>
+</table>
+
   <!-- ══════════════════════════════════════════════ PROVIDERS -->
   <h2 id="prov">Providers</h2>
   <div class="class-block">
     <div class="class-title">module data_manager.providers</div>
-    <div class="class-import">from data_manager import CCXTProvider, YFinanceProvider, IBKRProvider</div>
+    <div class="class-import">from data_manager import CCXTProvider, YFinanceProvider, IBKRProvider, AlpacaProvider</div>
     <p class="class-desc">
       Chaque provider encapsule l'accès à une source de données et expose une interface uniforme
       (<code>name</code>, <code>fetch</code>, <code>validate</code>) consommée par <a href="#dm">DataManager</a>.
@@ -736,14 +796,14 @@ btc <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span 
   <div class="method-card">
     <div class="method-header">
       <div class="method-sig">
-        <span class="fn-name">YFinanceProvider</span>()
+        <span class="fn-name">YFinanceProvider</span>(*, adjusted=False)
       </div>
     </div>
     <div class="method-body">
       <p class="method-desc">Provider actions / ETF / indices via <code>yfinance</code>. Requiert <code>pip install yfinance</code>.</p>
       <table>
         <tr><th>Champ</th><th>Type</th><th>Description</th></tr>
-        <tr><td><code>name</code></td><td>str</td><td><code>"yfinance"</code></td></tr>
+        <tr><td><code>name</code></td><td>str</td><td><code>"yfinance"</code> par défaut, <code>"yfinance_adjusted"</code> avec <code>adjusted=True</code> : les caches sont séparés.</td></tr>
       </table>
       <p class="method-desc" style="margin-top: 12px;">
         <strong>Timeframes supportés</strong> :
@@ -753,9 +813,10 @@ btc <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span 
       <pre><code>dm <span class="op">=</span> DataManager(YFinanceProvider())
 df <span class="op">=</span> dm.get(<span class="str">"MSTR"</span>, <span class="str">"1d"</span>, <span class="str">"2023-01-01"</span>, <span class="str">"2024-12-31"</span>)</code></pre>
       <div class="warn-box">
-        <strong>Limites yfinance</strong>
+        <strong>Prix ajustés et limites yfinance</strong>
         <ul style="margin-left: 18px; margin-top: 6px;">
-          <li>Les intraday (<code>&lt;1d</code>) sont limités à ~60 jours d'historique.</li>
+          <li><code>adjusted=False</code> conserve <code>auto_adjust=False</code> ; <code>True</code> active l’ajustement yfinance. Les bornes quotidiennes et supérieures sont normalisées avant téléchargement, puis filtrées sur la plage demandée.</li>
+          <li>La profondeur intraday dépend de l’intervalle et de Yahoo ; une longue plage ne garantit pas un historique complet.</li>
           <li>Le volume peut être <code>0</code> pour les indices.</li>
         </ul>
       </div>
@@ -767,11 +828,11 @@ df <span class="op">=</span> dm.get(<span class="str">"MSTR"</span>, <span class
   <div class="method-card">
     <div class="method-header">
       <div class="method-sig">
-        <span class="fn-name">IBKRProvider</span>(<span class="param-name">host</span><span class="op">=</span><span class="str">"127.0.0.1"</span>, <span class="param-name">port</span><span class="op">=</span><span class="nb">4002</span>, <span class="param-name">client_id</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">what_to_show</span><span class="op">=</span><span class="str">"TRADES"</span>, <span class="param-name">use_rth</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">timeout</span><span class="op">=</span><span class="nb">15.0</span>)
+        <span class="fn-name">IBKRProvider</span>(<span class="param-name">host</span><span class="op">=</span><span class="str">"127.0.0.1"</span>, <span class="param-name">port</span><span class="op">=</span><span class="nb">4002</span>, <span class="param-name">client_id</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">what_to_show</span><span class="op">=</span><span class="str">"TRADES"</span>, <span class="param-name">use_rth</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">timeout</span><span class="op">=</span><span class="nb">15.0</span>, min_request_interval<span class="op">=</span><span class="nb">10.0</span>)
       </div>
     </div>
     <div class="method-body">
-      <p class="method-desc">Provider Interactive Brokers via <code>ib_insync</code>. Requiert TWS ou IB Gateway lancé et logué, avec API socket activée.</p>
+      <p class="method-desc">Provider Interactive Brokers via <code>ib_async</code>. Requiert TWS ou IB Gateway lancé et logué, avec API socket activée.</p>
       <table>
         <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
         <tr><td>host</td><td>str</td><td>Hôte du socket TWS/Gateway.</td><td><code>"127.0.0.1"</code></td></tr>
@@ -780,6 +841,7 @@ df <span class="op">=</span> dm.get(<span class="str">"MSTR"</span>, <span class
         <tr><td>what_to_show</td><td>str</td><td>Type de barre : <code>"TRADES"</code>, <code>"MIDPOINT"</code>, <code>"BID"</code>, <code>"ASK"</code>…</td><td><code>"TRADES"</code></td></tr>
         <tr><td>use_rth</td><td>bool</td><td><code>True</code> = heures de marché régulières uniquement.</td><td><code>True</code></td></tr>
         <tr><td>timeout</td><td>float</td><td>Timeout connexion socket (secondes).</td><td><code>15.0</code></td></tr>
+        <tr><td>min_request_interval</td><td>float</td><td>Espacement des requêtes historiques par instance, en secondes. Le pacing du compte reste partagé entre workers.</td><td><code>10.0</code></td></tr>
       </table>
       <p class="method-desc" style="margin-top: 12px;">
         <strong>Timeframes supportés</strong> :
@@ -789,7 +851,7 @@ df <span class="op">=</span> dm.get(<span class="str">"MSTR"</span>, <span class
       </p>
       <p class="method-desc">
         <strong>Symboles</strong> : par défaut, le symbole est résolu en <code>Stock(symbol, "SMART", "USD")</code>. Pour futures / forex / options,
-        passer un objet <code>ib_insync.Contract</code> directement comme <code>symbol</code>.
+        <code>IBKRProvider.fetch</code> accepte directement un objet <code>ib_async.Contract</code>. Cette possibilité ne s’étend pas à <code>DataManager.get</code>, dont la clé de cache attend une chaîne de caractères.
       </p>
       <pre><code><span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, IBKRProvider
 
@@ -798,13 +860,312 @@ dm <span class="op">=</span> DataManager(prov)
 df <span class="op">=</span> dm.get(<span class="str">"AAPL"</span>, <span class="str">"1h"</span>, <span class="str">"30d"</span>)</code></pre>
       <div class="note">
         <strong>Connexion persistante</strong>
-        Une seule connexion socket est réutilisée entre les <code>fetch</code>. En mode parallèle (<code>get_many</code>),
+        Les grandes plages sont découpées par timeframe et leur début est borné au premier historique disponible du contrat. <code>disconnect()</code> ferme explicitement la connexion. Une seule connexion socket est réutilisée entre les <code>fetch</code>. En mode parallèle (<code>get_many</code>),
         chaque worker reçoit un provider via <code>deepcopy</code> qui crée une nouvelle instance non connectée avec un <code>client_id</code> différent.
       </div>
     </div>
   </div>
 
   <hr />
+
+
+<h3 id="prov-alpaca">AlpacaProvider</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">AlpacaProvider(api_key=None, secret_key=None, feed="sip", adjustment="split")</div></div><div class="method-body">
+<p>Provider OHLCV actions US. Extra <code>alpaca</code>. Les clés peuvent être passées au constructeur ou lues dans
+<code>APCA_API_KEY_ID</code> / <code>APCA_API_SECRET_KEY</code> (aliases <code>ALPACA_API_KEY</code> / <code>ALPACA_SECRET_KEY</code>).</p>
+<table class="dm-reference"><tr><th>Réglage</th><th>Comportement du code</th></tr>
+<tr><td>Timeframes</td><td><code>1m</code> à <code>59m</code>, <code>1h</code> à <code>23h</code>, <code>1d</code>, <code>1w</code>, <code>1mo</code> à <code>12mo</code>.</td></tr>
+<tr><td>Batch</td><td><code>fetch_many(symbols, timeframe, start_ms, end_ms)</code> est utilisé automatiquement par le manager ; lots de 25 symboles.</td></tr>
+<tr><td>Feed</td><td><code>sip</code> par défaut ; le provider borne systématiquement la fin à maintenant − 16 minutes. <code>iex</code> peut être demandé explicitement. L’accès effectif aux feeds dépend du compte.</td></tr>
+<tr><td>Ajustement et cache</td><td><code>split</code> par défaut. La source de cache reste <code>alpaca</code> : feed et adjustment ne font pas partie de la clé. Utiliser des répertoires distincts et reconstruire les données affectées après un split.</td></tr>
+<tr><td>Séances</td><td>Les données intraday peuvent inclure les séances étendues ; filtrer si le backtest attend uniquement la séance régulière.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">from</span> data_manager <span class="kw">import</span> AlpacaProvider, DataManager
+
+dm <span class="op">=</span> DataManager(AlpacaProvider(), data_dir<span class="op">=</span><span class="str">&quot;</span><span class="str">data/alpaca_sip_split</span><span class="str">&quot;</span>)
+bars <span class="op">=</span> dm<span class="op">.</span>get_many([<span class="str">&quot;</span><span class="str">AAPL</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">MSFT</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>], <span class="str">&quot;</span><span class="str">1d</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">1an</span><span class="str">&quot;</span>)</code></pre>
+</div></div>
+<hr />
+<h3 id="prov-etoro">EToroProvider</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">EToroProvider(api_key=None, user_key=None, *, side="bid", timeout=15.0, page_size=2000, min_request_interval=0.6, max_retries=3, max_pages=10000)</div></div>
+<div class="method-body"><p>Provider OHLCV de l’API publique eToro, ajouté le 10 octobre 2026. Aucun SDK supplémentaire.
+Résout le symbole exact en identifiant d’instrument, suit les curseurs, puis trie et déduplique les bougies.
+Intervalles : <code>1m</code>, <code>5m</code>, <code>10m</code>, <code>15m</code>, <code>30m</code>, <code>1h</code>, <code>4h</code>, <code>1d</code>, <code>1w</code>.</p>
+<table class="dm-reference"><tr><th>Configuration</th><th>Comportement</th></tr>
+<tr><td>Authentification</td><td><code>ETORO_API_KEY</code> (application) + <code>ETORO_USER_KEY</code> (utilisateur).
+Autres conventions acceptées : <code>ETORO_PUBLIC_KEY</code> (application) + <code>ETORO_PRIVATE_KEY</code> (token utilisateur), ou <code>ETORO_PUBLIC_KEY</code> + <code>ETORO_API_KEY</code> (utilisateur).
+La clé publique est prioritaire côté application. Côté utilisateur : <code>ETORO_USER_KEY</code>, puis <code>ETORO_PRIVATE_KEY</code>, puis <code>ETORO_API_KEY</code> si la clé publique existe. Les paramètres explicites priment sur l’environnement. Charger ou exporter les variables avant de lancer Python ; aucun chargement automatique de .zshrc/.env.</td></tr>
+<tr><td>Prix et cache</td><td><code>bid</code> ou <code>ask</code> ; sources distinctes <code>etoro_bid</code> et <code>etoro_ask</code>.
+Le côté <code>both</code> est exclu de cette interface à une seule série OHLCV. Les volumes absents restent NaN.</td></tr>
+<tr><td>Pagination et erreurs</td><td>Jusqu’à 2 000 bougies par page, pacing partagé entre les copies de get_many,
+backoff sur 429 et certains 5xx avec prise en compte de Retry-After. Un curseur bloqué, une réponse incohérente ou max_pages atteint lève
+<code>data_manager.providers.etoro_provider.EToroDataError</code> avant sauvegarde d’un historique incomplet.</td></tr>
+<tr><td>Disponibilité</td><td>La profondeur de l’historique et l’accès dépendent de l’instrument et des permissions des clés.
+<code>provider.get_coverage(symbol)</code> expose les bornes, le nombre de bougies et la date de chargement par intervalle ; une plage récente peut être vide si le chargement eToro est ancien. La plage demandée n’est pas décalée.
+Les bougies reflètent les prix eToro du côté choisi.</td></tr></table>
+<pre><code data-language="python">from data_manager import DataManager, EToroProvider
+
+provider = EToroProvider(side=&quot;bid&quot;)
+coverage = provider.get_coverage(&quot;AAPL&quot;)
+print(coverage[&quot;intervals&quot;])  # firstCandle, lastCandle, candles, loadedAt
+manager = DataManager(provider)
+bars = manager.get(&quot;AAPL&quot;, &quot;1d&quot;, &quot;30d&quot;)</code></pre>
+<p>Depuis <code>/home/faucheur/code/data_manager</code>, lancer l’exemple avec l’environnement du projet :
+<code>uv run python examples/etoro_ohlcv.py AAPL --coverage</code>, puis
+<code>uv run python examples/etoro_ohlcv.py AAPL --period 30d</code>.
+Depuis backtest, utiliser son environnement uv ; la copie historique est désormais archivée hors du chemin d’import.</p>
+<p><strong>Validation réelle du 10 octobre 2026 :</strong> clés <code>ETORO_PUBLIC_KEY</code> + <code>ETORO_PRIVATE_KEY</code>,
+AAPL résolu en instrument 1001, 12 bougies journalières sur les 30 derniers jours,
+relecture identique du cache Feather et pagination ask avec deux bougies par page.
+À cette date, la dernière bougie journalière AAPL disponible était le <strong>27 septembre 2026 à 21:00 UTC</strong>,
+chargement au 29 septembre. Ce constat est propre à cet instrument et cet intervalle ; consulter la couverture avant toute analyse récente.</p>
+<p><strong>Périmètre :</strong> historique, couverture et snapshots REST bid/ask via <code>get_rates(("BTC", "ETH"))</code>.
+Les rates retournent les valeurs brutes et le timestamp source, sans profondeur négociable ni cache OHLCV.
+Le provider ne propose pas encore de flux WebSocket eToro ni d’envoi d’ordres.
+Des bougies bid/ask historiques ne démontrent pas qu’un arbitrage était exécutable.</p>
+<p>Références : <a href="https://api-portal.etoro.com/api-reference/data/get-price-candles-for-an-instrument">bougies</a>,
+<a href="https://api-portal.etoro.com/core/getting-started/authentication">authentification</a>.</p></div></div>
+<h3 id="dm-etoro-coinbase">Étudier un écart de prix eToro / Coinbase</h3>
+<p>Comparer, pour un même actif et une même devise, le prix ask d’achat sur une plateforme au prix bid de vente sur l’autre,
+avec des cotations fraîches et une quantité réellement négociable. Le spread est déjà inclus dans cette comparaison bid/ask.</p>
+<pre><code>Résultat estimé = quantité × (bid de vente − ask d’achat)
+                 − commissions des deux opérations
+                 − glissement, change et coût de rééquilibrage</code></pre>
+<p>Le client Coinbase du paquet dispose d’un flux de données public et de <code>fetch_product_book(product_id)</code> (asynchrone).
+Le flux WebSocket eToro reste à implémenter ; les snapshots REST des deux plateformes peuvent déjà être comparés en parallèle.
+Aucun moteur d’exécution eToro / Coinbase n’est fourni. Les deux ordres ne sont pas atomiques :
+un échec ou une exécution partielle laisse une exposition au marché.</p>
+<pre><code>cd /home/faucheur/code/data_manager
+uv run python examples/etoro_coinbase_quotes.py --samples 12 --interval 3
+# Frais par opération : remplacer ces valeurs illustratives par les frais du compte.
+uv run python examples/etoro_coinbase_quotes.py --samples 12 --interval 3 \
+  --etoro-fee-bps 100 --coinbase-fee-bps 60 --buffer-bps 10 \
+  --output reports/ma-comparaison.jsonl</code></pre>
+<p><code>data_manager.quote_comparison.sample_quotes</code> compare BTC/USD et ETH/USD.
+Les frais absents donnent un gain net inconnu. Les prix anciens (plus de 5 s), futurs (tolérance 1 s),
+ou dont les timestamps source diffèrent de plus de 2 s sont exclus du résumé valide ; ces seuils sont configurables.
+Le JSONL conserve les erreurs, les timestamps source/réception et les quantités Coinbase au meilleur prix.
+Les résultats restent indicatifs : aucune quantité négociable eToro n’est connue et aucune exécution n’est testée.</p>
+<p><strong>Observation du 10 octobre 2026, 10:05:42–10:06:17 UTC :</strong> 12 mesures par actif,
+24 comparaisons fraîches sur environ 35 s. Meilleurs écarts bruts Coinbase → eToro :
+0,563 bps (BTC) et 0,913 bps (ETH), soit respectivement 0,00563 % et 0,00913 %.
+Aucun écart brut positif dans l’autre sens. Le scénario illustratif 100/60/10 bps ne donne aucune estimation nette positive ;
+les frais réels restent inconnus. Traces dans <code>data_manager/reports/etoro-coinbase-quotes-2026-10-10.jsonl</code>.
+Cette fenêtre courte ne permet pas de conclure sur toutes les conditions de marché.</p>
+<p>Une étude avec des fonds et des actifs déjà présents sur les deux plateformes évite un transfert à chaque opération,
+mais doit compter le rééquilibrage des stocks. Acheter, transférer puis vendre ne verrouille pas l’écart de prix :
+eToro annonce jusqu’à cinq jours ouvrés de traitement vers son wallet, avec des frais de 2 % (minimum 1 $, maximum 100 $),
+auxquels s’ajoutent les frais blockchain. Les CFD ne représentent pas des cryptos transférables.</p>
+<p>Les frais de trading dépendent du compte et des barèmes en vigueur.
+Les conditions de l’API eToro, partie V §1.2, interdisent notamment le scalping et l’exploitation de la latence ou du timing.
+Cela ne démontre pas que tout arbitrage est interdit, mais ne permet pas de supposer qu’un robot exploitant ces écarts soit autorisé.</p>
+<p>Sources consultées le 10 octobre 2026 :
+<a href="https://builders.etoro.com/products/market-data-realtime">cotations eToro</a>,
+<a href="https://www.etoro.com/trading/fees/">frais eToro</a>,
+<a href="https://help.coinbase.com/en/coinbase/trading-and-funding/advanced-trade/advanced-trade-fees">frais Coinbase Advanced</a>,
+<a href="https://www.etoro.com/crypto/coin-transfer/">transferts eToro</a>,
+<a href="https://www.etoro.com/wp-content/uploads/2026/03/Master_eToro_Builders_Economy_Terms_17-Feb-2026-clean_R.pdf">conditions API eToro</a>.</p>
+<h2 id="dm-options">Chaînes d’options IBKR</h2>
+<p><code>IBKRDataClient</code> est un client asynchrone distinct du provider OHLCV. Il utilise <code>ib_async</code>
+et une session TWS/IB Gateway. Le contexte <code>async with</code> ouvre puis ferme la connexion.</p>
+<div class="method-card"><div class="method-header"><div class="method-sig">from data_manager.ibkr import IBKRDataClient, IBKRSettings, OptionChainSelection</div></div><div class="method-body"><table class="dm-reference"><tr><th>Appel / modèle</th><th>Utilisation</th></tr>
+<tr><td><code>IBKRSettings.from_env()</code></td><td>Lit les suffixes <code>HOST</code>, <code>PORT</code>, <code>CLIENT_ID</code>, <code>ACCOUNT</code>, <code>READONLY</code>, <code>MARKET_DATA_TYPE</code>, <code>CONNECT_TIMEOUT</code>, <code>SNAPSHOT_WAIT</code>, <code>BATCH_SIZE</code> et <code>QUALIFICATION_BATCH_SIZE</code>, tous préfixés par <code>IBKR_</code>.</td></tr>
+<tr><td>Valeurs par défaut</td><td>Hôte <code>127.0.0.1</code>, port <code>4002</code>, client ID <code>31</code>, lecture seule, données <code>live</code>, attente de snapshot 2 s, lots de 40 snapshots et 100 qualifications.</td></tr>
+<tr><td><code>await collect_option_chain(symbol, selection=...)</code></td><td>Résout le sous-jacent, sélectionne et qualifie les contrats, puis collecte un <code>OptionChainSnapshot</code>.</td></tr>
+<tr><td><code>OptionChainSelection</code></td><td><code>max_expiries=6</code>, <code>min_days_to_expiry=0</code>, <code>strike_range_pct=0.25</code>, calls et puts, exchange <code>SMART</code>. <code>target_event_date</code> ajoute l’échéance disponible juste avant et jusqu’à deux après l’événement : le total peut dépasser <code>max_expiries</code>.</td></tr>
+<tr><td>Autres méthodes async</td><td><code>resolve_stock</code>, <code>resolve_isin</code>, <code>get_historical_bars</code>, <code>get_underlying_quote</code>, <code>snapshot_underlyings</code>, <code>discover_option_chain</code>, <code>get_option_chain</code>, <code>snapshot_options</code>.</td></tr>
+<tr><td>Qualité et sérialisation</td><td><code>chain.completeness</code> donne les taux de présence par champ ; <code>option.missing_fields</code> liste les absences. Les modèles Pydantic gelés exposent <code>model_dump(mode="json")</code> et <code>model_dump_json()</code>.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.ibkr <span class="kw">import</span> (
+    IBKRDataClient, IBKRSettings, MarketDataType, OptionChainSelection,
+)
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    settings <span class="op">=</span> IBKRSettings<span class="op">.</span>from_env()<span class="op">.</span>model_copy(
+        update<span class="op">=</span>{<span class="str">&quot;</span><span class="str">market_data_type</span><span class="str">&quot;</span>: MarketDataType<span class="op">.</span>DELAYED}
+    )
+    selection <span class="op">=</span> OptionChainSelection(
+        max_expiries<span class="op">=</span><span class="nb">1</span>, min_days_to_expiry<span class="op">=</span><span class="nb">1</span>, strike_range_pct<span class="op">=</span><span class="nb">0.05</span>,
+    )
+    <span class="kw">async</span> <span class="kw">with</span> IBKRDataClient(settings) <span class="kw">as</span> client:
+        chain <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>collect_option_chain(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, selection<span class="op">=</span>selection)
+    print(chain<span class="op">.</span>completeness)
+    <span class="kw">return</span> chain
+
+chain <span class="op">=</span> asyncio<span class="op">.</span>run(main())</code></pre>
+<p>Dans un notebook ayant déjà une boucle événementielle, utiliser <code>chain = await main()</code> à la place de <code>asyncio.run</code>.
+Les champs peuvent rester absents selon la disponibilité et les abonnements ; le type demandé ne garantit pas des données complètes.</p></div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Diagnostic en ligne de commande</div></div><div class="method-body"><pre><code data-language="shell">data-manager-ibkr NVDA --market-data-type delayed \
+  --yfinance-fallback --calculate-greeks \
+  --min-days-to-expiry 1 --max-expiries 1 --strike-range-pct 0.05 \
+  --risk-free-rate 0.04 --dividend-yield 0.0</code></pre>
+<p>La CLI affiche les cotations, la complétude et, avec <code>--calculate-greeks</code>, le GEX.
+Ses valeurs par défaut sont une échéance et ±5 % autour du spot, différentes de celles de <code>OptionChainSelection</code>.
+Le complément Alpaca est accessible par l’API Python ; cette CLI n’a pas de flag Alpaca.</p></div></div>
+
+<h3 id="dm-option-fallbacks">Compléter une chaîne : Yahoo et Alpaca</h3>
+<p>Les fusions retournent une nouvelle chaîne et remplissent uniquement les champs à <code>None</code>.
+Elles ne remplacent pas une valeur existante et n’ajoutent pas de contrats à la chaîne primaire.</p><table class="dm-reference"><tr><th>API dans data_manager.options</th><th>Données et règles</th></tr>
+<tr><td><code>YFinanceOptionsProvider().snapshot(symbol, *, expirations=None, max_expiries=1)</code></td><td>Appel synchrone ; renvoie <code>ExternalOptionChainSnapshot</code> avec <code>quotes</code>, <code>fetched_at</code> et <code>errors</code>. Sélection des échéances demandées parmi celles disponibles.</td></tr>
+<tr><td><code>fill_missing_from_external(primary, fallback)</code></td><td>Complète bid, ask, last, volume, open interest et IV, en faisant correspondre échéance, strike et sens. Le provider Yahoo nettoie les quotes 0/0 et écarte certaines IV inutilisables ; les résultats restent différés et best-effort.</td></tr>
+<tr><td><code>AlpacaOptionsProvider(api_key, secret_key).snapshot(symbol, *, expirations, strike_min, strike_max)</code></td><td>Appel synchrone ; feed <code>indicative</code>, contrats paper/live, filtrage des racines OCC, échéances et strikes. Pagination bornée par <code>max_pages_per_expiry=10</code>. Retour <code>AlpacaOptionChain</code>, incluant ses erreurs partielles.</td></tr>
+<tr><td><code>fill_missing_from_alpaca(primary, supplement, *, max_quote_age_seconds=1800, max_oi_age_days=5)</code></td><td>Complète uniquement l’IV et l’OI. IV issue d’une quote bilatérale dont l’âge absolu est ≤ 30 min par rapport au snapshot primaire ; OI daté de 0 à 5 jours avant celui-ci. Contrôle du multiplicateur lorsqu’il est fourni. Les quotes et Greeks indicatifs ne sont pas copiés.</td></tr>
+</table>
+<div class="method-card"><div class="method-header"><div class="method-sig">Complément Yahoo — à exécuter après la collecte de chain</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> YFinanceOptionsProvider, fill_missing_from_external
+
+expirations <span class="op">=</span> {option<span class="op">.</span>contract<span class="op">.</span>expiry <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options}
+external <span class="op">=</span> YFinanceOptionsProvider()<span class="op">.</span>snapshot(
+    chain<span class="op">.</span>symbol, expirations<span class="op">=</span>expirations, max_expiries<span class="op">=</span>len(expirations),
+)
+chain <span class="op">=</span> fill_missing_from_external(chain, external)
+print(external<span class="op">.</span>errors)</code></pre>
+</div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Complément Alpaca — alternative ou complément à Yahoo</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">import</span> os
+<span class="kw">from</span> data_manager.options <span class="kw">import</span> AlpacaOptionsProvider, fill_missing_from_alpaca
+
+provider <span class="op">=</span> AlpacaOptionsProvider(
+    os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_KEY_ID</span><span class="str">&quot;</span>], os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_SECRET_KEY</span><span class="str">&quot;</span>],
+)
+strikes <span class="op">=</span> [option<span class="op">.</span>contract<span class="op">.</span>strike <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options]
+<span class="kw">if</span> strikes:
+    supplement <span class="op">=</span> provider<span class="op">.</span>snapshot(
+        chain<span class="op">.</span>symbol,
+        expirations<span class="op">=</span>{option<span class="op">.</span>contract<span class="op">.</span>expiry <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options},
+        strike_min<span class="op">=</span>min(strikes), strike_max<span class="op">=</span>max(strikes),
+    )
+    chain <span class="op">=</span> fill_missing_from_alpaca(chain, supplement)
+    print(supplement<span class="op">.</span>errors)</code></pre>
+<p>Ces deux providers <code>snapshot</code> sont synchrones : dans une coroutine, les appeler via <code>await asyncio.to_thread(...)</code>.
+Les constructeurs des clients Alpaca spécialisés exigent les clés explicitement ; la lecture automatique de l’environnement appartient au provider OHLCV.</p></div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Provenance et fraîcheur par champ</div></div><div class="method-body"><table class="dm-reference"><tr><th>Champ OptionSnapshot</th><th>Signification</th></tr>
+<tr><td><code>field_sources</code></td><td>Source par valeur : <code>ibkr</code>, <code>yfinance</code>, <code>alpaca_indicative</code> ou <code>calculated</code>.</td></tr>
+<tr><td><code>field_observed_at</code></td><td>Horodatages de marché disponibles par champ. Yahoo fournit notamment la date du dernier trade, pas celle de chaque bid/ask ou de l’OI.</td></tr>
+<tr><td><code>field_as_of_dates</code></td><td>Dates de référence, notamment celle de l’open interest Alpaca. Une date « as-of » n’est pas un horodatage de cotation.</td></tr>
+<tr><td><code>observed_at</code> / <code>fetched_at</code></td><td>Le temps de collecte ne prouve pas la fraîcheur de chacun des champs. Conserver les métadonnées spécifiques lors de l’analyse.</td></tr>
+</table>
+</div></div>
+
+<h3 id="dm-option-standalone">Chaîne Yahoo sans connexion IBKR</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">standalone_yfinance_chain(source, *, strike_range_pct)</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> (
+    YFinanceOptionsProvider, standalone_yfinance_chain,
+    fill_missing_greeks, calculate_gex,
+)
+
+external <span class="op">=</span> YFinanceOptionsProvider()<span class="op">.</span>snapshot(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, max_expiries<span class="op">=</span><span class="nb">1</span>)
+chain <span class="op">=</span> standalone_yfinance_chain(external, strike_range_pct<span class="op">=</span><span class="nb">0.10</span>)
+chain <span class="op">=</span> fill_missing_greeks(chain)
+gex <span class="op">=</span> calculate_gex(chain)
+print(gex<span class="op">.</span>net_gex, gex<span class="op">.</span>coverage)</code></pre>
+<p>Produit le même modèle <code>OptionChainSnapshot</code> à partir d’une source Yahoo et d’un spot positif.
+Filtre les contrats standards USD et la plage de strikes ; lève <code>ValueError</code> sans spot exploitable ou sans options retenues.
+Les identifiants sont des substituts locaux négatifs, l’exchange vaut <code>YAHOO</code> et le type est étiqueté <code>delayed_frozen</code> : ce ne sont pas des conIds IBKR utilisables pour des ordres.</p></div></div>
+
+<h3 id="dm-greeks">Greeks locaux et estimation du GEX</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">fill_missing_greeks(chain, settings=None, *, calculated_at=None)</div></div><div class="method-body"><p>Black-Scholes-Merton complète l’IV, delta, gamma, theta, vega et le prix de modèle manquants.
+L’IV est recherchée par dichotomie, au plus 100 itérations avec tolérance de prix <code>1e-6</code>, dans les bornes de volatilité configurées.
+Une quote bid/ask exploitable est privilégiée ; un dernier prix Yahoo est refusé sans date ou s’il est futur / âgé de plus de 1 800 secondes.
+Les valeurs calculées sont marquées <code>calculated</code>, sans écraser les valeurs fournisseur.</p><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> GreekCalculationSettings, fill_missing_greeks, calculate_gex
+
+chain <span class="op">=</span> fill_missing_greeks(chain, GreekCalculationSettings(
+    risk_free_rate<span class="op">=</span><span class="nb">0.04</span>, dividend_yield<span class="op">=</span><span class="nb">0.0</span>,
+))
+gex <span class="op">=</span> calculate_gex(chain)
+print(gex<span class="op">.</span>net_gex, gex<span class="op">.</span>call_wall, gex<span class="op">.</span>put_wall, gex<span class="op">.</span>coverage)</code></pre>
+<table class="dm-reference"><tr><th>Paramètre / sortie</th><th>Convention</th></tr>
+<tr><td><code>GreekCalculationSettings</code></td><td>Taux 0.04, dividende 0.0, expiration à 16 h <code>America/New_York</code>, année de 365 jours ; volatilité minimale 0.0001 et maximale 5.0 par défaut.</td></tr>
+<tr><td>Unités</td><td>Volatilité et taux en fractions (<code>0.20</code> = 20 %) ; theta par jour, vega par point de volatilité.</td></tr>
+<tr><td><code>calculate_gex(chain)</code></td><td>GEX par contrat = gamma × OI × multiplicateur × spot² × 0.01, signe positif pour calls et négatif pour puts ; les contrats sans spot, gamma ou OI sont exclus.</td></tr>
+<tr><td><code>GEXSummary</code></td><td><code>total_call_gex</code>, <code>total_put_gex</code>, <code>net_gex</code>, <code>call_wall</code>, <code>put_wall</code>, <code>by_contract</code>, <code>by_strike</code>, <code>contracts_used</code>, <code>contracts_total</code>, <code>coverage</code>.</td></tr>
+</table>
+<div class="note"><strong>Interprétation</strong>Le signe call/put est une convention de positionnement, pas une observation de l’inventaire des dealers.
+La couverture mesure la proportion de contrats utilisés ; un GEX nul avec une couverture nulle indique un manque de données.</div></div></div>
+<hr /><h2 id="dm-market">Cotations, transactions et flux</h2>
+<p>Ces clients s’utilisent directement. Leurs méthodes de collecte sont asynchrones ; les méthodes <code>stream</code> produisent des événements avec <code>async for</code>.</p><table class="dm-reference"><tr><th>Import / client</th><th>Méthodes principales</th><th>Sorties / prérequis</th></tr>
+<tr><td><code>data_manager.quotes.YahooGlobalQuoteClient</code></td><td><code>await fetch(symbol)</code> ; <code>await fetch_many(symbols, concurrency=4)</code></td><td><code>GlobalEquityQuote</code> ou <code>None</code> ; tuple pour le batch. Bid/ask positifs non croisés ; timestamp fondé sur <code>regularMarketTime</code>, pas garanti comme heure du tick bid/ask. Extra yfinance ; erreurs individuelles ignorées dans le batch.</td></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient(api_key, secret_key)</code></td><td><code>await fetch_trades(symbol, start, end, feed="sip", limit=100000)</code> ; <code>await fetch_quotes(...)</code> ; <code>stream(symbols, feed="delayed_sip")</code></td><td><code>EquityTrade</code> / <code>EquityQuote</code>, historiques ou streaming reconnectable. Extra alpaca ; les feeds nécessitent les droits correspondants.</td></tr>
+<tr><td><code>data_manager.coinbase.CoinbaseMarketDataClient()</code></td><td><code>await fetch_daily_candles(product_id, start, end)</code> ; <code>stream(product_ids, channels=("ticker", "market_trades", "candles", "level2"))</code></td><td>Bougies quotidiennes REST et flux public reconnectable : <code>CryptoTicker</code>, <code>CryptoTrade</code>, <code>CryptoCandle</code>, <code>CryptoOrderBookUpdate</code>. Extra coinbase pour les dépendances de streaming.</td></tr>
+<tr><td><code>data_manager.coinbase.CoinbaseAccountClient(api_key_name, private_key)</code></td><td><code>await list_accounts()</code> ; <code>await permissions()</code></td><td>Lecture des comptes et permissions avec clés Coinbase. Ce client n’expose pas d’exécution d’ordres.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.quotes <span class="kw">import</span> YahooGlobalQuoteClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    quotes <span class="op">=</span> <span class="kw">await</span> YahooGlobalQuoteClient()<span class="op">.</span>fetch_many([<span class="str">&quot;</span><span class="str">AAPL</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">AIR.PA</span><span class="str">&quot;</span>])
+    <span class="kw">for</span> quote <span class="op">in</span> quotes:
+        print(quote<span class="op">.</span>symbol, quote<span class="op">.</span>bid, quote<span class="op">.</span>ask, quote<span class="op">.</span>observed_at)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<hr /><h2 id="dm-fundamentals">Fondamentaux, résultats et analystes</h2>
+<p>Chaque client est importé depuis son sous-module. Les méthodes suivantes sont asynchrones et retournent des modèles normalisés ; elles ne nécessitent pas un <code>DataManager</code>.</p><table class="dm-reference"><tr><th>Client</th><th>Méthodes / données</th><th>Configuration</th></tr>
+<tr><td><code>data_manager.sec.SecFundamentalsClient(user_agent=...)</code></td><td><code>fetch_income_statements(symbols, limit=5)</code>, <code>fetch_cash_flow_statements</code>, <code>fetch_balance_sheet_statements</code> : comptes publiés SEC, listes de modèles <code>Sec*</code>.</td><td>Définir un User-Agent avec un vrai contact. Pas de clé API dans ce client.</td></tr>
+<tr><td><code>data_manager.fmp.FMPClient(api_key)</code></td><td><code>fetch_earnings(symbol)</code> ; états financiers via <code>fetch_income_statements</code>, <code>fetch_cash_flow_statements</code>, <code>fetch_balance_sheet_statements</code>. <code>fetch_company_data(symbols, statement_limit=5)</code> retourne les quatre listes.</td><td>Clé FMP explicite ; disponibilité des endpoints selon les droits de la clé.</td></tr>
+<tr><td>Recherche FMP</td><td><code>fetch_analyst_consensus(symbol)</code>, <code>fetch_analyst_grades(symbol, limit=100)</code>, <code>fetch_price_target_consensus(symbol)</code>, <code>fetch_analyst_research(symbols, grade_limit=100)</code>.</td><td>Consensus et objectif éventuellement <code>None</code> ; grades sous forme de liste.</td></tr>
+<tr><td><code>data_manager.finnhub.FinnhubClient(api_key)</code></td><td><code>fetch_earnings</code>, <code>fetch_analyst_consensus</code>, <code>fetch_earnings_for_symbols</code>, <code>fetch_consensus_for_symbols</code>.</td><td>Clé Finnhub explicite ; modèles communs <code>FMPEarningsEvent</code> et <code>FMPAnalystConsensus</code>.</td></tr>
+<tr><td><code>data_manager.fundamentals.YahooFundamentalsClient()</code></td><td><code>fetch_company_statements(symbol, limit=5, reported_currency=None)</code>, <code>fetch_statements_for_symbols</code>, <code>fetch_earnings</code>, <code>fetch_earnings_for_symbols</code>, <code>fetch_company_research</code>, <code>fetch_estimate_snapshots(symbols)</code>.</td><td>Extra yfinance. États, consensus, objectifs et estimations analystes en best-effort ; les modèles peuvent contenir des champs absents.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">import</span> os
+<span class="kw">from</span> data_manager.fmp <span class="kw">import</span> FMPClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    client <span class="op">=</span> FMPClient(os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">FMP_API_KEY</span><span class="str">&quot;</span>])
+    earnings, income, cashflow, balance <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>fetch_company_data(
+        [<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">MSFT</span><span class="str">&quot;</span>], statement_limit<span class="op">=</span><span class="nb">5</span>,
+    )
+    print(len(earnings), len(income), len(cashflow), len(balance))
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<div class="note"><strong>Utilisation en backtest</strong>La date de période comptable et la date à laquelle une donnée était disponible sont différentes.
+Ces collectes ne constituent pas automatiquement une base point-in-time : aligner les signaux sur les dates de publication disponibles et conserver source, devise et date de collecte.</div><h2 id="dm-ownership">Détention, insiders et ventes à découvert</h2><table class="dm-reference"><tr><th>Client</th><th>Appel async</th><th>Retour / portée</th></tr>
+<tr><td><code>data_manager.ownership.YahooOwnershipClient()</code></td><td><code>fetch(symbols)</code></td><td>Tuple de trois listes : <code>OwnershipSnapshot</code>, <code>InstitutionalHolding</code>, <code>ShortInterestSnapshot</code> ; extra yfinance.</td></tr>
+<tr><td><code>data_manager.sec.SecOwnershipClient(user_agent=...)</code></td><td><code>fetch_insider_transactions(symbols, filing_limit=16)</code></td><td>Liste d’<code>InsiderTransaction</code> issue des formulaires SEC, avec transaction, dépôt, détenteur et source.</td></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient(api_key, secret_key)</code></td><td><code>fetch_borrow_availability(symbols)</code></td><td>Tuple de <code>BorrowAvailability</code> : shortable, easy-to-borrow, marginable, tradable et date de référence.</td></tr>
+<tr><td><code>data_manager.finra.FinraShortVolumeClient(concurrency=6)</code></td><td><code>fetch_day(trade_date, symbols=None)</code> ; <code>fetch_range(start, end, symbols=None)</code></td><td>Listes de <code>ShortSaleVolume</code> : volume short quotidien NMS, short exempt, volume total, marchés et source. Dates de type <code>date</code>.</td></tr>
+</table>
+<p>Le volume de ventes à découvert FINRA est un flux quotidien ; le short interest est un stock de positions à une date de référence.
+La disponibilité à l’emprunt est encore une autre mesure. Ces champs ne sont pas interchangeables.</p><hr /><h2 id="dm-news">Actualités et dépôts réglementaires</h2>
+<p>Les trois sources renvoient des tuples de <code>data_manager.news.NewsArticle</code> : identifiant, titre, résumé, auteur,
+URL, contenu optionnel, symboles normalisés, source et timestamps UTC <code>created_at</code> / <code>updated_at</code>.</p><table class="dm-reference"><tr><th>Client</th><th>Signature async</th><th>Détails</th></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient</code></td><td><code>fetch_news(start, end, symbols=(), limit=250, include_content=False)</code></td><td>Clés Alpaca explicites ; actions et crypto ; pagination suivie dans la limite demandée.</td></tr>
+<tr><td><code>data_manager.news.YahooFinanceNewsClient()</code></td><td><code>fetch_news(symbols, limit_per_symbol=10)</code></td><td>Actualités récentes par symbole ; extra yfinance. Pas de paramètres start/end pour ce client.</td></tr>
+<tr><td><code>data_manager.news.SecFilingsClient(user_agent=...)</code></td><td><code>fetch_filings(symbols, start, end, forms=(...))</code></td><td>Dépôts SEC normalisés en articles ; formulaires par défaut : 8-K, 10-Q, 10-K, 6-K, 20-F, 40-F.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">import</span> os
+<span class="kw">from</span> datetime <span class="kw">import</span> UTC, datetime, timedelta
+<span class="kw">from</span> data_manager.alpaca <span class="kw">import</span> AlpacaMarketDataClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    client <span class="op">=</span> AlpacaMarketDataClient(
+        os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_KEY_ID</span><span class="str">&quot;</span>], os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_SECRET_KEY</span><span class="str">&quot;</span>],
+    )
+    end <span class="op">=</span> datetime<span class="op">.</span>now(UTC)
+    articles <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>fetch_news(
+        end <span class="op">-</span> timedelta(days<span class="op">=</span><span class="nb">7</span>), end, symbols<span class="op">=</span>(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>,), limit<span class="op">=</span><span class="nb">50</span>,
+    )
+    <span class="kw">for</span> article <span class="op">in</span> articles:
+        print(article<span class="op">.</span>created_at, article<span class="op">.</span>source, article<span class="op">.</span>headline)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<hr /><h2 id="dm-macro">Macroéconomie, flux ETF et dérivés crypto</h2><table class="dm-reference"><tr><th>Client</th><th>Appel async</th><th>Données normalisées</th></tr>
+<tr><td><code>data_manager.fred.FredClient(api_key)</code></td><td><code>fetch_series(series_id, observation_start=None, observation_end=None)</code> ; <code>fetch_many(series_ids, ...)</code></td><td>Listes de <code>FredObservation</code> ; bornes de type <code>date</code>, clé explicite. Le batch renvoie une liste d’observations, pas un dictionnaire de DataFrames.</td></tr>
+<tr><td><code>data_manager.etf.FarsideETFFlowClient()</code></td><td><code>fetch_bitcoin_flows()</code></td><td>Tuple de <code>ETFFlowDay</code>, flux par fonds et total en <strong>millions de dollars</strong>, valeurs <code>Decimal</code>, date et URL source. Collecte HTML best-effort.</td></tr>
+<tr><td><code>data_manager.derivatives.PerpetualMarketDataClient(timeout=10.0)</code></td><td><code>fetch(asset)</code>, par exemple <code>"BTC"</code></td><td>Snapshot des perpétuels USDT Binance, Bybit, OKX : OI en USD, funding normalisé sur 8 h, moyenne pondérée par OI, détail par venue et <code>unavailable_exchanges</code>. Les échecs partiels sont conservés dans ce dernier champ.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.derivatives <span class="kw">import</span> PerpetualMarketDataClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    snapshot <span class="op">=</span> <span class="kw">await</span> PerpetualMarketDataClient()<span class="op">.</span>fetch(<span class="str">&quot;</span><span class="str">BTC</span><span class="str">&quot;</span>)
+    print(snapshot<span class="op">.</span>total_open_interest_usd)
+    print(snapshot<span class="op">.</span>weighted_funding_rate_8h)
+    print(snapshot<span class="op">.</span>unavailable_exchanges)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<p>Le client de perpétuels complète l’acquisition spot de <code>CCXTProvider</code> ; ce dernier continue de rejeter les marchés futures/swap.
+Un total d’OI nul avec toutes les venues indisponibles n’est pas une observation de marché exploitable.</p>
+<hr />
 
   <!-- ══════════════════════════════════════════════ BROKERS -->
   <h2 id="bro">Brokers</h2>

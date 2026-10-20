@@ -40,7 +40,8 @@ class CorrelationStrategy:
 
         ref_col = [c for c in data.columns if c != asset_name][0]
         data["Correlation"] = data[asset_name].rolling(window).corr(data[ref_col])
-        data = data.ffill().bfill()
+        # Pas de bfill : il propagerait des valeurs futures sur le warm-up (look-ahead)
+        data = data.ffill()
 
         entries = data["Correlation"] < enter
         exits = data["Correlation"] >= exit_level

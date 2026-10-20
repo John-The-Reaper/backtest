@@ -1,10 +1,15 @@
 Metadata-Version: 2.4
 Name: backtest-lib
 Version: 0.1.0
-Requires-Python: >=3.10
+Requires-Python: >=3.11
+Requires-Dist: market-data-manager[ccxt,ibkr,yfinance]>=0.1.0
 Requires-Dist: ccxt
 Requires-Dist: pandas
 Requires-Dist: pyarrow
 Requires-Dist: vectorbt
 Requires-Dist: matplotlib
 Requires-Dist: numpy
+Requires-Dist: rich
+Requires-Dist: ib-insync
+Requires-Dist: requests
+Requires-Dist: python-dotenv

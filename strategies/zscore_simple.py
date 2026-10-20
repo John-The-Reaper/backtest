@@ -24,7 +24,8 @@ class ZScoreSimpleStrategy:
         data["Mean"] = data[asset_name].rolling(window=window).mean()
         data["Std"] = data[asset_name].rolling(window=window).std(ddof=0).replace(0.0, np.nan)
         data["Z-Score"] = (data[asset_name] - data["Mean"]) / data["Std"]
-        data = data.ffill().bfill()
+        # Pas de bfill : il propagerait des valeurs futures sur le warm-up (look-ahead)
+        data = data.ffill()
 
         entries = data["Z-Score"] < -z_score_entry
         exits = data["Z-Score"] >= z_score_exit

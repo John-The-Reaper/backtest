@@ -1,0 +1,11 @@
+{
+  "manager.py": "054cf544813bdbc7a1d3e9bdf8cd99ba8dc1fb4b714ed2ef31d0b3b17e9a179b",
+  "timeutils.py": "04f1f8d66b6e6da702f3a743b42c026467b74e033bfdd13994dff8e86dacf917",
+  "cache.py": "9bf4afd6a517af44716e50004e8e7535aa07cfc7ac5123f6dad86b88e50de6b2",
+  "__init__.py": "d2f2e8a17cfaf30475d35d7a6c3501fce9b196828d6db9a2c32bccfcb516ac57",
+  "providers/yfinance_provider.py": "9f2b92ade224b40fd63ac97264b93dc801e379ad20b616da897fd4fd11d27e75",
+  "providers/base.py": "26eb028ba386f3f27c6de432fdf964c6270079cd7bf641860d893a93627adcfc",
+  "providers/ibkr_provider.py": "31bceac8b8a50a6d33ae27441b4b70f9e95e4b55d5accaf193d8cffb73d83a33",
+  "providers/ccxt_provider.py": "31fe3f401f1a08cec13a25c6eb1f11313cb56c906b5048d647de17b49b6d68e9",
+  "providers/__init__.py": "1c3caefff366a1ddd911ec0bb6ec20dd816a68744d40441d0bd548ff74342c19"
+}

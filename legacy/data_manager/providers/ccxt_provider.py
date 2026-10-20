@@ -67,13 +67,25 @@ class CCXTProvider(Provider):
             f"Symbole {symbol} introuvable sur {self.FALLBACK_EXCHANGES}"
         ) from last_exc
 
+    def _supports(self, symbol: str) -> bool:
+        """True si l'exchange courant liste `symbol` en spot actif."""
+        try:
+            markets = self._exchange.markets or self._exchange.load_markets()
+        except Exception:
+            return False
+        m = markets.get(symbol)
+        return bool(m) and m.get("active") is not False and m.get("spot") is not False
+
     def validate(self, symbol: str) -> None:
         if "/" not in symbol:
             raise ValueError(f"Symbole ccxt invalide (attendu BASE/QUOTE): {symbol}")
 
         if self._auto:
-            # Resout l'exchange et le fixe pour la suite.
-            self._exchange = self._resolve_auto(symbol)
+            # Ne re-resout que si l'exchange courant ne couvre pas ce symbole
+            # (evite d'ecraser la resolution d'un symbole precedent et de
+            # recharger les markets a chaque validate).
+            if self._exchange is None or not self._supports(symbol):
+                self._exchange = self._resolve_auto(symbol)
             return
 
         markets = self._exchange.load_markets()
@@ -104,8 +116,9 @@ class CCXTProvider(Provider):
         return []
 
     def fetch(self, symbol: str, timeframe: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-        if self._exchange is None:
-            # validate() pas encore appele en mode auto: on resout maintenant.
+        if self._exchange is None or (self._auto and not self._supports(symbol)):
+            # Mode auto : resout maintenant (validate() pas appele, ou exchange
+            # courant resolu pour un autre symbole qui ne couvre pas celui-ci).
             self._exchange = self._resolve_auto(symbol)
 
         tf_ms = int(self._exchange.parse_timeframe(timeframe) * 1000)

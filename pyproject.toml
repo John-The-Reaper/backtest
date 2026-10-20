@@ -5,8 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "backtest-lib"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
+    "market-data-manager[ccxt,yfinance,ibkr]>=0.1.0",
     "ccxt",
     "pandas",
     "pyarrow",
@@ -21,4 +22,17 @@ dependencies = [
 
 [tool.setuptools]
 py-modules = ["backtest_vectorbt", "backtest_analysis"]
-packages = ["data_manager", "data_manager.providers", "broker", "broker.brokers", "strategies"]
+packages = ["broker", "broker.brokers", "strategies"]
+
+[tool.uv.sources]
+market-data-manager = { path = "../data_manager", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

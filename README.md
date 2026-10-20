@@ -11,11 +11,40 @@ L'idee de depart etait simple : ne pas dependre d'un workflow trop lourd ou trop
 
 Aujourd'hui, le cas principal du repo est une strategie **z-score** appliquee a un univers de cryptos spot, avec backtest via `vectorbt`.
 
+## Environnement local et Codex
+
+Placer `backtest` et `data_manager` côte à côte, puis depuis `backtest` :
+
+```bash
+uv sync --locked
+uv run --locked python -c "import data_manager; print(data_manager.__file__)"
+uv run --locked pytest -q
+```
+
+Python 3.12 et `uv.lock` rendent l'environnement reproductible. La dépendance
+`market-data-manager` est installée en editable depuis `../data_manager` :
+le chemin affiché doit pointer dans ce dossier voisin. Ses modifications sont
+utilisées sans recopier le code. Avec pip, installer explicitement le voisin :
+`python3 -m pip install -e '../data_manager[ccxt,yfinance,ibkr]' -e .`.
+La source locale de `tool.uv.sources` est spécifique à uv ; elle ne publie pas
+le paquet sur PyPI.
+
+L'ancienne copie est conservée sous `legacy/data_manager`, y compris ses
+modifications locales, et exclue du paquet installé. Ne pas l'ajouter à PYTHONPATH.
+Les tests de `tests/` vérifient l'import et le pipeline acquisition → vectorbt
+sur des données synthétiques, sans réseau ni ordres. `test.py` reste une expérience.
+
+`AGENTS.md` décrit les conventions Codex. Le skill d'acquisition est partagé via
+`.agents/skills/data-manager`, lié au dossier correspondant du paquet principal.
+Les frais, le glissement et le prix d'exécution doivent être explicites pour
+chaque expérience. Pour changer paramètres ou période, utiliser `reload=True`
+et un dossier de portefeuilles distinct : le cache actuel ne les distingue pas.
+
 ## Base du projet
 
 Le projet s'appuie sur 5 briques :
 
-- [`data_manager/`](/home/faucheur/code/backtest/data_manager) : package de recuperation OHLCV. Cache Feather + providers interchangeables (`CCXTProvider`, `YFinanceProvider`, `IBKRProvider`)
+- [`../data_manager/`](/home/faucheur/code/data_manager) : paquet partagé de récupération et normalisation des données, cache Feather et providers interchangeables
 - [`broker/`](/home/faucheur/code/backtest/broker) : execution d'ordres reels ou paper sur Binance / IBKR / Saxo Banque (interface unique, ordres normalises)
 - [`backtest_zscore_crypto.py`](/home/faucheur/code/backtest/backtest_zscore_crypto.py) : point d'entree principal pour la strategie z-score
 - [`backtest_vectorbt.py`](/home/faucheur/code/backtest/backtest_vectorbt.py) : moteur de backtest multi-actifs base sur `vectorbt`
