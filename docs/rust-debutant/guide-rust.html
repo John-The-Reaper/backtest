@@ -1,0 +1,155 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Apprendre Rust avec DataManager</title><style>
+@page { size: A4; margin: 17mm 17mm 18mm; @bottom-left { content: "DATA MANAGER  /  PREMIERS PAS EN RUST"; font: 8px "DejaVu Sans"; color: #69798c; } @bottom-right { content: counter(page) " / 8"; font: 9px "DejaVu Sans"; color: #69798c; } }
+* { box-sizing: border-box; }
+body { font-family: "DejaVu Sans", sans-serif; font-size: 12px; line-height: 1.45; color: #243246; margin: 0; }
+section { break-after: page; } section:last-child { break-after: auto; }
+.eyebrow { font-size: 8px; letter-spacing: 1.8px; color: #087e8b; font-weight: bold; margin-bottom: 12px; }
+h1 { font-size: 27px; line-height: 1.13; letter-spacing: -0.6px; margin: 0 0 13px; color: #122c45; }
+.intro { font-size: 12px; color: #536477; margin: 0 0 17px; }
+h2 { font-size: 13px; color: #123d57; margin: 16px 0 7px; }
+p { margin: 8px 0; }
+pre { font: 10.5px/1.45 "DejaVu Sans Mono", monospace; background: #f0f4f8; border: 1px solid #dee7ee; border-left: 3px solid #15929b; padding: 10px 12px; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.92em; color: #12647a; }
+.code-label { font-size: 8px; font-weight: bold; color: #5c7283; margin: 10px 0 4px; }
+aside { background: #edf7f5; border-left: 3px solid #168675; padding: 10px 12px; margin: 14px 0; break-inside: avoid; }
+table { width:100%; border-collapse: collapse; margin: 10px 0; font-size: 11px; }
+th { text-align: left; background: #e8eff5; color: #163b55; } th,td { padding: 8px 9px; border-bottom: 1px solid #dbe5ed; vertical-align: top; }
+th:first-child { width: 32%; }
+a { color: #087e8b; text-decoration: none; }
+.small { font-size: 9px; line-height: 1.5; color: #66768a; }
+.compact { font-size: 10px; }
+.hero { text-align: center; background: #142f48; color: white; font-size: 14px; font-weight: bold; padding: 16px; margin: 17px 0; border-radius: 6px; line-height: 1.5; }
+.hero span { color: #74d0c6; }
+ol { padding-left: 18px; } li { margin: 7px 0; }
+</style><body><section><div class="eyebrow">ATELIER 01 / 08 · DATA MANAGER</div><h1>Apprendre Rust avec<br>ton projet Python</h1><p class="intro">Un petit calcul, puis un module importable. Un parcours pratique pour débuter sans réécrire ton application.</p><div class="hero">Python prépare les données<br><span>↓</span><br>Rust effectue le calcul<br><span>↓</span><br>Python présente le résultat</div>
+    <h2>Ce que tu vas construire</h2><p>Un module nommé <code>dm_rust_demo</code> avec trois fonctions : le GEX d’un contrat, le gamma de Black-Scholes et le GEX d’un lot. Les exemples reprennent les formules de ton dépôt.</p>
+    <h2>Quoi traduire, et dans quel ordre ?</h2>
+    <table><tr><th>Dans ton code</th><th>Exercice proposé</th></tr>
+    <tr><td><code>options/gex.py</code></td><td>Extraire la formule du GEX. C’est le premier exercice, car elle est courte.</td></tr>
+    <tr><td><code>options/greeks.py</code></td><td>Traduire le gamma, puis les autres Greeks et la volatilité implicite lorsque tu es à l’aise.</td></tr>
+    <tr><td>Providers, cache, modèles</td><td>Garder les appels API, Feather et Pydantic en Python pendant cet apprentissage.</td></tr></table>
+    <h2>Une progression raisonnable</h2><p>Lis les ateliers 2 et 3 pour découvrir la syntaxe. Continue avec le gamma et les listes. Termine par la compilation et l’appel depuis Python. Tu peux faire une ou deux pages par séance.</p><aside><b>Apprentissage et performance :</b> le GEX est un bon premier exercice. Le calcul répété de volatilité implicite est un candidat plus intéressant à mesurer pour accélérer ton projet. Aucun gain n’est présumé ici.</aside><p class="small">Guide préparé le 27 septembre 2026 · Commandes Linux / zsh · Python 3.11+<br>Un dossier <code>exemple/</code> contient le code complet correspondant au guide.</p></section><section><div class="eyebrow">ATELIER 02 / 08 · DATA MANAGER</div><h1>Ton terrain de jeu</h1><p class="intro">Commence dans un dossier indépendant. Tu pourras expérimenter sans modifier le fonctionnement de DataManager.</p><p>Rust s’installe avec <a href="https://rustup.rs/">rustup</a>. Sur ta machine, <code>rustc</code> et <code>cargo</code> sont déjà présents. <b>rustc</b> est le compilateur ; <b>Cargo</b> gère le projet, les dépendances et les tests.</p><div class="code-label">Terminal · création manuelle, une seule fois</div><pre>rustc --version
+cargo --version
+mkdir -p ~/code/rust-apprentissage
+cd ~/code/rust-apprentissage
+cargo new --lib --edition 2021 dm-rust-demo
+cd dm-rust-demo
+cargo check</pre><p><code>Cargo.toml</code> décrit le paquet Rust. Le code de la bibliothèque se trouve dans <code>src/lib.rs</code>. Pour apprendre, remplace son contenu par les blocs des pages suivantes. Les blocs sont à assembler dans ce même fichier.</p>
+    <h2>Les quelques symboles à reconnaître</h2><div class="code-label">Rust</div><pre>fn square(x: f64) -&gt; f64 {
+    let result = x * x;
+    result
+}</pre><table><tr><th>Rust</th><th>À comprendre</th></tr>
+    <tr><td><code>fn</code> et <code>{ }</code></td><td>Définir une fonction et délimiter son corps.</td></tr>
+    <tr><td><code>x: f64</code></td><td>Un paramètre flottant sur 64 bits, proche du <code>float</code> Python.</td></tr>
+    <tr><td><code>-&gt; f64</code></td><td>Le type de la valeur renvoyée.</td></tr>
+    <tr><td><code>let</code> / <code>let mut</code></td><td>Une variable non réassignable / une variable modifiable.</td></tr>
+    <tr><td><code>result</code> sans <code>;</code></td><td>La dernière expression devient la valeur de retour.</td></tr></table><aside><b>Deux chemins possibles :</b> tu peux recopier les blocs pour apprendre, ou partir du dossier <code>exemple/</code> fourni et rejoindre directement l’atelier 6. Ne lance pas <code>cargo new</code> dans le dossier fourni.</aside><p class="small">Lecture courte : <a href="https://doc.rust-lang.org/book/ch03-03-how-functions-work.html">Rust Book — les fonctions</a>.</p></section><section><div class="eyebrow">ATELIER 03 / 08 · DATA MANAGER</div><h1>Première traduction : le GEX</h1><p class="intro">Tu connais déjà la formule. Tu peux donc concentrer ton attention sur la syntaxe Rust.</p><p>Dans <code>options/gex.py</code>, le cœur du calcul peut s’isoler ainsi :</p><div class="code-label">Python · formule extraite du projet</div><pre>def gex_one(gamma, open_interest, multiplier, spot, is_call):
+    magnitude = gamma * open_interest * multiplier * spot**2 * 0.01
+    return magnitude if is_call else -magnitude</pre><p>Dans <code>src/lib.rs</code>, écris cette fonction :</p><div class="code-label">Rust</div><pre>fn gex_one(
+    gamma: f64, open_interest: f64, multiplier: f64,
+    spot: f64, is_call: bool,
+) -&gt; f64 {
+    let magnitude = gamma * open_interest * multiplier
+        * spot.powi(2) * 0.01;
+    if is_call { magnitude } else { -magnitude }
+}</pre><p><code>bool</code> vaut <code>true</code> ou <code>false</code>. <code>spot.powi(2)</code> calcule le carré. Le <code>if</code> produit une valeur : ses deux branches renvoient ici un <code>f64</code>.</p>
+    <h2>Un premier test, dans le même fichier</h2><div class="code-label">Rust</div><pre>#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn call_has_positive_gex() {
+        let value = gex_one(0.02, 100.0, 100.0, 50.0, true);
+        assert_eq!(value, 5000.0);
+    }
+}</pre><div class="code-label">Terminal · depuis dm-rust-demo/</div><pre>cargo test</pre><p><code>#[test]</code> marque un test. <code>use super::*</code> permet d’utiliser les fonctions du module parent. <code>assert_eq!</code> vérifie l’égalité. Essaie ensuite <code>false</code> : le résultat attendu est <code>-5000.0</code>.</p><aside>Le signe positif pour les calls et négatif pour les puts reprend la convention de ton code. Ici, les entrées sont des nombres finis déjà préparés par Python ; le filtrage des données manquantes reste côté Python.</aside></section><section><div class="eyebrow">ATELIER 04 / 08 · DATA MANAGER</div><h1>Un morceau de Black-Scholes</h1><p class="intro">On ne traduit que le gamma. Tu apprends les fonctions mathématiques et la représentation d’un résultat absent.</p><p>Ajoute cette fonction après <code>gex_one</code>. Elle reprend le calcul du gamma dans <code>options/greeks.py</code>, pour des entrées finies.</p><div class="code-label">Rust</div><pre>fn gamma_bs(
+    spot: f64, strike: f64, years: f64,
+    sigma: f64, rate: f64, dividend: f64,
+) -&gt; Option&lt;f64&gt; {
+    if spot &lt;= 0.0 || strike &lt;= 0.0
+        || years &lt;= 0.0 || sigma &lt;= 0.0 {
+        return None;
+    }
+    let sqrt_t = years.sqrt();
+    let d1 = ((spot / strike).ln()
+        + (rate - dividend + 0.5 * sigma.powi(2)) * years)
+        / (sigma * sqrt_t);
+    let density = (-0.5 * d1.powi(2)).exp()
+        / (2.0 * std::f64::consts::PI).sqrt();
+    Some((-dividend * years).exp() * density
+        / (spot * sigma * sqrt_t))
+}</pre><h2>Ce qui change par rapport à Python</h2>
+    <p><code>Option&lt;f64&gt;</code> signifie « un flottant ou rien ». <code>Some(valeur)</code> contient le résultat ; <code>None</code> indique qu’il est absent. Avec PyO3, cela deviendra un <code>float</code> ou <code>None</code> côté Python.</p>
+    <p><code>||</code> signifie « ou ». Les méthodes <code>.sqrt()</code>, <code>.ln()</code> et <code>.exp()</code> correspondent à la racine carrée, au logarithme naturel et à l’exponentielle.</p>
+    <h2>Bien préparer les paramètres</h2><p><code>years</code> est la durée en années. <code>sigma = 0.20</code> représente 20 % de volatilité, et <code>rate = 0.04</code> un taux de 4 %. <code>dividend</code> représente le rendement de dividende. Les dates et fuseaux horaires restent dans ton code Python.</p><aside><b>Petit exercice :</b> avec spot = strike = 100, years = 1, sigma = 0.2, rate = 0.05 et dividend = 0, le gamma vaut environ <b>0.0187620173</b>. Avec years = 0, il vaut <code>None</code>. Ce bloc ne traite pas explicitement NaN ou l’infini.</aside></section><section><div class="eyebrow">ATELIER 05 / 08 · DATA MANAGER</div><h1>Traiter une liste de contrats</h1><p class="intro">Un appel Python transmet un lot à Rust, puis récupère une liste de résultats dans le même ordre.</p><p>Ajoute les blocs suivants dans <code>src/lib.rs</code>. Chaque ligne contient les cinq arguments de <code>gex_one</code>.</p><div class="code-label">Rust</div><pre>type GexRow = (f64, f64, f64, f64, bool);
+
+fn gex_values(rows: &amp;[GexRow]) -&gt; Vec&lt;f64&gt; {
+    let mut values = Vec::with_capacity(rows.len());
+    for &amp;(gamma, oi, multiplier, spot, is_call) in rows {
+        values.push(gex_one(gamma, oi, multiplier, spot, is_call));
+    }
+    values
+}</pre><p><code>type</code> donne un nom court au tuple. <code>Vec&lt;f64&gt;</code> est une liste extensible de flottants. <code>with_capacity</code> réserve de la place ; la liste reste vide jusqu’aux appels à <code>push</code>.</p>
+    <h2>L’emprunt, juste ce qu’il faut</h2><p><code>&amp;[GexRow]</code> est une vue en lecture sur une suite de lignes : la fonction consulte les données sans en prendre possession. C’est un <b>emprunt</b>. Dans la boucle, <code>&amp;(...)</code> déstructure chaque ligne empruntée et copie ses nombres et son booléen.</p>
+    <p>Ce premier exemple suffit pour aborder la notion. Tu peux garder les durées de vie explicites et les règles avancées pour plus tard. <a href="https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html">Référence : Rust Book, emprunts</a>.</p>
+    <h2>La fonction d’entrée pour Python</h2><div class="code-label">Rust</div><pre>fn gex_batch(rows: Vec&lt;GexRow&gt;) -&gt; Vec&lt;f64&gt; {
+    gex_values(&amp;rows)
+}</pre><p>Le pont construira un <code>Vec</code> Rust à partir de la liste Python. <code>&amp;rows</code> prête ensuite ce tableau au calcul. À la sortie, le résultat sera converti en liste Python.</p><aside><b>Ce n’est pas du zéro copie :</b> les listes et tuples Python sont convertis. Le but de cet atelier est un pont simple. Pour un calcul aussi court, ces conversions peuvent coûter plus cher que le calcul ; on mesurera avant de parler d’accélération.</aside></section><section><div class="eyebrow">ATELIER 06 / 08 · DATA MANAGER</div><h1>Construire le pont Python ↔ Rust</h1><p class="intro">PyO3 expose les fonctions. Maturin compile et installe le module dans ton environnement Python.</p><p>Dans le petit projet d’exercice, remplace <code>Cargo.toml</code> par ceci et crée le <code>pyproject.toml</code> indiqué. Le projet DataManager garde son propre fichier de configuration.</p><div class="code-label">Cargo.toml · fichier complet</div><pre>[package]
+name = &quot;dm-rust-demo&quot;
+version = &quot;0.1.0&quot;
+edition = &quot;2021&quot;
+
+[lib]
+name = &quot;dm_rust_demo&quot;
+crate-type = [&quot;cdylib&quot;, &quot;rlib&quot;]
+
+[dependencies]
+pyo3 = &quot;=0.27.2&quot;</pre><div class="code-label">pyproject.toml · fichier complet</div><pre>[build-system]
+requires = [&quot;maturin&gt;=1.9.4,&lt;2&quot;]
+build-backend = &quot;maturin&quot;
+
+[project]
+name = &quot;dm-rust-demo&quot;
+version = &quot;0.1.0&quot;
+requires-python = &quot;&gt;=3.11&quot;</pre><p><code>cdylib</code> produit la bibliothèque chargeable par Python ; <code>rlib</code> garde un format de bibliothèque Rust. La version de PyO3 est fixée pour reproduire l’exercice.</p>
+    <p>En tête de <code>src/lib.rs</code>, ajoute <code>use pyo3::prelude::*;</code>. Ajoute <code>#[pyfunction]</code> juste avant <code>gex_one</code>, <code>gamma_bs</code> et <code>gex_batch</code>. Puis ajoute ce bloc :</p><div class="code-label">Rust</div><pre>#[pymodule]
+fn dm_rust_demo(m: &amp;Bound&lt;&#x27;_, PyModule&gt;) -&gt; PyResult&lt;()&gt; {
+    m.add_function(wrap_pyfunction!(gex_one, m)?)?;
+    m.add_function(wrap_pyfunction!(gamma_bs, m)?)?;
+    m.add_function(wrap_pyfunction!(gex_batch, m)?)?;
+    Ok(())
+}</pre><p class="compact"><code>#[pymodule]</code> déclare le module ; son nom correspond à <code>[lib].name</code>. <code>m</code> est le module Python en construction. <code>?</code> transmet une erreur éventuelle ; <code>Ok(())</code> signifie que l’enregistrement a réussi. Tu peux recopier cette signature sans apprendre toutes ses subtilités.</p>
+    <p class="small">Documentation : <a href="https://pyo3.rs/v0.27.2/getting-started">PyO3 0.27.2</a> · <a href="https://www.maturin.rs/tutorial">Tutoriel Maturin</a>.</p></section><section><div class="eyebrow">ATELIER 07 / 08 · DATA MANAGER</div><h1>Importer le module depuis Python</h1><p class="intro">Exécute ces commandes dans le dossier du petit projet Rust, qui contient Cargo.toml.</p><div class="code-label">Terminal · dernière commande : 5000.0</div><pre>python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install &quot;maturin&gt;=1.9.4,&lt;2&quot;
+maturin develop --release
+python -c &quot;from dm_rust_demo import gex_one; print(gex_one(0.02, 100.0, 100.0, 50.0, True))&quot;</pre><p><code>--release</code> active les optimisations. Après chaque modification Rust, relance <code>maturin develop --release</code>, puis redémarre ton processus Python ou ton noyau de notebook. Python doit utiliser le même environnement que celui où tu as installé le module. <a href="https://www.maturin.rs/tutorial">Documentation Maturin</a>.</p>
+    <h2>Brancher les objets de ton projet</h2><p>Pour utiliser cet adaptateur, installe aussi DataManager dans cet environnement avec <code>python -m pip install -e /home/faucheur/code/data_manager</code>. Ce code figure dans <code>integration.py</code> :</p><div class="code-label">Python · exemple d’adaptateur</div><pre>from dm_rust_demo import gex_batch
+from data_manager.ibkr.models import OptionRight
+
+
+def contract_gex(chain):
+    options, rows = [], []
+    for option in chain.options:
+        spot = option.underlying_price or chain.underlying.reference_price
+        if spot is None or option.gamma is None or option.open_interest is None:
+            continue
+        options.append(option)
+        rows.append((
+            option.gamma, float(option.open_interest),
+            float(option.contract.multiplier), spot,
+            option.contract.right is OptionRight.CALL,
+        ))
+    return list(zip(options, gex_batch(rows), strict=True))</pre><p>Le résultat contient les couples <code>(option, gex)</code>. Le filtrage et l’ordre sont conservés. C’est un exemple intermédiaire : il faudra encore construire les <code>OptionGEX</code> et calculer les agrégations par strike pour remplacer la totalité de <code>calculate_gex</code>.</p><aside>Ton <code>pip install -e</code> de DataManager ne compile pas automatiquement ce module séparé. Pour cet exercice, les deux installations se font dans le même environnement. Leur packaging commun pourra venir plus tard.</aside></section><section><div class="eyebrow">ATELIER 08 / 08 · DATA MANAGER</div><h1>Vérifier, puis avancer doucement</h1><p class="intro">L’objectif de départ : obtenir les mêmes résultats et comprendre le chemin parcouru par les données.</p><h2>Vérifier le projet fourni</h2><div class="code-label">Terminal · dans exemple/, environnement activé</div><pre>cargo test
+maturin develop --release
+python demo.py</pre><p><code>demo.py</code> teste le pont et compare le gamma Rust à une référence Python sur 27 combinaisons. Les tests couvrent aussi les signes du GEX, le lot vide et l’expiration nulle. Pour comparer les flottants, utilise une tolérance :</p><div class="code-label">Python</div><pre>import math
+from dm_rust_demo import gamma_bs
+
+actual = gamma_bs(100.0, 100.0, 1.0, 0.2, 0.05, 0.0)
+assert math.isclose(actual, 0.018762017345846895,
+                    rel_tol=1e-12, abs_tol=1e-14)</pre><h2>La suite, par petits morceaux</h2>
+    <ol><li><b>Consolider :</b> tester un put, un open interest nul, une volatilité nulle et plusieurs contrats.</li>
+    <li><b>Étendre Black-Scholes :</b> ajouter prix, delta, theta et vega. Préserver les unités du projet : theta par jour, vega par point de volatilité. Pour le prix et delta, il faudra aussi la CDF normale, dont le code Python utilise <code>math.erf</code> ; choisir une implémentation Rust et vérifier sa précision.</li>
+    <li><b>Porter la volatilité implicite :</b> reprendre la dichotomie de <code>implied_volatility</code>, ses bornes, sa tolérance et son maximum de 100 itérations. C’est là que le travail de calcul devient plus conséquent.</li>
+    <li><b>Mesurer :</b> comparer des lots identiques, en mode release, en incluant la préparation des données et les conversions. Séparer ce temps de l’attente des API.</li></ol>
+    <h2>Si quelque chose bloque</h2><p><b>Module introuvable :</b> vérifier l’environnement actif et relancer Maturin. <b>Erreur de type Rust :</b> lire la ligne indiquée, vérifier <code>f64</code> et les points-virgules. <b>Ancien résultat :</b> recompiler et redémarrer Python.</p><aside><b>À garder pour plus tard :</b> async Rust, multithreading, NumPy sans copie et packaging multi-plateforme. Ce guide ne libère pas explicitement le GIL et ne promet pas d’exécution parallèle.</aside><p class="small">Validation de l’exemple : Rust 1.93.1, Python 3.13.5, PyO3 0.27.2, Maturin 1.15.0.<br>Lectures officielles : <a href="https://doc.rust-lang.org/book/ch03-03-how-functions-work.html">fonctions</a> · <a href="https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html">Option et enums</a> · <a href="https://pyo3.rs/v0.27.2/">guide PyO3</a>.<br>Les exemples pédagogiques ne remplacent pas les fonctions de production du dépôt.</p></section></body></html>
