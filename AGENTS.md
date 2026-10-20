@@ -26,6 +26,8 @@ Les fichiers racine `test*.py` sont des expériences, pas la suite offline `test
 
 Utiliser le skill `.agents/skills/data-manager/SKILL.md` pour les tâches
 d'acquisition, d'intégration de provider ou de diagnostic de cache.
+Pour les recherches quantitatives/paires et simulations, le skill partagé
+`.agents/skills/quantitative-pairs-research/SKILL.md` renvoie au projet backtest.
 Le README décrit les intégrations ; lire le module concerné pour son comportement
 exact, plutôt que supposer un SDK ou un schéma commun à tous les providers.
 
