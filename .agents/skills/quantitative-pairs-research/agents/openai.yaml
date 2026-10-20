@@ -1,0 +1,4 @@
+interface:
+  display_name: "Quantitative Pairs Research"
+  short_description: "Analyse de donnees, cointegration, pairs trading et backtests"
+  brand_color: "#116970"

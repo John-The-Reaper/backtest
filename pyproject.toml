@@ -29,6 +29,7 @@ market-data-manager = { path = "../data_manager", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.9"]
+research = ["statsmodels>=0.14,<0.16"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -40,6 +40,29 @@ Les frais, le glissement et le prix d'exécution doivent être explicites pour
 chaque expérience. Pour changer paramètres ou période, utiliser `reload=True`
 et un dossier de portefeuilles distinct : le cache actuel ne les distingue pas.
 
+### Recherche quantitative et paires
+
+Le skill de `Downloads/skill.zip` est adapté dans
+`.agents/skills/quantitative-pairs-research/SKILL.md`, partagé avec data_manager.
+Il utilise l'acquisition commune, conserve des snapshots OHLCV avec empreintes,
+et sépare recherche deux jambes et stratégies actuelles à une seule jambe.
+
+```bash
+uv sync --locked --group research
+SKILL=.agents/skills/quantitative-pairs-research
+uv run --locked --group research python "$SKILL/scripts/check_environment.py"
+MPLBACKEND=Agg uv run --locked --group research pytest -q tests "$SKILL/tests"
+```
+
+Le groupe `research` ajoute statsmodels, sans imposer d'autres versions de pandas
+ou PyArrow que celles du lock. L'export `acquire_prices.py` produit un manifeste,
+les OHLCV et un CSV de closes ; `analyze_pairs.py` conserve la sélection train/OOS
+du prototype ; `run_library_backtest.py` rejoue les snapshots avec le moteur
+existant, frais explicites, signaux décalés d'une barre et dossier neuf.
+Les modes d'emploi sont dans le skill et `references/local-libraries.md`.
+Les sorties vont dans `backtests/research/`, hors Git. Les tests synthétiques
+ne prouvent pas la rentabilité d'une stratégie et aucun ordre n'est envoyé.
+
 ## Base du projet
 
 Le projet s'appuie sur 5 briques :

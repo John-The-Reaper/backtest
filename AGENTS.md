@@ -26,6 +26,10 @@ ne pas les assimiler à la suite offline `tests/`.
 ## Expériences
 
 Pour acquérir des données, consulter `.agents/skills/data-manager/SKILL.md`.
+Pour une recherche de paires, de cointégration ou une expérimentation de stratégie,
+utiliser `.agents/skills/quantitative-pairs-research/SKILL.md`. L'environnement de
+recherche s'installe avec `uv sync --locked --group research` ; son diagnostic est
+`uv run --locked --group research python .agents/skills/quantitative-pairs-research/scripts/check_environment.py`.
 Pour une simulation, expliciter symboles, dates UTC, timeframe, source, stratégie,
 paramètres, capital, frais, glissement et hypothèse de prix d'exécution.
 Vérifier couverture et alignement des données avant d'interpréter la performance.
