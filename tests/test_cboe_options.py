@@ -21,6 +21,18 @@ from data_manager.options import (
 )
 
 
+@pytest.fixture(autouse=True)
+def fixture_clock(monkeypatch):
+    """Keep the October fixtures current independently of the execution date."""
+    class FixtureDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = cls(2026, 10, 8, 16, tzinfo=UTC)
+            return instant.astimezone(tz) if tz is not None else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr("data_manager.options.cboe.datetime", FixtureDatetime)
+
+
 def _mock_payload(
     symbol: str = "AAPL",
     spot: float = 200.0,
