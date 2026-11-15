@@ -422,7 +422,16 @@ Sans clé ; la SEC exige un User-Agent déclaré (à renseigner avec un contact 
 au plus 10 requêtes/s.
 
 - `SecFundamentalsClient` : états financiers officiels (bilan, résultat, flux).
-- `SecOwnershipClient` : transactions d'initiés.
+- `SecOwnershipClient` : activité des initiés par émetteur — Formulaires 3/4/5 et
+  amendements (`InsiderFiling`, `InsiderTransaction`, `InsiderHolding`), avis
+  Form 144 (`Form144Notice`) et 8-K (`MaterialEvent`), via `fetch_insider_activity(
+  symbols, since=...)` qui ignore les `known_accessions` déjà ingérés. Les lignes
+  dérivées (options, RSU, collars) ne sont jamais des transactions de marché même
+  codées P ou S : n'agréger que `table_kind == "non_derivative"`. `fetch_insider_transactions`
+  reste la vue historique (Form 4 non dérivés). Pacing process-wide à 8 requêtes/s.
+- `data_manager.sec.edgar_feed.EdgarFeedClient` : flux de marché entier (index
+  quotidien `form.AAAAMMJJ.idx` et liste Atom en direct) des dépôts d'initiés, à
+  rapprocher des émetteurs via `fetch_entries`. Non exporté par `data_manager.sec`.
 - `SecFilingsClient` : index des dépôts d'une société avec l'**heure d'acceptation**
   exacte en UTC.
 
