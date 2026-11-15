@@ -81,9 +81,11 @@ class DukascopyProvider(Provider):
         base = self._minutes(sym, start, end) if unit == "m" else self._hours(sym, start, end)
         if base.empty:
             return base
-        rule = {"m": "min", "h": "h", "d": "D"}[unit]
+        # Grille ancrée sur l'époque (jours exprimés en heures, seule forme où pandas
+        # applique `origin`) : indépendante de la plage chargée, donc cache cohérent.
+        rule = {"m": f"{n}min", "h": f"{n}h", "d": f"{n * 24}h"}[unit]
         if not (unit == "m" and n == 1) and not (unit == "h" and n == 1):
-            base = _resample(base, f"{n}{rule}")
+            base = _resample(base, rule)
         base = base[(base["timestamp"] >= start_ms) & (base["timestamp"] <= end_ms)]
         return base.reset_index(drop=True)
 
@@ -160,7 +162,7 @@ def _concat(frames: list[pd.DataFrame]) -> pd.DataFrame:
 
 def _resample(df: pd.DataFrame, rule: str) -> pd.DataFrame:
     s = df.set_index(pd.to_datetime(df["timestamp"], unit="ms", utc=True))
-    agg = s.resample(rule, label="left", closed="left").agg(
+    agg = s.resample(rule, label="left", closed="left", origin="epoch").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
     ).dropna(subset=["open"])
     agg.insert(0, "timestamp", agg.index.as_unit("ms").asi8)

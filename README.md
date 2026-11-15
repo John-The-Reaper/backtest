@@ -114,7 +114,10 @@ bid/ask n'est pas dans ces fichiers), FX coté presque 24 h/24, historique FX de
 environ 2003. Intervalles `Nm` (agrégés depuis les fichiers 1 min, un par jour UTC),
 `Nh` et `Nd` (agrégés depuis les fichiers 1 h, un par mois). Les minutes sans
 transaction (volume nul, prix précédent reporté) sont retirées, comme une barre
-absente chez Alpaca.
+absente chez Alpaca. Les barres agrégées (`5m`, `4h`, `3d`…) suivent une grille UTC
+ancrée sur l'époque, identique quelle que soit la plage demandée ; un fichier absent
+(HTTP 404 : week-end, jour férié) donne zéro barre, les autres erreurs HTTP/réseau
+lèvent `DukascopyError` après retries.
 
 Les prix sont publiés en entiers : le diviseur par symbole est dans la table
 `POINTS` (FX, JPY, métaux, indices principaux). Un symbole inconnu lève
