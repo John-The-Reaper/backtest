@@ -16,6 +16,7 @@ __all__ = [
     "DataManager",
     "EToroProvider",
     "IBKRProvider",
+    "MassiveProvider",
     "Provider",
     "YFinanceProvider",
 ]
@@ -28,6 +29,7 @@ def __getattr__(name: str) -> Any:
         "DukascopyProvider": (".providers.dukascopy_provider", "DukascopyProvider"),
         "EToroProvider": (".providers.etoro_provider", "EToroProvider"),
         "IBKRProvider": (".providers.ibkr_provider", "IBKRProvider"),
+        "MassiveProvider": (".providers.massive_provider", "MassiveProvider"),
         "YFinanceProvider": (".providers.Yfinance_provider", "YFinanceProvider"),
     }
     if name not in modules:

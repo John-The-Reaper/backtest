@@ -9,6 +9,7 @@ __all__ = [
     "CCXTProvider",
     "EToroProvider",
     "IBKRProvider",
+    "MassiveProvider",
     "Provider",
     "YFinanceProvider",
 ]
@@ -20,6 +21,7 @@ def __getattr__(name: str) -> Any:
         "CCXTProvider": (".ccxt_provider", "CCXTProvider"),
         "EToroProvider": (".etoro_provider", "EToroProvider"),
         "IBKRProvider": (".ibkr_provider", "IBKRProvider"),
+        "MassiveProvider": (".massive_provider", "MassiveProvider"),
         "YFinanceProvider": (".Yfinance_provider", "YFinanceProvider"),
     }
     if name not in modules:
