@@ -125,3 +125,36 @@ async def test_account_client_normalizes_sdk_response() -> None:
 def test_account_client_rejects_non_ecdsa_key_for_official_sdk() -> None:
     with pytest.raises(ValueError, match="requires an ECDSA key"):
         CoinbaseAccountClient("organizations/example/apiKeys/example", "base64-ed25519-key")
+
+
+async def test_public_historical_candles_bounds_units_and_validation(monkeypatch):
+    import json
+    from datetime import UTC, datetime, timedelta
+    from io import BytesIO
+    from urllib.parse import parse_qs, urlparse
+
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    stamp = int(start.timestamp())
+    payload = [[stamp+300, 9, 12, 10, 11, 4], [stamp, 9, 11, 10, 11, 0],
+               [stamp-300, 9, 11, 10, 11, 1], [stamp+600, 9, 11, 10, 11, 1]]
+    calls = []
+
+    def request(req, timeout):
+        calls.append(req)
+        return BytesIO(json.dumps(payload).encode())
+
+    monkeypatch.setattr("data_manager.coinbase.client.urlopen", request)
+    client = CoinbaseMarketDataClient()
+    bars = await client.fetch_candles("btc-usd", start, start+timedelta(minutes=10))
+    assert [b.start.timestamp() for b in bars] == [stamp, stamp+300]
+    assert bars[0].volume == 0 and bars[1].volume == 4
+    assert bars[1].product_id == "BTC-USD"
+    assert parse_qs(urlparse(calls[0].full_url).query)["granularity"] == ["300"]
+    assert not any("authorization" in key.lower() for key in calls[0].headers)
+    with pytest.raises(ValueError):
+        await client.fetch_candles("BTC-USD", start, start+timedelta(days=2))
+    with pytest.raises(ValueError):
+        await client.fetch_candles("BTC-USD", start.replace(tzinfo=None), start+timedelta(hours=1))
+    payload[:] = [[stamp, 12, 11, 10, 11, 1]]
+    with pytest.raises(ValueError):
+        await client.fetch_candles("BTC-USD", start, start+timedelta(hours=1))

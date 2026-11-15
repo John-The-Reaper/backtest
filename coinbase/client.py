@@ -100,39 +100,63 @@ class CoinbaseMarketDataClient:
         start: datetime,
         end: datetime,
     ) -> tuple[CryptoCandle, ...]:
-        """Fetch public Coinbase Exchange daily candles (maximum 300 per call)."""
+        """Compatibility wrapper for public daily candles, end exclusive."""
+        return await self.fetch_candles(product_id, start, end, granularity=86_400)
+
+    async def fetch_candles(
+        self, product_id: str, start: datetime, end: datetime, *, granularity: int = 300,
+    ) -> tuple[CryptoCandle, ...]:
+        """One bounded public Exchange page. UTC [start,end); no keys or trading.
+
+        Pagination/pacing belongs to the caller. Missing buckets stay missing.
+        Exchange may return rows before start or an inclusive end: filter both.
+        """
+        product = product_id.strip().upper()
+        if not product or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-" for c in product):
+            raise ValueError("Invalid Coinbase product")
+        if granularity not in {60, 300, 900, 3600, 21600, 86400}:
+            raise ValueError("Unsupported candle granularity")
+        if start.utcoffset() is None or end.utcoffset() is None or not start < end:
+            raise ValueError("Use ordered timezone-aware candle bounds")
+        if (end - start).total_seconds() > 300 * granularity:
+            raise ValueError("At most 300 candle buckets per request")
 
         def request() -> list[list[Any]]:
-            query = urlencode(
-                {
-                    "granularity": 86_400,
-                    "start": start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-                    "end": end.astimezone(UTC).isoformat().replace("+00:00", "Z"),
-                }
-            )
-            url = f"https://api.exchange.coinbase.com/products/{product_id}/candles?{query}"
+            query = urlencode({
+                "granularity": granularity,
+                "start": start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+                "end": end.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            })
             http_request = Request(
-                url,
+                f"https://api.exchange.coinbase.com/products/{product}/candles?{query}",
                 headers={"User-Agent": "ArgusMarketIntelligence/0.1"},
             )
             with urlopen(http_request, timeout=30) as response:
                 return json.loads(response.read())
 
         rows = await asyncio.to_thread(request)
-        candles = (
-            CryptoCandle(
-                product_id=product_id.upper(),
-                start=int(row[0]),
-                low=Decimal(str(row[1])),
-                high=Decimal(str(row[2])),
-                open=Decimal(str(row[3])),
-                close=Decimal(str(row[4])),
-                volume=Decimal(str(row[5])),
-                sequence_num=0,
+        if not isinstance(rows, list) or len(rows) > 300:
+            raise ValueError("Invalid Coinbase candle page")
+        candles: dict[datetime, CryptoCandle] = {}
+        for row in rows:
+            if not isinstance(row, list) or len(row) < 6:
+                raise ValueError("Invalid Coinbase candle row")
+            bar = CryptoCandle(
+                product_id=product, start=int(row[0]), low=Decimal(str(row[1])),
+                high=Decimal(str(row[2])), open=Decimal(str(row[3])),
+                close=Decimal(str(row[4])), volume=Decimal(str(row[5])), sequence_num=0,
             )
-            for row in rows
-        )
-        return tuple(sorted(candles, key=lambda row: row.start))
+            if not all(v.is_finite() for v in (bar.low, bar.high, bar.open, bar.close, bar.volume)) or (
+                bar.low <= 0 or bar.volume < 0 or bar.low > min(bar.open, bar.close)
+                or bar.high < max(bar.open, bar.close) or bar.high < bar.low
+                or int(bar.start.timestamp()) % granularity
+            ):
+                raise ValueError("Invalid Coinbase OHLCV or bucket boundary")
+            if start <= bar.start < end:
+                if bar.start in candles and candles[bar.start] != bar:
+                    raise ValueError("Conflicting Coinbase candle duplicates")
+                candles[bar.start] = bar
+        return tuple(candles[t] for t in sorted(candles))
 
 
 class CoinbaseAccountClient:
