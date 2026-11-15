@@ -13,3 +13,5 @@ build/
 *.egg-info/
 *.pem
 *.key
+# Généré par build_universe.py
+tickers_universe.json

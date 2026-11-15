@@ -20,7 +20,7 @@ uv run --extra dev pytest -q
 Pour une intégration optionnelle, ajouter l'extra correspondant (`--extra ccxt`,
 `--extra ibkr`, etc.). Le chemin importé doit pointer dans ce dossier.
 Passer Ruff sur les fichiers modifiés ; ne pas reformater tout le projet.
-Les fichiers racine `test*.py` sont des expériences, pas la suite offline `tests/`.
+Les scripts de démonstration réseau sont dans `examples/` ; seule la suite offline `tests/` fait foi.
 
 ## Acquisition et changements d'API
 
