@@ -64,7 +64,7 @@ class IBKRProvider(Provider):
     # Valeurs pratiques constatees: au-dela IBKR rejette ("invalid duration")
     # ou timeout. 1 an en 1h passe de facon fiable; les bougies < 30m sont
     # beaucoup plus limitees.
-    # FIXME(KNOWN_ISSUES.md #4): 1 requete par jour en 1m, tres lent ; IBKR accepte "10 D".
+    # FIXME(KNOWN_ISSUES.md #3): 1 requete par jour en 1m, tres lent ; IBKR accepte "10 D".
     _CHUNK_DAYS = {
         "1m": 1,
         "2m": 2,
@@ -168,7 +168,7 @@ class IBKRProvider(Provider):
     def _build_duration(start_ms: int, end_ms: int) -> str:
         """Convertit la plage en durationStr IBKR ('30 D', '2 Y', ...)."""
         delta_s = max(1, math.ceil((end_ms - start_ms) / 1000))
-        # FIXME(KNOWN_ISSUES.md #2): "N D" = N sessions IBKR, pas N x 24 h (forex : 1 jour -> ~3 h).
+        # FIXME(KNOWN_ISSUES.md #1): "N D" = N sessions IBKR, pas N x 24 h (forex : 1 jour -> ~3 h).
         if delta_s < 86400:
             return f"{delta_s} S"
         days = math.ceil(delta_s / 86400)
@@ -225,7 +225,7 @@ class IBKRProvider(Provider):
 
         cols = ["timestamp", "open", "high", "low", "close", "volume"]
         self._throttle()
-        # FIXME(KNOWN_ISSUES.md #3): timeout ib_async 60 s -> [] silencieux, compte comme tranche vide.
+        # FIXME(KNOWN_ISSUES.md #2): timeout ib_async 60 s -> [] silencieux, compte comme tranche vide.
         bars = ib.reqHistoricalData(
             contract,
             endDateTime=self._end_dt(end_ms),

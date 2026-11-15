@@ -2,28 +2,10 @@
 
 Constatés le 2026-10-29 avec pandas 3.0.5, ib_async 2.1.0 et IB Gateway (compte
 live, API en lecture seule), en téléchargeant du forex 1 min via `IBKRProvider`.
-Non corrigés dans le paquet : le contournement vit dans
+Non corrigés dans le paquet (le bug des timestamps en secondes sous pandas 3, ancien point 1, est corrigé : commit « Corrige les timestamps Alpaca et IBKR sous pandas 3 ») : le contournement vit dans
 `../reverse/fetch_forex_ibkr.py` (`ForexIBKRProvider`).
 
-## 1. Timestamps en secondes au lieu de millisecondes (pandas >= 3)
-
-- **Où** : `providers/ibkr_provider.py` (`_fetch_chunk`),
-  `providers/alpaca_provider.py` (`fetch`).
-- **Cause** : `pd.to_datetime(...).astype("int64") // 1_000_000` suppose une
-  résolution en nanosecondes. pandas 3 crée ces dates en microsecondes, donc la
-  division donne des secondes.
-- **Impact** : le filtre `start_ms <= timestamp <= end_ms` de `fetch()` écarte
-  toutes les bougies, et `DataManager.get` lève « Aucune donnee ». Un cache écrit
-  avec ce bug contient des secondes : il faut le supprimer.
-- **Vérifié** : IBKR en réel (`1785465360` au lieu de `1785465360000`) ; Alpaca
-  hors ligne sur un horodatage ISO8601. eToro (`Timestamp.value`, toujours en ns)
-  n'est a priori pas concerné.
-- **Correctif** :
-  ```python
-  df["timestamp"] = pd.to_datetime(df["date"], utc=True).dt.as_unit("ms").astype("int64")
-  ```
-
-## 2. IBKR : `"N D"` veut dire N sessions, pas N x 24 h
+## 1. IBKR : `"N D"` veut dire N sessions, pas N x 24 h
 
 - **Où** : `providers/ibkr_provider.py`, `_build_duration`.
 - **Cause** : pour une plage d'exactement 24 h, `delta_s < 86400` est faux et la
@@ -37,7 +19,7 @@ Non corrigés dans le paquet : le contournement vit dans
   `"86400 S"`), et au-delà une session de plus que de jours calendaires
   (`f"{days + 1} D"`) ; le surplus est déjà filtré et dédoublonné par `fetch()`.
 
-## 3. IBKR : un timeout est pris pour « pas de données »
+## 2. IBKR : un timeout est pris pour « pas de données »
 
 - **Où** : `providers/ibkr_provider.py`, `_fetch_chunk` (`ib.reqHistoricalData`
   sans `timeout`) et la boucle de `fetch` (`empty_streak`).
@@ -50,7 +32,7 @@ Non corrigés dans le paquet : le contournement vit dans
   `asyncio.wait_for(..., délai long)` et lever une erreur au timeout ; vérifier
   la couverture obtenue face à la plage demandée.
 
-## 4. IBKR : tranches 1 min d'un jour, très lentes (performance)
+## 3. IBKR : tranches 1 min d'un jour, très lentes (performance)
 
 - **Où** : `providers/ibkr_provider.py`, `_CHUNK_DAYS["1m"] = 1`.
 - **Mesures** (EURUSD MIDPOINT) : `"86400 S"` = 1 440 bougies en 2,6 s puis 42 s ;
