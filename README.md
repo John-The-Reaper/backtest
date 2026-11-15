@@ -1,36 +1,80 @@
 # data_manager
 
-Coinbase : `CoinbaseMarketDataClient.fetch_candles(product_id, start, end,
-granularity=300)` lit une page publique Exchange, maximum 300 buckets, bornes UTC
-conscientes `[start,end)`. Tri/déduplication/validation OHLCV et filtrage des bornes ;
-aucune interpolation. Le caller gère pagination et cadence. `fetch_daily_candles`
-reste le wrapper quotidien compatible. Aucune clé requise.
-
-Cboe : `ExternalOptionChainSnapshot.provenance` et `OptionChainSnapshot.provenance`
-conservent le timestamp global brut, le numéro de séquence et les clocks de
-requête/réception. `fetched_at` est pris après la réponse. Le timestamp global
-non qualifié n'est jamais affecté aux champs gamma/OI comme heure de marché.
-Ces métadonnées optionnelles n'ajoutent aucun appel fournisseur.
-
-Options microstructure POC : `options.crypto_microstructure.DeribitOptionsMicrostructureClient`
-réutilise le transport public cadencé, expose trades taker et snapshots top-book
-BTC/ETH inverse, avec timestamps/unités/provenance. Aucun flux dealer inféré.
-`examples/crypto_options_microstructure_poc.py` est sans réseau par défaut ;
-`--execute --output fichier.json` effectue au plus dix appels et n'écrit pas en DB.
-Ce POC ne constitue ni un tape continu, ni un historique DOM sans trous.
-
 Couche commune d'acquisition de données de marché du projet Market Intelligence.
+Paquet Python `market-data-manager` (import `data_manager`) : normalisation, cache,
+pacing et couverture. Les stratégies, simulations et analyses vivent dans `../backtest`.
 
-## Installation locale
+- [Installation et vérification](#installation-et-vérification)
+- [OHLCV](#ohlcv) — API commune, providers : Massive, Dukascopy, eToro, Coinbase
+- [Options](#options) — IBKR, Alpaca, Yahoo, Cboe, crypto Deribit (REST, WebSocket, microstructure)
+- [SEC EDGAR](#sec-edgar)
+- [News et autres sources](#news-et-autres-sources)
+- [Workflow local avec backtest et Codex](#workflow-local-avec-backtest-et-codex)
+
+## Installation et vérification
 
 ```bash
 uv sync --extra ibkr --extra dev
 ```
 
-Les intégrations sont disponibles séparément avec les extras `ibkr`, `alpaca`,
-`ccxt` et `yfinance`.
+Les providers sont chargés à la demande : chaque intégration optionnelle a son extra.
+
+| Extra | Contenu |
+|---|---|
+| `ibkr` | `ib_async` (IB Gateway) |
+| `alpaca` | `alpaca-py` |
+| `ccxt` | `ccxt` |
+| `yfinance` | `yfinance` |
+| `coinbase` | `coinbase-advanced-py`, `websockets` |
+| `crypto-options` | `websockets` (flux Deribit) |
+| `all` | `ibkr`, `alpaca`, `ccxt`, `yfinance`, `coinbase` (inclut `websockets`) |
+| `dev` | `pytest`, `pytest-asyncio`, `ruff` |
+
+Massive, Dukascopy, eToro, SEC, FRED, FMP, Finnhub, FINRA et Deribit REST n'exigent
+aucun extra (HTTP standard).
+
+Vérification :
+
+```bash
+uv run python -c "import data_manager; print(data_manager.__file__)"  # doit pointer ici
+uv run --extra dev --extra all --extra crypto-options pytest -q       # suite offline complète
+```
+
+Sans les extras, les tests des providers correspondants échouent à la collecte
+(par exemple `yfinance`). Les tests n'ont besoin d'aucun réseau ni Gateway.
+Les scripts de démonstration réseau sont dans `examples/`.
 
 ## OHLCV
+
+### API commune
+
+`Provider.fetch(symbol, timeframe, start_ms, end_ms)` retourne `timestamp` en
+millisecondes UTC et les colonnes OHLCV ; `DataManager` ajoute le cache Feather,
+retourne un `DatetimeIndex` UTC avec les cinq colonnes OHLCV, et conserve l'identité
+de la source dans le cache. Une absence de données, une erreur ou une pagination
+tronquée n'est pas un succès, et une fenêtre demandée n'est jamais décalée.
+
+```python
+from data_manager import DataManager, YFinanceProvider
+
+manager = DataManager(YFinanceProvider())
+bars = manager.get("NVDA", "1d", "1an")
+```
+
+Les corrections de CCXT auto présentes dans l'ancienne copie backtest ont été
+reportées ici : un exchange déjà compatible est réutilisé, et la source est
+résolue pour chaque symbole avant toute lecture/écriture de cache. Les tests
+offline vérifient le choix d'exchange et l'isolation des caches multi-symboles.
+
+| Provider | Marchés | Clé / extra |
+|---|---|---|
+| `YFinanceProvider` | actions, ETF (différé, best-effort) | extra `yfinance` |
+| `CCXTProvider` | crypto, exchange explicite ou auto | extra `ccxt` |
+| `IBKRProvider` | actions, forex, futures | extra `ibkr`, IB Gateway |
+| `AlpacaProvider` | actions US | extra `alpaca`, `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` |
+| `MassiveProvider` | actions US, historique explicite | `MASSIVE_API_KEY` |
+| `DukascopyProvider` | FX, métaux, CFD d'indices (BID) | aucune |
+| `EToroProvider` | instruments eToro | clés eToro |
 
 ### Massive — actions US, historique explicite
 
@@ -54,42 +98,31 @@ L'accès historique n'établit pas un droit au temps réel. Le plan Basic annonc
 Références : https://massive.com/docs/rest/stocks/aggregates/custom-bars et
 https://massive.com/pricing?product=stocks.
 
-Test hors réseau : `.venv/bin/pytest -q tests/test_massive_provider.py`.
+Test hors réseau : `uv run --extra dev pytest -q tests/test_massive_provider.py`.
 
-L'API existante reste disponible :
+### Dukascopy — FX, métaux, CFD d'indices (BID)
 
 ```python
-from data_manager import DataManager, YFinanceProvider
+from data_manager import DukascopyProvider
 
-manager = DataManager(YFinanceProvider())
-bars = manager.get("NVDA", "1d", "1an")
+provider = DukascopyProvider()
+bars = provider.fetch("EURUSD", "5m", start_ms, end_ms)  # 1m agrégé en 5m
 ```
 
-## Workflow local avec backtest et Codex
+Flux public `datafeed.dukascopy.com`, sans clé : bougies **BID** (pas mid ; l'écart
+bid/ask n'est pas dans ces fichiers), FX coté presque 24 h/24, historique FX depuis
+environ 2003. Intervalles `Nm` (agrégés depuis les fichiers 1 min, un par jour UTC),
+`Nh` et `Nd` (agrégés depuis les fichiers 1 h, un par mois). Les minutes sans
+transaction (volume nul, prix précédent reporté) sont retirées, comme une barre
+absente chez Alpaca.
 
-Ce dépôt est la source unique du paquet `market-data-manager` (import Python
-`data_manager`). Le projet voisin `backtest` le référence en editable dans son
-`pyproject.toml` ; son ancienne copie est archivée dans `backtest/legacy/`.
+Les prix sont publiés en entiers : le diviseur par symbole est dans la table
+`POINTS` (FX, JPY, métaux, indices principaux). Un symbole inconnu lève
+`DukascopyError` ; passer `points={"SYMBOLE": diviseur}` seulement après avoir
+vérifié le niveau de prix. Les diviseurs fournis ont été contrôlés le 2026-11-15
+contre les niveaux de marché du 2024-03-06. Pacing 0,4 s entre requêtes.
 
-```bash
-uv sync --extra dev
-uv run python -c "import data_manager; print(data_manager.__file__)"
-uv run --extra dev pytest -q
-# Inclure les régressions CCXT sans accès réseau :
-uv run --extra dev --extra ccxt pytest -q tests/test_ccxt_provider.py
-```
-
-Vérifier que le chemin affiché pointe dans ce dépôt. Ajouter les extras des
-providers utilisés ; les scripts racine `test*.py` sont des expériences distinctes
-de la suite offline `tests/`. `AGENTS.md` contient les conventions du projet.
-Le skill à jour est dans `.agents/skills/data-manager/SKILL.md`, également exposé
-au projet backtest et à l'ancien chemin `.claude/skills/data-manager/SKILL.md`
-par des liens symboliques, pour conserver une seule version des instructions.
-
-Les corrections de CCXT auto présentes dans l'ancienne copie backtest ont été
-reportées ici : un exchange déjà compatible est réutilisé, et la source est
-résolue pour chaque symbole avant toute lecture/écriture de cache. Les tests
-offline vérifient le choix d'exchange et l'isolation des caches multi-symboles.
+Test hors réseau : `uv run --extra dev pytest -q tests/test_dukascopy_provider.py`.
 
 ### eToro
 
@@ -169,7 +202,7 @@ Références officielles : [bougies historiques](https://api-portal.etoro.com/ap
 [résolution des instruments](https://api-portal.etoro.com/api-reference/market-data/search-for-instruments),
 [authentification](https://api-portal.etoro.com/core/getting-started/authentication).
 
-### Comparaison bid/ask eToro / Coinbase (lecture seule)
+#### Comparaison bid/ask eToro / Coinbase (lecture seule)
 
 Depuis ce dépôt, avec les clés eToro exportées dans le shell :
 
@@ -222,73 +255,17 @@ Références : [rates eToro](https://api-portal.etoro.com/api-reference/market-d
 [carnet public Coinbase Advanced](https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/public/get-public-product-book),
 [conditions API eToro, partie V](https://www.etoro.com/wp-content/uploads/2026/03/Master_eToro_Builders_Economy_Terms_17-Feb-2026-clean_R.pdf).
 
-## Options crypto — POC Deribit BTC/ETH
+### Coinbase
 
-API publique de production, sans clé ni nouvel extra :
+`CoinbaseMarketDataClient.fetch_candles(product_id, start, end, granularity=300)`
+lit une page publique Exchange, maximum 300 buckets, bornes UTC conscientes
+`[start,end)`. Tri/déduplication/validation OHLCV et filtrage des bornes ;
+aucune interpolation. Le caller gère pagination et cadence. `fetch_daily_candles`
+reste le wrapper quotidien compatible. Aucune clé requise.
 
-```python
-from data_manager.options import DeribitOptionsClient
+## Options
 
-client = DeribitOptionsClient()
-contracts = client.discover("BTC")  # métadonnées actives, inverse uniquement
-snapshot = client.snapshot(contracts[0])  # un contrat, pas une chaîne complète
-print(snapshot.contract.key, snapshot.market_at, snapshot.open_interest_base)
-```
-
-Client synchrone (`asyncio.to_thread` côté async), pacing <= 1 requête/s/client,
-timeout 15 s, aucun retry automatique ni fallback. Une erreur HTTP/RPC ou de
-contrat lève `CryptoOptionsError`, pas une chaîne vide réussie. Les instances
-concurrentes ne partagent pas leur quota : orchestration requise avant production.
-
-`CryptoOptionContract` / `CryptoOptionSnapshot` sont séparés des modèles actions :
-prime et règlement en BTC/ETH, strike/index/forward en USD, OI/volume 24h en
-coin, taille de contrat lue dans les métadonnées (pas 100). OI contrats = OI coin
-/ taille ; IV normalisée en fraction. `greeks_native` garde les valeurs du venue,
-sans assimilation à un inventaire dealer ou à des Greeks de prime en coin.
-`market_at`, `fetched_at`, `discovered_at`, version, qualité et `freshness(now=...)`
-sont explicites ; inconnus restent `None`, OI nul reste zéro.
-
-Probe bornée BTC/ETH (C/P proches ATM, deux tours, 12 appels maximum) :
-
-```sh
-.venv/bin/python examples/crypto_options_poc.py             # plan sans réseau
-.venv/bin/python examples/crypto_options_poc.py --execute   # JSON sur stdout
-.venv/bin/pytest -q tests/test_crypto_options.py              # offline
-```
-
-### Flux WebSocket (M5b)
-
-Extra `crypto-options` (websockets 12–13, déjà présent avec Coinbase) :
-
-```python
-from data_manager.options import DeribitOptionsClient, DeribitOptionsStream
-import asyncio
-
-async def observe():
-    contracts = await asyncio.to_thread(DeribitOptionsClient().discover, "BTC")
-    async for tick in DeribitOptionsStream().ticks(contracts):
-        print(tick.snapshot.market_at, tick.snapshot.open_interest_base)
-        break  # exemple borné ; fermer/canceller le générateur à la fin
-```
-
-Une session `ticks()` : tickers complets publics `agg2`, batches de 200 canaux,
-ACKs vérifiés, heartbeat/test et files bornées. Maximum 2 000 contrats par socket,
-un seul actif ; dépassement = erreur, pas de troncature. `CryptoOptionTick` expose
-le snapshot normalisé et `raw` original pour replay. Même normalisation que REST,
-avec provenance `endpoint="ticker.agg2"`. Aucun ancien message n'est fusionné pour
-compléter une notification manquante. Un événement de cycle de vie ou une panne
-termine la session : reconnexion, rediscovery/backoff, invalidation du cache et
-persistance restent chez l'appelant. Pas de reconnexion automatique cachée.
-
-Pas de DB, worker, UI, GEX ni archive historique dans le package. OKX n'est
-pas un fallback : accès à qualifier séparément. La politique Deribit privilégie
-les abonnements WebSocket pour une collecte permanente ; un appel public
-accessible ne prouve aucun droit de redistribution.
-Références : [ticker](https://docs.deribit.com/api-reference/market-data/public-ticker),
-[contrats](https://support.deribit.com/hc/en-us/articles/31424939096093-Inverse-Options),
-[collecte](https://docs.deribit.com/articles/options-data-collection-best-practices).
-
-## Options IBKR
+### IBKR
 
 IB Gateway doit être démarré, connecté et configuré pour accepter les clients
 API. Le port par défaut est `4002` (paper) et peut être modifié avec
@@ -319,11 +296,22 @@ IBKR_BATCH_SIZE
 IBKR_QUALIFICATION_BATCH_SIZE
 ```
 
-Les tests unitaires n'ont besoin ni de Gateway ni de connexion réseau :
+Les tests unitaires n'ont besoin ni de Gateway ni de connexion réseau.
+Limites connues du téléchargement OHLCV IBKR : voir `KNOWN_ISSUES.md`.
 
-```bash
-uv run pytest
-```
+#### Fallback Yahoo
+
+`--yfinance-fallback` complète uniquement les champs laissés vides par IBKR.
+Les valeurs IBKR ne sont jamais écrasées. La provenance est conservée dans
+`OptionSnapshot.field_sources`. Yahoo reste une source différée et best-effort :
+les cotations `0/0`, les IV sans quote bilatérale et les derniers prix trop
+anciens sont considérés comme impropres au calcul. L'heure observée par champ
+est conservée dans `OptionSnapshot.field_observed_at`.
+
+`--calculate-greeks` utilise Black-Scholes-Merton pour remplir les Greeks
+manquants et produire une estimation conventionnelle du GEX. Le taux sans
+risque et le rendement du dividende sont configurables ; les résultats calculés
+sont marqués `calculated` et ne remplacent jamais une valeur fournisseur.
 
 ### Complément options Alpaca
 
@@ -340,23 +328,152 @@ Le dashboard l'active avec `options.alpaca_options_fallback: true` et les
 variables `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` (aliases `ALPACA_API_KEY`
 et `ALPACA_SECRET_KEY`).
 
-## News Alpaca
+### Cboe
 
-`data_manager.alpaca.AlpacaMarketDataClient.fetch_news()` récupère les articles
-actions et crypto depuis l'API Alpaca, suit la pagination et retourne des
-`NewsArticle` immuables avec identifiant, source, timestamps et symboles
-normalisés. L'appel nécessite `APCA_API_KEY_ID` et `APCA_API_SECRET_KEY`.
+`ExternalOptionChainSnapshot.provenance` et `OptionChainSnapshot.provenance`
+conservent le timestamp global brut, le numéro de séquence et les clocks de
+requête/réception. `fetched_at` est pris après la réponse. Le timestamp global
+non qualifié n'est jamais affecté aux champs gamma/OI comme heure de marché.
+Ces métadonnées optionnelles n'ajoutent aucun appel fournisseur.
 
-### Fallback Yahoo
+### Options crypto — POC Deribit BTC/ETH
 
-`--yfinance-fallback` complète uniquement les champs laissés vides par IBKR.
-Les valeurs IBKR ne sont jamais écrasées. La provenance est conservée dans
-`OptionSnapshot.field_sources`. Yahoo reste une source différée et best-effort :
-les cotations `0/0`, les IV sans quote bilatérale et les derniers prix trop
-anciens sont considérés comme impropres au calcul. L'heure observée par champ
-est conservée dans `OptionSnapshot.field_observed_at`.
+API publique de production, sans clé ni nouvel extra :
 
-`--calculate-greeks` utilise Black-Scholes-Merton pour remplir les Greeks
-manquants et produire une estimation conventionnelle du GEX. Le taux sans
-risque et le rendement du dividende sont configurables ; les résultats calculés
-sont marqués `calculated` et ne remplacent jamais une valeur fournisseur.
+```python
+from data_manager.options import DeribitOptionsClient
+
+client = DeribitOptionsClient()
+contracts = client.discover("BTC")  # métadonnées actives, inverse uniquement
+snapshot = client.snapshot(contracts[0])  # un contrat, pas une chaîne complète
+print(snapshot.contract.key, snapshot.market_at, snapshot.open_interest_base)
+```
+
+Client synchrone (`asyncio.to_thread` côté async), pacing <= 1 requête/s/client,
+timeout 15 s, aucun retry automatique ni fallback. Une erreur HTTP/RPC ou de
+contrat lève `CryptoOptionsError`, pas une chaîne vide réussie. Les instances
+concurrentes ne partagent pas leur quota : orchestration requise avant production.
+
+`CryptoOptionContract` / `CryptoOptionSnapshot` sont séparés des modèles actions :
+prime et règlement en BTC/ETH, strike/index/forward en USD, OI/volume 24h en
+coin, taille de contrat lue dans les métadonnées (pas 100). OI contrats = OI coin
+/ taille ; IV normalisée en fraction. `greeks_native` garde les valeurs du venue,
+sans assimilation à un inventaire dealer ou à des Greeks de prime en coin.
+`market_at`, `fetched_at`, `discovered_at`, version, qualité et `freshness(now=...)`
+sont explicites ; inconnus restent `None`, OI nul reste zéro.
+
+Probe bornée BTC/ETH (C/P proches ATM, deux tours, 12 appels maximum) :
+
+```sh
+uv run python examples/crypto_options_poc.py             # plan sans réseau
+uv run python examples/crypto_options_poc.py --execute   # JSON sur stdout
+uv run --extra dev pytest -q tests/test_crypto_options.py  # offline
+```
+
+#### Flux WebSocket (M5b)
+
+Extra `crypto-options` (websockets 12–13, déjà présent avec Coinbase) :
+
+```python
+from data_manager.options import DeribitOptionsClient, DeribitOptionsStream
+import asyncio
+
+async def observe():
+    contracts = await asyncio.to_thread(DeribitOptionsClient().discover, "BTC")
+    async for tick in DeribitOptionsStream().ticks(contracts):
+        print(tick.snapshot.market_at, tick.snapshot.open_interest_base)
+        break  # exemple borné ; fermer/canceller le générateur à la fin
+```
+
+Une session `ticks()` : tickers complets publics `agg2`, batches de 200 canaux,
+ACKs vérifiés, heartbeat/test et files bornées. Maximum 2 000 contrats par socket,
+un seul actif ; dépassement = erreur, pas de troncature. `CryptoOptionTick` expose
+le snapshot normalisé et `raw` original pour replay. Même normalisation que REST,
+avec provenance `endpoint="ticker.agg2"`. Aucun ancien message n'est fusionné pour
+compléter une notification manquante. Un événement de cycle de vie ou une panne
+termine la session : reconnexion, rediscovery/backoff, invalidation du cache et
+persistance restent chez l'appelant. Pas de reconnexion automatique cachée.
+
+#### Microstructure (POC)
+
+`options.crypto_microstructure.DeribitOptionsMicrostructureClient` réutilise le
+transport public cadencé, expose trades taker et snapshots top-book BTC/ETH
+inverse, avec timestamps/unités/provenance. Aucun flux dealer inféré.
+`examples/crypto_options_microstructure_poc.py` est sans réseau par défaut ;
+`--execute --output fichier.json` effectue au plus dix appels et n'écrit pas en DB.
+Ce POC ne constitue ni un tape continu, ni un historique DOM sans trous.
+
+Pas de DB, worker, UI, GEX ni archive historique dans le package. OKX n'est
+pas un fallback : accès à qualifier séparément. La politique Deribit privilégie
+les abonnements WebSocket pour une collecte permanente ; un appel public
+accessible ne prouve aucun droit de redistribution.
+Références : [ticker](https://docs.deribit.com/api-reference/market-data/public-ticker),
+[contrats](https://support.deribit.com/hc/en-us/articles/31424939096093-Inverse-Options),
+[collecte](https://docs.deribit.com/articles/options-data-collection-best-practices).
+
+## SEC EDGAR
+
+Sans clé ; la SEC exige un User-Agent déclaré (à renseigner avec un contact réel) et
+au plus 10 requêtes/s.
+
+- `SecFundamentalsClient` : états financiers officiels (bilan, résultat, flux).
+- `SecOwnershipClient` : transactions d'initiés.
+- `SecFilingsClient` : index des dépôts d'une société avec l'**heure d'acceptation**
+  exacte en UTC.
+
+```python
+from datetime import date
+from data_manager.sec import SecFilingsClient
+
+client = SecFilingsClient(user_agent="MonProjet moi@exemple.fr")
+rows = client.filings("JPM", forms={"8-K"}, since=date(2018, 1, 1))
+# [{"symbol", "cik", "form", "accession", "filing_date", "accepted_at", "items"}, ...]
+```
+
+Source : `data.sec.gov/submissions` et ses fichiers de pagination (`filings.files`).
+`accepted_at` est l'heure d'acceptation du dépôt, pas forcément celle du communiqué
+correspondant. Une réponse inattendue lève `SecFilingsError`. Le User-Agent par
+défaut est un exemple : le remplacer.
+
+Test hors réseau : `uv run --extra dev pytest -q tests/test_sec_filings.py`.
+
+## News et autres sources
+
+- **News Alpaca** : `data_manager.alpaca.AlpacaMarketDataClient.fetch_news()` récupère
+  les articles actions et crypto, suit la pagination et retourne des `NewsArticle`
+  immuables avec identifiant, source, timestamps et symboles normalisés. Nécessite
+  `APCA_API_KEY_ID` et `APCA_API_SECRET_KEY`.
+- **`news`** : normalisation multi-sources (Alpaca, Yahoo, SEC).
+
+Autres modules : voir le docstring du module et les tests correspondants pour le
+détail. `fred`, `fmp` et `finnhub` reçoivent leur clé en argument (`api_key`) du
+constructeur ; elle n'est pas lue dans l'environnement.
+
+| Module | Contenu |
+|---|---|
+| `fred` | séries et calendrier économiques FRED (clé) |
+| `fmp` | Financial Modeling Prep (clé) |
+| `finnhub` | résultats et recommandations d'analystes (clé) |
+| `finra` | données de transparence de marché publiques |
+| `derivatives` | futures perpétuels multi-exchanges |
+| `etf` | flux quotidiens d'ETF institutionnels (Farside) |
+| `fundamentals` | fondamentaux best-effort (Yahoo) |
+| `ownership` | actionnariat et positions short (Yahoo) |
+
+## Workflow local avec backtest et Codex
+
+Ce dépôt est la source unique du paquet `market-data-manager`. Le projet voisin
+`backtest` le référence en editable dans son `pyproject.toml` ; son ancienne copie
+est archivée dans `backtest/legacy/` et ne doit pas être importée.
+
+Vérifier que le chemin affiché par la commande d'installation pointe dans ce dépôt
+et ajouter les extras des providers utilisés. `AGENTS.md` contient les conventions
+du projet. Le skill à jour est dans `.agents/skills/data-manager/SKILL.md`,
+également exposé au projet backtest et à l'ancien chemin
+`.claude/skills/data-manager/SKILL.md` par des liens symboliques, pour conserver
+une seule version des instructions.
+
+```bash
+# Régressions CCXT sans accès réseau :
+uv run --extra dev --extra ccxt pytest -q tests/test_ccxt_provider.py
+```
