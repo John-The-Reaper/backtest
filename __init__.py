@@ -12,6 +12,7 @@ from .providers.base import Provider
 __all__ = [
     "AlpacaProvider",
     "CCXTProvider",
+    "DukascopyProvider",
     "DataManager",
     "EToroProvider",
     "IBKRProvider",
@@ -24,6 +25,7 @@ def __getattr__(name: str) -> Any:
     modules = {
         "AlpacaProvider": (".providers.alpaca_provider", "AlpacaProvider"),
         "CCXTProvider": (".providers.ccxt_provider", "CCXTProvider"),
+        "DukascopyProvider": (".providers.dukascopy_provider", "DukascopyProvider"),
         "EToroProvider": (".providers.etoro_provider", "EToroProvider"),
         "IBKRProvider": (".providers.ibkr_provider", "IBKRProvider"),
         "YFinanceProvider": (".providers.Yfinance_provider", "YFinanceProvider"),
