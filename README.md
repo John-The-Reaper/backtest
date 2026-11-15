@@ -1,5 +1,24 @@
 # data_manager
 
+Coinbase : `CoinbaseMarketDataClient.fetch_candles(product_id, start, end,
+granularity=300)` lit une page publique Exchange, maximum 300 buckets, bornes UTC
+conscientes `[start,end)`. Tri/déduplication/validation OHLCV et filtrage des bornes ;
+aucune interpolation. Le caller gère pagination et cadence. `fetch_daily_candles`
+reste le wrapper quotidien compatible. Aucune clé requise.
+
+Cboe : `ExternalOptionChainSnapshot.provenance` et `OptionChainSnapshot.provenance`
+conservent le timestamp global brut, le numéro de séquence et les clocks de
+requête/réception. `fetched_at` est pris après la réponse. Le timestamp global
+non qualifié n'est jamais affecté aux champs gamma/OI comme heure de marché.
+Ces métadonnées optionnelles n'ajoutent aucun appel fournisseur.
+
+Options microstructure POC : `options.crypto_microstructure.DeribitOptionsMicrostructureClient`
+réutilise le transport public cadencé, expose trades taker et snapshots top-book
+BTC/ETH inverse, avec timestamps/unités/provenance. Aucun flux dealer inféré.
+`examples/crypto_options_microstructure_poc.py` est sans réseau par défaut ;
+`--execute --output fichier.json` effectue au plus dix appels et n'écrit pas en DB.
+Ce POC ne constitue ni un tape continu, ni un historique DOM sans trous.
+
 Couche commune d'acquisition de données de marché du projet Market Intelligence.
 
 ## Installation locale
@@ -12,6 +31,30 @@ Les intégrations sont disponibles séparément avec les extras `ibkr`, `alpaca`
 `ccxt` et `yfinance`.
 
 ## OHLCV
+
+### Massive — actions US, historique explicite
+
+```python
+from data_manager import MassiveProvider
+provider = MassiveProvider(adjusted=False)  # MASSIVE_API_KEY dans l'environnement
+bars = provider.fetch("AAPL", "15m", 1792108800000, 1792195199999)
+```
+
+Provider REST sans nouveau SDK : 1m/15m/1h/1d ; 4h à agréger selon la séance,
+pas par horloge UTC arbitraire. `timestamp` garde le début source en ms UTC,
+y compris le minuit Eastern des daily. Le dashboard normalise séparément la
+date de séance. Volumes non inventés ; réponses invalides, accès refusés,
+pagination tronquée et doublons contradictoires lèvent `MassiveDataError`.
+Pagination bornée, Bearer hors URL, retries 429/5xx bornés, intervalle 13 s
+partagé entre copies/instances de même clé **dans un processus**. Ne pas
+lancer plusieurs processus/machines sur la même clé sans coordination.
+Caches distincts split-adjusted/unadjusted ; ce flag n'inclut pas les dividendes.
+L'accès historique n'établit pas un droit au temps réel. Le plan Basic annonce
+2 ans / EOD / 5 requêtes par minute ; vérifier son propre compte.
+Références : https://massive.com/docs/rest/stocks/aggregates/custom-bars et
+https://massive.com/pricing?product=stocks.
+
+Test hors réseau : `.venv/bin/pytest -q tests/test_massive_provider.py`.
 
 L'API existante reste disponible :
 
@@ -178,6 +221,72 @@ Traces : `reports/etoro-coinbase-quotes-2026-10-10.jsonl` et résumé
 Références : [rates eToro](https://api-portal.etoro.com/api-reference/market-data/get-instrument-market-rates),
 [carnet public Coinbase Advanced](https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/public/get-public-product-book),
 [conditions API eToro, partie V](https://www.etoro.com/wp-content/uploads/2026/03/Master_eToro_Builders_Economy_Terms_17-Feb-2026-clean_R.pdf).
+
+## Options crypto — POC Deribit BTC/ETH
+
+API publique de production, sans clé ni nouvel extra :
+
+```python
+from data_manager.options import DeribitOptionsClient
+
+client = DeribitOptionsClient()
+contracts = client.discover("BTC")  # métadonnées actives, inverse uniquement
+snapshot = client.snapshot(contracts[0])  # un contrat, pas une chaîne complète
+print(snapshot.contract.key, snapshot.market_at, snapshot.open_interest_base)
+```
+
+Client synchrone (`asyncio.to_thread` côté async), pacing <= 1 requête/s/client,
+timeout 15 s, aucun retry automatique ni fallback. Une erreur HTTP/RPC ou de
+contrat lève `CryptoOptionsError`, pas une chaîne vide réussie. Les instances
+concurrentes ne partagent pas leur quota : orchestration requise avant production.
+
+`CryptoOptionContract` / `CryptoOptionSnapshot` sont séparés des modèles actions :
+prime et règlement en BTC/ETH, strike/index/forward en USD, OI/volume 24h en
+coin, taille de contrat lue dans les métadonnées (pas 100). OI contrats = OI coin
+/ taille ; IV normalisée en fraction. `greeks_native` garde les valeurs du venue,
+sans assimilation à un inventaire dealer ou à des Greeks de prime en coin.
+`market_at`, `fetched_at`, `discovered_at`, version, qualité et `freshness(now=...)`
+sont explicites ; inconnus restent `None`, OI nul reste zéro.
+
+Probe bornée BTC/ETH (C/P proches ATM, deux tours, 12 appels maximum) :
+
+```sh
+.venv/bin/python examples/crypto_options_poc.py             # plan sans réseau
+.venv/bin/python examples/crypto_options_poc.py --execute   # JSON sur stdout
+.venv/bin/pytest -q tests/test_crypto_options.py              # offline
+```
+
+### Flux WebSocket (M5b)
+
+Extra `crypto-options` (websockets 12–13, déjà présent avec Coinbase) :
+
+```python
+from data_manager.options import DeribitOptionsClient, DeribitOptionsStream
+import asyncio
+
+async def observe():
+    contracts = await asyncio.to_thread(DeribitOptionsClient().discover, "BTC")
+    async for tick in DeribitOptionsStream().ticks(contracts):
+        print(tick.snapshot.market_at, tick.snapshot.open_interest_base)
+        break  # exemple borné ; fermer/canceller le générateur à la fin
+```
+
+Une session `ticks()` : tickers complets publics `agg2`, batches de 200 canaux,
+ACKs vérifiés, heartbeat/test et files bornées. Maximum 2 000 contrats par socket,
+un seul actif ; dépassement = erreur, pas de troncature. `CryptoOptionTick` expose
+le snapshot normalisé et `raw` original pour replay. Même normalisation que REST,
+avec provenance `endpoint="ticker.agg2"`. Aucun ancien message n'est fusionné pour
+compléter une notification manquante. Un événement de cycle de vie ou une panne
+termine la session : reconnexion, rediscovery/backoff, invalidation du cache et
+persistance restent chez l'appelant. Pas de reconnexion automatique cachée.
+
+Pas de DB, worker, UI, GEX ni archive historique dans le package. OKX n'est
+pas un fallback : accès à qualifier séparément. La politique Deribit privilégie
+les abonnements WebSocket pour une collecte permanente ; un appel public
+accessible ne prouve aucun droit de redistribution.
+Références : [ticker](https://docs.deribit.com/api-reference/market-data/public-ticker),
+[contrats](https://support.deribit.com/hc/en-us/articles/31424939096093-Inverse-Options),
+[collecte](https://docs.deribit.com/articles/options-data-collection-best-practices).
 
 ## Options IBKR
 
