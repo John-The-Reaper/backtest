@@ -300,6 +300,8 @@ IBKR_QUALIFICATION_BATCH_SIZE
 ```
 
 Les tests unitaires n'ont besoin ni de Gateway ni de connexion réseau.
+`IBKRProvider(request_timeout=120)` fixe le délai d'une requête historique ; au-delà,
+`IBKRDataError` est levée au lieu de renvoyer un historique tronqué comme un succès.
 Limites connues du téléchargement OHLCV IBKR : voir `KNOWN_ISSUES.md`.
 
 #### Fallback Yahoo

@@ -2,39 +2,17 @@
 
 Constatés le 2026-10-29 avec pandas 3.0.5, ib_async 2.1.0 et IB Gateway (compte
 live, API en lecture seule), en téléchargeant du forex 1 min via `IBKRProvider`.
-Non corrigés dans le paquet (le bug des timestamps en secondes sous pandas 3, ancien point 1, est corrigé : commit « Corrige les timestamps Alpaca et IBKR sous pandas 3 ») : le contournement vit dans
-`../reverse/fetch_forex_ibkr.py` (`ForexIBKRProvider`).
 
-## 1. IBKR : `"N D"` veut dire N sessions, pas N x 24 h
+Déjà corrigés dans le paquet, avec tests hors Gateway (`tests/test_ibkr_provider.py`,
+`tests/test_alpaca_timestamps.py`) : timestamps en secondes sous pandas 3, durée
+`"N D"` lue par IBKR comme N sessions, timeout IBKR pris pour « pas de données »
+(désormais `IBKRDataError` ; délai réglable par `request_timeout`).
+Reste ouvert, ci-dessous, un point de performance ; le contournement historique
+vit dans `../reverse/fetch_forex_ibkr.py` (`ForexIBKRProvider`).
 
-- **Où** : `providers/ibkr_provider.py`, `_build_duration`.
-- **Cause** : pour une plage d'exactement 24 h, `delta_s < 86400` est faux et la
-  durée devient `"1 D"`. IBKR l'interprète comme une session de trading et renvoie
-  seulement la session en cours à `endDateTime`.
-- **Impact** : sur les marchés 24 h (forex, métaux, futures), une tranche d'un jour
-  finissant à minuit UTC ne contient que ~3 h (165 bougies 1 min au lieu de 1 425),
-  sans erreur. Les tranches multi-jours en `"N D"` peuvent aussi perdre la fin de
-  la session partielle en début de tranche.
-- **Correctif** : demander en secondes jusqu'à 24 h incluses (`<= 86400` ->
-  `"86400 S"`), et au-delà une session de plus que de jours calendaires
-  (`f"{days + 1} D"`) ; le surplus est déjà filtré et dédoublonné par `fetch()`.
+## 1. IBKR : tranches 1 min d'un jour, très lentes (performance)
 
-## 2. IBKR : un timeout est pris pour « pas de données »
-
-- **Où** : `providers/ibkr_provider.py`, `_fetch_chunk` (`ib.reqHistoricalData`
-  sans `timeout`) et la boucle de `fetch` (`empty_streak`).
-- **Cause** : ib_async coupe à 60 s par défaut et renvoie alors une liste vide.
-  `fetch` la compte comme une tranche vide et s'arrête après `_MAX_EMPTY_CHUNKS`.
-- **Impact** : historique tronqué présenté comme un succès. Observé : 3 semaines
-  demandées, 1 jour reçu, « 2/2 paires récupérées ». IBKR met les requêtes en file
-  (~40-60 s chacune une fois le throttling enclenché), donc le cas est fréquent.
-- **Correctif** : `reqHistoricalDataAsync(..., timeout=0)` sous
-  `asyncio.wait_for(..., délai long)` et lever une erreur au timeout ; vérifier
-  la couverture obtenue face à la plage demandée.
-
-## 3. IBKR : tranches 1 min d'un jour, très lentes (performance)
-
-- **Où** : `providers/ibkr_provider.py`, `_CHUNK_DAYS["1m"] = 1`.
+- **Où** : `providers/ibkr_provider.py`, `_CHUNK_DAYS["1m"] = 1`. Non modifié : à valider avec IB Gateway avant de changer la taille des requêtes.
 - **Mesures** (EURUSD MIDPOINT) : `"86400 S"` = 1 440 bougies en 2,6 s puis 42 s ;
   `"10 D"` = 14 250 bougies en 42 s ; 4 requêtes `"86400 S"` simultanées sur
   4 paires = 18 s au total. Le coût est surtout l'attente en file, pas la taille.

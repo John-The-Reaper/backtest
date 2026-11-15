@@ -11,6 +11,10 @@ import pandas as pd
 from .base import Provider
 
 
+class IBKRDataError(RuntimeError):
+    """Requete historique IBKR non aboutie (timeout) : donnees incompletes."""
+
+
 class IBKRProvider(Provider):
     """
     Provider Interactive Brokers via ib_async (TWS/IB Gateway requis).
@@ -64,7 +68,7 @@ class IBKRProvider(Provider):
     # Valeurs pratiques constatees: au-dela IBKR rejette ("invalid duration")
     # ou timeout. 1 an en 1h passe de facon fiable; les bougies < 30m sont
     # beaucoup plus limitees.
-    # FIXME(KNOWN_ISSUES.md #3): 1 requete par jour en 1m, tres lent ; IBKR accepte "10 D".
+    # FIXME(KNOWN_ISSUES.md #1): 1 requete par jour en 1m, tres lent ; IBKR accepte "10 D".
     _CHUNK_DAYS = {
         "1m": 1,
         "2m": 2,
@@ -98,6 +102,7 @@ class IBKRProvider(Provider):
         use_rth: bool = True,
         timeout: float = 15.0,
         min_request_interval: float = 10.0,
+        request_timeout: float = 120.0,
     ) -> None:
         try:
             from ib_async import IB  # noqa: F401
@@ -111,6 +116,10 @@ class IBKRProvider(Provider):
         self.use_rth = use_rth
         self.timeout = timeout
         self.min_request_interval = min_request_interval
+        # Delai max d'une requete historique. IBKR met les requetes en file (40-60 s
+        # chacune une fois le pacing enclenche) : l'ancien defaut ib_async de 60 s
+        # coupait en renvoyant [] sans erreur.
+        self.request_timeout = request_timeout
         self._last_request = 0.0  # time.monotonic() de la derniere requete
         self._ib = None
 
@@ -142,6 +151,7 @@ class IBKRProvider(Provider):
             use_rth=self.use_rth,
             timeout=self.timeout,
             min_request_interval=self.min_request_interval,
+            request_timeout=self.request_timeout,
         )
 
     # ---- Pacing ----------------------------------------------------------
@@ -166,14 +176,19 @@ class IBKRProvider(Provider):
 
     @staticmethod
     def _build_duration(start_ms: int, end_ms: int) -> str:
-        """Convertit la plage en durationStr IBKR ('30 D', '2 Y', ...)."""
+        """Convertit la plage en durationStr IBKR ('86400 S', '11 D', '2 Y', ...).
+
+        IBKR lit "N D" comme N *sessions de trading*, pas N x 24 h : jusqu'a 24 h
+        on demande donc des secondes, et au-dela une session de plus que de jours
+        calendaires pour ne pas perdre le debut d'une session partielle. Le surplus
+        est filtre et dedoublonne par `fetch`.
+        """
         delta_s = max(1, math.ceil((end_ms - start_ms) / 1000))
-        # FIXME(KNOWN_ISSUES.md #1): "N D" = N sessions IBKR, pas N x 24 h (forex : 1 jour -> ~3 h).
-        if delta_s < 86400:
+        if delta_s <= 86400:
             return f"{delta_s} S"
         days = math.ceil(delta_s / 86400)
-        if days <= 365:
-            return f"{days} D"
+        if days + 1 <= 365:
+            return f"{days + 1} D"
         return f"{math.ceil(days / 365)} Y"
 
     @staticmethod
@@ -225,7 +240,7 @@ class IBKRProvider(Provider):
 
         cols = ["timestamp", "open", "high", "low", "close", "volume"]
         self._throttle()
-        # FIXME(KNOWN_ISSUES.md #2): timeout ib_async 60 s -> [] silencieux, compte comme tranche vide.
+        started = time.monotonic()
         bars = ib.reqHistoricalData(
             contract,
             endDateTime=self._end_dt(end_ms),
@@ -234,7 +249,17 @@ class IBKRProvider(Provider):
             whatToShow=self.what_to_show,
             useRTH=self.use_rth,
             formatDate=2,  # epoch / UTC
+            timeout=self.request_timeout,
         )
+
+        # ib_async renvoie [] au timeout, indiscernable d'une tranche sans donnees :
+        # on ne laisse pas un historique tronque passer pour un succes.
+        if not bars and time.monotonic() - started >= self.request_timeout - 1:
+            raise IBKRDataError(
+                f"Timeout IBKR apres {self.request_timeout:.0f} s sur "
+                f"{contract.symbol if hasattr(contract, 'symbol') else contract} "
+                f"({bar_size}) : tranche non recue, historique incomplet."
+            )
 
         df = util.df(bars)
         if df is None or df.empty:
