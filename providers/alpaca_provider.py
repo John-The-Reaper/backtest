@@ -142,7 +142,7 @@ class AlpacaProvider(Provider):
             return pd.DataFrame(columns=cols)
         df = pd.DataFrame(bars)
         df["timestamp"] = (
-            pd.to_datetime(df["t"], utc=True, format="ISO8601").astype("int64") // 1_000_000
+            pd.to_datetime(df["t"], utc=True, format="ISO8601").dt.as_unit("ms").astype("int64")
         )
         df = df.rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})[
             cols

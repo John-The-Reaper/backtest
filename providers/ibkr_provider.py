@@ -237,7 +237,7 @@ class IBKRProvider(Provider):
         if df is None or df.empty:
             return pd.DataFrame(columns=cols)
 
-        df["timestamp"] = pd.to_datetime(df["date"], utc=True).astype("int64") // 1_000_000
+        df["timestamp"] = pd.to_datetime(df["date"], utc=True).dt.as_unit("ms").astype("int64")
         return df[cols]
 
     def fetch(self, symbol, timeframe: str, start_ms: int, end_ms: int) -> pd.DataFrame:
