@@ -11,6 +11,13 @@ from .cboe import (
     CBOEOptionsProvider,
     map_to_cboe_symbol,
 )
+from .crypto import (
+    CryptoOptionContract,
+    CryptoOptionsError,
+    CryptoOptionSnapshot,
+    DeribitOptionsClient,
+)
+from .crypto_stream import CryptoOptionTick, DeribitOptionsStream
 from .gex import GEXSummary, calculate_gex
 from .greeks import GreekCalculationSettings, fill_missing_greeks
 from .merge import fill_missing_from_alpaca, fill_missing_from_external
@@ -25,7 +32,13 @@ __all__ = [
     "AlpacaOptionsProvider",
     "CBOEOptionsError",
     "CBOEOptionsProvider",
+    "CryptoOptionContract",
+    "CryptoOptionSnapshot",
+    "CryptoOptionTick",
+    "CryptoOptionsError",
     "DataSource",
+    "DeribitOptionsClient",
+    "DeribitOptionsStream",
     "ExternalOptionChainSnapshot",
     "ExternalOptionQuote",
     "GEXSummary",

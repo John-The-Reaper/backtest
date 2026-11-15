@@ -15,6 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+crypto-options = ["websockets>=12,<14"]
 ibkr = ["ib_async>=2.0"]
 alpaca = ["alpaca-py>=0.30"]
 ccxt = ["ccxt>=4.4"]

@@ -901,6 +901,9 @@ coinbase = [
     { name = "coinbase-advanced-py" },
     { name = "websockets" },
 ]
+crypto-options = [
+    { name = "websockets" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -932,10 +935,11 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "websockets", marker = "extra == 'all'", specifier = ">=12,<14" },
     { name = "websockets", marker = "extra == 'coinbase'", specifier = ">=12,<14" },
+    { name = "websockets", marker = "extra == 'crypto-options'", specifier = ">=12,<14" },
     { name = "yfinance", marker = "extra == 'all'", specifier = ">=0.2" },
     { name = "yfinance", marker = "extra == 'yfinance'", specifier = ">=0.2" },
 ]
-provides-extras = ["ibkr", "alpaca", "ccxt", "yfinance", "coinbase", "all", "dev"]
+provides-extras = ["crypto-options", "ibkr", "alpaca", "ccxt", "yfinance", "coinbase", "all", "dev"]
 
 [[package]]
 name = "mdurl"
