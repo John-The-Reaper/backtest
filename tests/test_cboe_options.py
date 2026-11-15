@@ -262,3 +262,25 @@ def test_fill_missing_from_cboe() -> None:
     assert opt.field_sources["open_interest"] == "cboe"
     assert opt.delta == 0.75
     assert opt.field_sources["delta"] == "cboe"
+
+
+def test_response_receipt_clock_and_raw_provenance_do_not_invent_field_asof(monkeypatch):
+    from datetime import timedelta
+    first=datetime(2026,10,8,16,tzinfo=UTC)
+    times=iter([first,first+timedelta(seconds=3)])
+    class Clock(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return next(times)
+    monkeypatch.setattr("data_manager.options.cboe.datetime",Clock)
+    payload=_mock_payload()
+    payload["timestamp"]="2026-10-08 15:45:00"
+    payload["data"]["seqno"]=123
+    external=CBOEOptionsProvider(request_json=lambda _:payload).snapshot("AAPL")
+    assert external.fetched_at==first+timedelta(seconds=3)
+    assert external.provenance["response_timestamp_raw"]=="2026-10-08 15:45:00"
+    snapshot=standalone_cboe_chain(external,strike_range_pct=.2)
+    assert snapshot.provenance==external.provenance
+    assert snapshot.options[0].observed_at==external.fetched_at
+    assert "gamma" not in snapshot.options[0].field_observed_at
+    assert "open_interest" not in snapshot.options[0].field_observed_at

@@ -72,13 +72,16 @@ class CBOEOptionsProvider:
         cboe_ticker = map_to_cboe_symbol(ticker)
         url = f"https://cdn.cboe.com/api/global/delayed_quotes/options/{cboe_ticker}.json"
 
-        fetched_at = datetime.now(UTC)
+        requested_at = datetime.now(UTC)
         try:
             payload = self._request_json(url)
         except Exception as exc:
             raise CBOEOptionsError(
                 f"Failed to fetch CBOE options for {ticker} ({cboe_ticker}): {exc}"
             ) from exc
+
+        # Receipt/completion, never the instant before a potentially slow request.
+        fetched_at = datetime.now(UTC)
 
         data = payload.get("data")
         if not isinstance(data, dict):
@@ -203,6 +206,14 @@ class CBOEOptionsProvider:
             quotes=tuple(quotes),
             source=DataSource.CBOE,
             errors=tuple(errors),
+            provenance={
+                "provider": "cboe",
+                "response_timestamp_raw": payload.get("timestamp") if isinstance(payload.get("timestamp"), str) else None,
+                "response_timestamp_semantics": "unqualified_global_timestamp",
+                "response_received_at": fetched_at.isoformat(),
+                "request_started_at": requested_at.isoformat(),
+                "sequence": data.get("seqno") if isinstance(data.get("seqno"), int) and not isinstance(data.get("seqno"), bool) else None,
+            },
         )
 
     def _default_fetcher(self, url: str) -> dict[str, Any]:

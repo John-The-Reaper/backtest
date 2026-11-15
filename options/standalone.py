@@ -185,6 +185,7 @@ def standalone_cboe_chain(
             market_data_type=MarketDataType.DELAYED_FROZEN,
         ),
         options=tuple(options),
+        provenance=dict(source.provenance),
     )
 
 

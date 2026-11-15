@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..ibkr.models import OptionRight
 
@@ -66,6 +66,7 @@ class ExternalOptionChainSnapshot(BaseModel):
     quotes: tuple[ExternalOptionQuote, ...]
     source: DataSource
     errors: tuple[str, ...] = ()
+    provenance: dict[str, str | int | None] = Field(default_factory=dict)
 
     @field_validator("fetched_at", mode="before")
     @classmethod

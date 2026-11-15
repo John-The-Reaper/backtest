@@ -173,6 +173,7 @@ class OptionChainSnapshot(FrozenModel):
     completed_at: datetime
     underlying: UnderlyingQuote
     options: tuple[OptionSnapshot, ...]
+    provenance: dict[str, str | int | None] = Field(default_factory=dict)
 
     @field_validator("started_at", "completed_at", mode="before")
     @classmethod
