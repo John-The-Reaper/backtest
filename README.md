@@ -1,279 +1,249 @@
-# Backtest Crypto Multi-Actifs
+# backtest-lib : recherche et backtest quantitatifs multi-actifs
 
-Ce projet est une alternative perso pour faire du backtest multi-actifs sur crypto avec une seule base simple :
+Bibliothèque personnelle pour tester vite une idée de stratégie sur un univers
+d'actifs (crypto, actions), sans workflow lourd ni résultat opaque :
 
-- recuperation des donnees
-- reutilisation de fichiers `.feather` si ils existent deja
-- execution du backtest
-- analyse des resultats
+- **données** : panel OHLCV aligné, avec rapport de couverture et de qualité ;
+- **simulation** : tout l'univers en un seul appel d'un noyau numba compilé, délai d'exécution et coûts explicites ;
+- **validation** : balayage de paramètres, Sharpe déflaté, walk-forward hors échantillon ;
+- **recherche de paires** : cointégration, demi-vie, Hurst, hedge ratio glissant ou Kalman, backtest deux jambes ;
+- **traçabilité** : chaque run dans son dossier, avec hypothèses, empreinte des données et rapport.
 
-L'idee de depart etait simple : ne pas dependre d'un workflow trop lourd ou trop opaque, et garder un projet lisible qui permet de tester rapidement une strategie sur plusieurs cryptomonnaies.
+L'acquisition des données reste dans le paquet voisin [`../data_manager`](../data_manager).
 
-Aujourd'hui, le cas principal du repo est une strategie **z-score** appliquee a un univers de cryptos spot, avec backtest via `vectorbt`.
-
-## Environnement local et Codex
+## Installation
 
 Placer `backtest` et `data_manager` côte à côte, puis depuis `backtest` :
 
 ```bash
-uv sync --locked
-uv run --locked python -c "import data_manager; print(data_manager.__file__)"
-uv run --locked pytest -q
-```
-
-Python 3.12 et `uv.lock` rendent l'environnement reproductible. La dépendance
-`market-data-manager` est installée en editable depuis `../data_manager` :
-le chemin affiché doit pointer dans ce dossier voisin. Ses modifications sont
-utilisées sans recopier le code. Avec pip, installer explicitement le voisin :
-`python3 -m pip install -e '../data_manager[ccxt,yfinance,ibkr]' -e .`.
-La source locale de `tool.uv.sources` est spécifique à uv ; elle ne publie pas
-le paquet sur PyPI.
-
-L'ancienne copie est conservée sous `legacy/data_manager`, y compris ses
-modifications locales, et exclue du paquet installé. Ne pas l'ajouter à PYTHONPATH.
-Les tests de `tests/` vérifient l'import et le pipeline acquisition → vectorbt
-sur des données synthétiques, sans réseau ni ordres. `test.py` reste une expérience.
-
-`AGENTS.md` décrit les conventions Codex. Le skill d'acquisition est partagé via
-`.agents/skills/data-manager`, lié au dossier correspondant du paquet principal.
-Les frais, le glissement et le prix d'exécution doivent être explicites pour
-chaque expérience. Pour changer paramètres ou période, utiliser `reload=True`
-et un dossier de portefeuilles distinct : le cache actuel ne les distingue pas.
-
-### Recherche quantitative et paires
-
-Le skill de `Downloads/skill.zip` est adapté dans
-`.agents/skills/quantitative-pairs-research/SKILL.md`, partagé avec data_manager.
-Il utilise l'acquisition commune, conserve des snapshots OHLCV avec empreintes,
-et sépare recherche deux jambes et stratégies actuelles à une seule jambe.
-
-```bash
 uv sync --locked --group research
-SKILL=.agents/skills/quantitative-pairs-research
-uv run --locked --group research python "$SKILL/scripts/check_environment.py"
-MPLBACKEND=Agg uv run --locked --group research pytest -q tests "$SKILL/tests"
+uv run --locked python -c "import data_manager; print(data_manager.__file__)"
+uv run --locked --group research pytest -q
 ```
 
-Le groupe `research` ajoute statsmodels, sans imposer d'autres versions de pandas
-ou PyArrow que celles du lock. L'export `acquire_prices.py` produit un manifeste,
-les OHLCV et un CSV de closes ; `analyze_pairs.py` conserve la sélection train/OOS
-du prototype ; `run_library_backtest.py` rejoue les snapshots avec le moteur
-existant, frais explicites, signaux décalés d'une barre et dossier neuf.
-Les modes d'emploi sont dans le skill et `references/local-libraries.md`.
-Les sorties vont dans `backtests/research/`, hors Git. Les tests synthétiques
-ne prouvent pas la rentabilité d'une stratégie et aucun ordre n'est envoyé.
+Python 3.12 et `uv.lock` fixent l'environnement. `market-data-manager` est installé
+en editable depuis `../data_manager` : le chemin affiché doit pointer dans ce dossier
+voisin, jamais dans `legacy/`. Le groupe `research` ajoute statsmodels (tests de
+cointégration) ; sans lui, `uv sync --locked` suffit pour simuler.
 
-## Base du projet
-
-Le projet s'appuie sur 5 briques :
-
-- [`../data_manager/`](/home/faucheur/code/data_manager) : paquet partagé de récupération et normalisation des données, cache Feather et providers interchangeables
-- [`broker/`](/home/faucheur/code/backtest/broker) : execution d'ordres reels ou paper sur Binance / IBKR / Saxo Banque (interface unique, ordres normalises)
-- [`backtest_zscore_crypto.py`](/home/faucheur/code/backtest/backtest_zscore_crypto.py) : point d'entree principal pour la strategie z-score
-- [`backtest_vectorbt.py`](/home/faucheur/code/backtest/backtest_vectorbt.py) : moteur de backtest multi-actifs base sur `vectorbt`
-- [`backtest_analysis.py`](/home/faucheur/code/backtest/backtest_analysis.py) : export CSV / JSON + graphiques
-
-## Pourquoi je l'ai developpe
-
-Je l'ai developpe pour avoir une alternative simple permettant :
-
-- le backtest multi-actifs
-- la recuperation de donnees integree
-- la reutilisation de donnees locales en `.feather`
-- une analyse lisible des resultats
-
-Le but n'etait pas de faire une usine a gaz, mais un outil concret pour iterer vite sur des idees de strategies quantitatives.
-
-## Strategie actuelle
-
-La strategie principale du projet est une strategie de **mean reversion basee sur le z-score**.
-
-L'idee est la suivante :
-
-- on calcule une moyenne et un ecart-type sur une fenetre glissante
-- on mesure a quel point le prix s'ecarte de son comportement recent
-- si l'ecart devient trop fort, on considere qu'il y a peut-etre un exces de marche
-- on teste ensuite si le prix revient vers sa moyenne
-
-
-## Exemple de configuration
-
-Le script principal est configure directement dans [`backtest_zscore_crypto.py`](/home/faucheur/code/backtest/backtest_zscore_crypto.py).
-
-Exemple reel :
+## Démarrage rapide
 
 ```python
-START_DATE = "2022-03-28"
-END_DATE = "2024-12-31"
+from data_manager import CCXTProvider, DataManager
+from backtest_lib import BacktestConfig, MarketData, run_backtest, save_run
+from backtest_lib.strategies import LeadSpreadReversion
 
-SYMBOLS = [
-    "BNB/USDT", "XRP/USDT", "INJ/USDT", "ETH/USDT", "BTC/USDT",
-    "DOGE/USDT", "ADA/USDT", "AVAX/USDT", "DOT/USDT", ....
-]
-
-TIMEFRAME = "1h"
-EXCHANGE = "binance"
-```
-
-Les parametres de la strategie sont centralises dans `Config.default_params` :
-
-```python
-self.default_params = {
-    "z_score_entry": 2.0,
-    "z_score_exit": 0.0,
-    "window": 12,
-    "capital_initial": 100.0,
-    "timeframe": TIMEFRAME,
-    "fees": 0.000,
-    "slippage_base": 0.0005,
-}
-```
-
-## Exemple de chargement des donnees
-
-Le `DataManager` peut utiliser les fichiers `.feather` si ils existent deja, ou telecharger les donnees sinon.
-
-Exemple :
-
-```python
-from data_manager import DataManager, CCXTProvider
-
-data_manager = DataManager(CCXTProvider("binance"), data_dir="data")
-
-data_dict = data_manager.get_many(
-    symbols=SYMBOLS,
-    timeframe="1h",
-    start="2022-03-28",
-    end="2024-12-31",
-    max_workers=8,
+manager = DataManager(CCXTProvider("binance"), data_dir="data")
+data = MarketData.from_manager(
+    manager, ["BTC/USDT", "ETH/USDT", "SOL/USDT"], "1h", "2022-03-28", "2024-12-31"
 )
+print(data.failures)      # symboles en échec, jamais passés sous silence
+print(data.coverage())    # trous, doublons, volumes nuls, rendements extrêmes
+
+strategy = LeadSpreadReversion(lead="BTC/USDT", window=12, entry=2.0, stop=4.0)
+config = BacktestConfig(init_cash=100.0, fees=0.001, slippage=0.0005, execution="next_open")
+result = run_backtest(data, strategy, config)
+
+print(result.summary())     # Sharpe, Sortino, drawdown, PSR, alpha/bêta, trades, rotation, frais
+print(result.per_asset())
+save_run(result)            # backtests/runs/<date>_<stratégie>_<empreinte>/
 ```
 
-Si un fichier comme `data/BTC_USDT_1h_binance.feather` est present, il est relu et seuls les intervalles manquants sont retelecharges.
-
-Le provider peut etre echange selon la classe d'actif :
-
-```python
-from data_manager import DataManager, CCXTProvider, YFinanceProvider
-
-# Crypto - mode auto: essaie binance, bybit, kraken, okx, coinbase, kucoin
-dm_crypto = DataManager(CCXTProvider())
-
-# Actions / ETF / indices via yfinance
-dm_stocks = DataManager(YFinanceProvider())
-mstr = dm_stocks.get("MSTR", "1d", "2023-01-01", "2024-12-31")
-```
-
-Pour un seul symbole, utiliser `get(...)` au lieu de `get_many(...)`.
-
-## Exemple de backtest
-
-Le moteur de backtest est dans [`backtest_vectorbt.py`](/home/faucheur/code/backtest/backtest_vectorbt.py), mais l'utilisation concrete ressemble a ca :
-
-```python
-strategy = ZScoreStrategy()
-simulator = TradingSimulator(strategy=strategy, config=config)
-
-results_dict, portfolios_data = simulator.run_batch_simulations(
-    symbols=SYMBOLS,
-    data_dict=data_dict,
-    reload=True,
-)
-```
-
-La strategie retourne simplement des signaux d'entree et de sortie :
-
-```python
-entries = data["Z-Score"] < -z_entry
-exits = data["Z-Score"] >= z_exit
-```
-
-Et le moteur se charge ensuite de construire les portfolios `vectorbt`, de calculer les metriques et de sauvegarder les `.pkl`.
-
-## Exemple d'analyse
-
-Une fois le backtest termine, le resume JSON est produit puis relu par l'analyseur :
-
-```python
-summary_path = os.path.join(config.RESULTS_DIR, "backtest_zscore_summary.json")
-
-simulator.export_results_to_json(
-    portfolios_data,
-    SYMBOLS,
-    output_path=summary_path,
-)
-
-analyzer = BacktestAnalyzer(
-    summary_path=summary_path,
-    graphs_dir=config.GRAPHS_DIR,
-    out_csv=os.path.join(config.RESULTS_DIR, "backtest_analysis.csv"),
-    out_json=os.path.join(config.RESULTS_DIR, "backtest_analysis_global.json"),
-)
-analyzer.run()
-```
-
-## Execution
-
-Le script principal est :
+Ou sans écrire de code, à partir d'un fichier d'expérience :
 
 ```bash
-python3 backtest_zscore_crypto.py
+uv run --locked backtest strategies
 ```
-
-Pour relancer uniquement l'analyse sur un resume existant :
 
 ```bash
-python3 backtest_analysis.py --summary backtests/results/backtest_zscore_summary.json
+uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml
 ```
 
-## Format des donnees
-
-Les fichiers de cache sont nommes `<symbol>_<timeframe>_<source>.feather` :
-
-```text
-data/BTC_USDT_1h_binance.feather
-data/ETH_USDT_1h_binance.feather
-data/MSTR_1d_yfinance.feather
+```bash
+uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
 ```
 
-Le mode hybride est integre : si le fichier existe il est charge, et seuls les intervalles manquants pour la plage demandee sont telecharges puis fusionnes.
+`python backtest_zscore_crypto.py` lance cette même expérience (réseau requis pour
+télécharger les données manquantes).
 
-## Resultats generes
+## Hypothèses de simulation
 
-Les sorties principales sont :
+Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` et
+écrites dans le manifeste et le rapport de chaque run.
 
-- `backtests/portfolios/*.pkl` : portfolios vectorbt
-- `backtests/results/backtest_zscore_summary.json` : resume des performances
-- `backtests/results/backtest_zscore_summary_equity_curves.csv` : equity curves exportees
-- `backtests/results/backtest_analysis.csv` : tableau d'analyse
-- `backtests/results/backtest_analysis_global.json` : stats globales
-- `backtests/results/graphs/*.png` : graphiques
+| Paramètre | Défaut | Sens |
+|---|---|---|
+| `execution` | `next_open` | Signal connu à la clôture de `t`, exécuté à l'ouverture de `t+1`. `next_close` : clôture de `t+1`. `same_close` : même barre (optimiste, comportement de l'ancien moteur). |
+| `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
+| `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
+| `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
+| `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
+| `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. |
+| `engine` | `native` | Noyau numba de `backtest_lib/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. |
+| `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. |
 
-## Screens
+### Moteur
 
-### Equity curve globale
+Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
+reproduit les règles de vectorbt : entrée avec tout le cash, sortie de toute la
+position, retournement sur signal opposé, poids cibles sur un compte à cash partagé
+avec les ventes avant les achats. `tests/test_kernel.py` vérifie que les ordres, le
+capital, les trades et les métriques sont ceux de vectorbt pour chaque stratégie du
+registre, avec ou sans cotations manquantes, stops compris. vectorbt n'est plus importé au
+démarrage ; `result.portfolio` le charge à la demande et rejoue la simulation pour
+un audit.
 
-![Equity curve globale](backtests/results/graphs/equity_curve_global.png)
+`result.orders`, `result.asset_value` et `result.sim` (tableaux numpy : positions,
+cash, ordres) donnent le détail. `metrics.summary` calcule toutes les métriques en
+une passe compilée ; les fonctions individuelles (`sharpe`, `max_drawdown`, etc.)
+restent la référence et sont comparées dans les tests. `run_sweep` passe par
+`simulate_returns`, qui ne conserve que la courbe de capital.
 
-### Equity curves individuelles
+La CVaR compte dans la queue un rendement égal à la VaR à 1e-9 près : avec des
+stops, beaucoup de pertes sont identiques à un arrondi près.
 
-![Equity curves individuelles](backtests/results/graphs/equity_curves_individual.png)
+Deux écarts volontaires. Le z-score (`research.stats.zscore`) vaut NaN sur une
+fenêtre constante, alors que pandas y laisse parfois un 0 dû à l'arrondi. Un trade
+encore ouvert sur un actif sans dernière cotation est valorisé au dernier prix connu
+(vectorbt le laisse à NaN).
 
-### Drawdown global
+Un ordre de moins de 1e-8 unité est rejeté, comme dans vectorbt. Dans un compte
+partagé, les ventes passent avant les achats ; si le cash ne suffit pas à tous les
+achats, ils sont servis du plus petit au plus gros et le dernier est partiel.
 
-![Drawdown global](backtests/results/graphs/drawdown_global.png)
+### Mesures contre vectorbt
 
-### Rendement par actif
+`benchmarks/bench_vs_vectorbt.py` donne les mêmes entrées aux deux moteurs, vérifie
+qu'ils passent le même nombre d'ordres et finissent au même capital, puis les
+chronomètre à chaud. Sur 36 symboles × 24 000 barres 1 h (Apple M5 Pro, 15 cœurs),
+des signaux ou des poids jusqu'aux ordres exécutés :
 
-![Rendement par actif](backtests/results/graphs/rendement_par_asset.png)
+| Mode | Ordres | Noyau | vectorbt | Facteur |
+|---|---|---|---|---|
+| Signaux long, comptes indépendants | 41 322 | 2,2 ms | 31 ms | ×14 |
+| Signaux long/short | 83 300 | 3,1 ms | 29 ms | ×9 |
+| Signaux long/short avec stops | 102 571 | 3,9 ms | 32 ms | ×8 |
+| Signaux, compte partagé | 83 300 | 8,1 ms | 70 ms | ×9 |
+| Poids cibles, rééquilibrage périodique | 10 056 | 1,9 ms | 66 ms | ×35 |
+| Poids cibles, un ordre par actif à chaque barre | 863 090 | 25 ms | 75 ms | ×3 |
 
-### Sharpe vs drawdown
+Avec la courbe de capital, l'écart va de ×7 à ×63, car vectorbt la reconstruit à
+part. Le noyau reste devant sur 5 × 2 000, 400 × 5 000 et 36 × 240 000 barres (de ×4
+à ×61 sur la simulation). De bout en bout (`benchmarks/bench_engines.py`), un run
+avec résumé et tableau par actif prend 9 ms et un balayage de 12 combinaisons 42 ms,
+contre 126 ms et 1,6 s pour vectorbt appelé directement avec quatre métriques.
 
-![Sharpe vs drawdown](backtests/results/graphs/sharpe_vs_drawdown.png)
+La première exécution après une installation ou une modification de `kernel.py`
+compile le noyau (une dizaine de secondes) ; le résultat est mis en cache.
+
+Non modélisés : coût d'emprunt des ventes à découvert, funding des perpétuels,
+impact de marché, exécution partielle. Un résultat est une simulation historique,
+pas une performance attendue.
+
+## Stratégies
+
+Une stratégie est une dataclass : ses champs sont ses paramètres, `generate(data)`
+renvoie des `Signals` (entrées/sorties booléennes) ou des `Weights` (poids cibles).
+La valeur à la ligne `t` est ce que l'on sait à la clôture de `t` ; la stratégie ne
+décale jamais ses sorties, c'est le moteur qui applique le délai d'exécution.
+
+| Stratégie | Sortie | Idée |
+|---|---|---|
+| `ZScoreReversion` | signaux | Retour à la moyenne du z-score du prix, long et short optionnel. |
+| `LeadSpreadReversion` | signaux | Z-score du spread log(suiveur / lead), une seule jambe négociée. |
+| `MovingAverageCross` | signaux | Croisement de moyennes mobiles. |
+| `BollingerRocReversion` | signaux | Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short. |
+| `PairsSpread` | poids | Pairs trading deux jambes, hedge ratio glissant, Kalman ou statique. |
+| `CrossSectionalMomentum` | poids | Momentum en coupe transversale long/short, rééquilibré périodiquement. |
+
+```python
+from dataclasses import dataclass
+from backtest_lib import MarketData, Signals, Strategy
+
+@dataclass(frozen=True)
+class Breakout(Strategy):
+    window: int = 48
+
+    @property
+    def warmup(self) -> int:
+        return self.window + 1
+
+    def generate(self, data: MarketData) -> Signals:
+        high = data.close.rolling(self.window).max().shift(1)   # barres passées seulement
+        low = data.close.rolling(self.window).min().shift(1)
+        return Signals(entries=data.close > high, exits=data.close < low)
+```
+
+## Balayage et validation hors échantillon
+
+```python
+from backtest_lib import run_sweep, walk_forward
+
+grid = {"window": [12, 24, 48, 96], "entry": [1.5, 2.0, 2.5]}
+sweep = run_sweep(data, strategy, grid, config)
+print(sweep.ranked().head())
+print(sweep.best_params(), sweep.deflated_sharpe())
+
+wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
+print(wf.folds)      # paramètres retenus, métrique d'entraînement et de test par pli
+print(wf.summary())  # performance hors échantillon
+```
+
+Le meilleur résultat d'un balayage est biaisé par la sélection : `deflated_sharpe()`
+donne la probabilité que ce Sharpe soit réel compte tenu du nombre d'essais. Seul le
+walk-forward (paramètres choisis sur le passé, appliqués à la suite) mesure une
+performance hors échantillon.
+
+## Recherche de paires
+
+```python
+from backtest_lib.research import PairScanConfig, scan_pairs
+from backtest_lib.strategies import PairsSpread
+
+scan = scan_pairs(data.close, PairScanConfig(train_frac=0.6, min_abs_corr=0.5))
+top = scan[scan.eligible].head(5)                       # sélection sur l'entraînement seul
+test = data.between(scan.attrs["train_end"], None)      # période jamais vue
+strategy = PairsSpread(pairs=tuple(zip(top.y, top.x)), window=60, hedge_window=360)
+result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))
+```
+
+`scan_pairs` teste la cointégration (Engle-Granger sur log-prix), corrige les tests
+multiples et garde les paires exclues avec leur raison. `backtest_lib.research`
+expose aussi `half_life`, `hurst_exponent`, `variance_ratio`, `adf_pvalue`,
+`rolling_hedge_ratio` et `kalman_hedge_ratio`.
+
+Le skill `.agents/skills/quantitative-pairs-research/` garde son propre prototype
+(`analyze_pairs.py`, snapshots avec empreintes, rapport) ; son pont
+`run_library_backtest.py` utilise encore l'ancien moteur.
+
+## Sorties d'un run
+
+`backtests/runs/<date UTC>_<nom>_<empreinte>/` (hors Git) contient :
+
+- `manifest.json` : stratégie, paramètres, hypothèses, description et empreinte des données, symboles en échec, versions, révision Git ;
+- `summary.json`, `per_asset.csv`, `equity.csv`, `trades.csv`, `coverage.csv` ;
+- `report.md` et ses graphiques (capital contre benchmark, drawdown, distribution, rendements mensuels, Sharpe glissant, vues par actif) ;
+- `sweep.csv`, `sweep_summary.json`, `walk_forward_folds.csv`, `walk_forward_summary.json` si l'expérience les demande.
+
+L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes
+n'écrivent jamais au même endroit, et un dossier existant n'est jamais réécrit.
+
+## Organisation du dépôt
+
+| Chemin | Rôle |
+|---|---|
+| `backtest_lib/` | Bibliothèque : `data`, `strategy`, `strategies/`, `engine`, `metrics`, `sweep`, `walkforward`, `research/`, `report`, `store`, `experiment`, `cli`. |
+| `experiments/` | Fichiers d'expérience TOML. |
+| `tests/` | Suite offline (données synthétiques, aucun réseau, aucun ordre). |
+| `broker/` | Exécution d'ordres paper ou réels, non reliée au backtest. |
+| `backtest_vectorbt.py`, `backtest_analysis.py`, `strategies/` | Ancien moteur, conservé pour les scripts et le skill existants. Un actif par processus, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période : préférer `backtest_lib`. |
+| `legacy/data_manager` | Ancienne copie archivée du gestionnaire de données ; ne pas l'importer. |
+
+`AGENTS.md` décrit les conventions pour les agents ; `doc.html` est la référence d'API.
 
 ## Execution live (paper / real)
 
-Le package [`broker/`](/home/faucheur/code/backtest/broker) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
+Le package [`broker/`](broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
 
 - **`BinanceBroker`** (spot) via `ccxt` — testnet `binance.vision` quand `paper=True`
 - **`IBKRBroker`** via `ib_insync` — TWS / IB Gateway paper (port 7497 / 4002) quand `paper=True`
@@ -310,7 +280,7 @@ bro.cancel_order(lmt.id, symbol="BTC/USDT")
 print(bro.get_balance())
 ```
 
-Voir [`examples/live_broker_demo.py`](/home/faucheur/code/backtest/examples/live_broker_demo.py).
+Voir [`examples/live_broker_demo.py`](examples/live_broker_demo.py).
 
 ### Smart entry (marches illiquides)
 
@@ -329,8 +299,9 @@ Si `allow_market_fallback=False`, leve `InvalidOrder` si la quantite restante n'
 
 ## Limites actuelles
 
-- crypto spot uniquement via ccxt (futures/perp rejetes a la validation)
-- providers fournis : ccxt, yfinance, ibkr (ce dernier requiert TWS/IB Gateway)
-- brokers V1 : market + limit seulement, pas de streaming/websocket de fills
-- la qualite du backtest depend directement de la qualite des donnees chargees
-- la strategie z-score actuelle reste une base de travail, pas un systeme de production
+- le coût d'emprunt des shorts, le funding et l'impact de marché ne sont pas modélisés ;
+- les ordres sont supposés exécutés en totalité au prix de la barre (pas de carnet, pas d'exécution partielle) ;
+- pas de calendrier de marché : sur actions, les trous de `coverage()` incluent nuits et week-ends ;
+- `scan_pairs` teste les paires une à une (environ 25 paires par seconde sur 3 600 barres) ;
+- côté données : crypto spot uniquement via ccxt, pas d'historique de funding ni d'univers point-in-time, cache du `data_manager` qui ne comble pas les trous internes et peut figer une barre non close ;
+- brokers : market + limit seulement, pas de flux de fills, aucun pont automatique entre une stratégie et l'envoi d'ordres.

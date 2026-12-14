@@ -5,6 +5,7 @@ pyarrow
 vectorbt
 matplotlib
 numpy
+numba
 rich
 ib-insync
 requests

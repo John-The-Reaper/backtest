@@ -1,3 +1,10 @@
+"""Ancien moteur (un actif par simulation), conservé pour les scripts et le skill existants.
+
+Préférer `backtest_lib.run_backtest` : tout l'univers en un seul appel vectorbt,
+délai d'exécution explicite, pas de cache de portefeuilles. Ici le signal est exécuté
+sur la barre qui le produit et le cache ne distingue ni paramètres ni période.
+"""
+
 from __future__ import annotations
 
 import concurrent.futures

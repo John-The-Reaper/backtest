@@ -433,7 +433,7 @@
 <nav>
   <div class="logo">
     backtest-lib
-    <span>v0.1.0 — documentation</span>
+    <span>v0.2.0 — documentation</span>
   </div>
 
   <div class="nav-section">Installation</div>
@@ -456,6 +456,7 @@
   <a href="#prov-ibkr" class="method">IBKRProvider</a>
   <a href="#prov-alpaca" class="method">AlpacaProvider</a>
   <a href="#prov-etoro" class="method">EToroProvider</a>
+  <a href="#prov-massive" class="method">MassiveProvider</a>
   <a href="#dm-etoro-coinbase" class="method">Écarts eToro / Coinbase</a>
 
   <div class="nav-section">Options &amp; données enrichies</div>
@@ -477,14 +478,23 @@
   <a href="#bro-saxo" class="method">SaxoBroker</a>
   <a href="#bro-smart" class="method">smart_buy / smart_sell</a>
 
-  <div class="nav-section">TradingSimulator</div>
+  <div class="nav-section">backtest_lib</div>
+  <a href="#bl">Vue d'ensemble</a>
+  <a href="#bl-data" class="method">MarketData</a>
+  <a href="#bl-strategy" class="method">Strategy</a>
+  <a href="#bl-engine" class="method">run_backtest</a>
+  <a href="#bl-validate" class="method">run_sweep / walk_forward</a>
+  <a href="#bl-research" class="method">research (paires)</a>
+  <a href="#bl-run" class="method">Expériences &amp; CLI</a>
+
+  <div class="nav-section">TradingSimulator (historique)</div>
   <a href="#ts">Vue d'ensemble</a>
   <a href="#ts-init" class="method">__init__</a>
   <a href="#ts-run" class="method">run_simulation</a>
   <a href="#ts-batch" class="method">run_batch_simulations</a>
   <a href="#ts-export" class="method">export_results_to_json</a>
 
-  <div class="nav-section">BacktestAnalyzer</div>
+  <div class="nav-section">BacktestAnalyzer (historique)</div>
   <a href="#ba">Vue d'ensemble</a>
   <a href="#ba-init" class="method">__init__</a>
   <a href="#ba-run" class="method">run</a>
@@ -498,7 +508,7 @@
 <!-- ──────────── MAIN ──────────── -->
 <main>
 
-  <h1>backtest-lib <span class="version">v0.1.0</span></h1>
+  <h1>backtest-lib <span class="version">v0.2.0</span></h1>
   <p class="subtitle">
     Librairie locale pour le téléchargement de données de marché (crypto via ccxt, actions via yfinance/IBKR/Alpaca)
     avec cache Feather, backtest vectorisé (vectorbt) et analyse des résultats.
@@ -549,7 +559,7 @@ pip install -e "/home/faucheur/code/data_manager[all]"
     <p class="class-desc">
       Façade OHLCV au-dessus de plusieurs sources (ccxt, yfinance, IBKR, Alpaca).
       Délègue le téléchargement à un <a href="#prov">Provider</a> et persiste les résultats dans un cache local Feather.
-      Récupération incrémentale : seuls les intervalles manquants aux bords du cache sont demandés au provider. Les autres clients du paquet (options, news, fondamentaux, flux) s’utilisent directement et ne passent pas par cette façade ni par son cache Feather.
+      Récupération incrémentale : les intervalles manquants aux bords du cache sont demandés au provider, ainsi que les trous internes d'une source cotée en continu ; une barre non close n'est jamais écrite dans le cache. Les autres clients du paquet (options, news, fondamentaux, flux) s’utilisent directement et ne passent pas par cette façade ni par son cache Feather.
     </p>
   </div>
 
@@ -587,7 +597,7 @@ dm <span class="op">=</span> DataManager(YFinanceProvider())                    
   <div class="method-card">
     <div class="method-header">
       <div class="method-sig">
-        dm.<span class="fn-name">get</span>(<span class="param-name">symbol</span><span class="param-type">: str</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span><span class="param-type">: str|int|float|datetime</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>) <span class="op">→</span> <span class="param-type">DataFrame</span>
+        dm.<span class="fn-name">get</span>(<span class="param-name">symbol</span><span class="param-type">: str</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span><span class="param-type">: str|int|float|datetime</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">fill_gaps</span><span class="op">=</span><span class="param-default">None</span>) <span class="op">→</span> <span class="param-type">DataFrame</span>
       </div>
     </div>
     <div class="method-body">
@@ -609,10 +619,11 @@ dm <span class="op">=</span> DataManager(YFinanceProvider())                    
         </tr>
         <tr><td>end <span class="optional">optionnel</span></td><td>str | int | float | datetime</td><td>Date de fin. Si omis, <code>start</code> est traité comme une durée et <code>end = now</code>.</td><td><code>None</code></td></tr>
         <tr><td>validate <span class="optional">optionnel</span></td><td>bool</td><td>Appelle <code>provider.validate(symbol)</code> avant le fetch (peut faire un appel réseau). Mettre à <code>False</code> si déjà validé en amont.</td><td><code>True</code></td></tr>
+        <tr><td>fill_gaps <span class="optional">optionnel</span></td><td>bool | None</td><td>Redemande une fois les trous internes du cache. <code>None</code> suit <code>provider.continuous</code> (vrai pour ccxt), <code>True</code> l'impose, <code>False</code> le désactive. Même paramètre sur <code>get_many</code>.</td><td><code>None</code></td></tr>
       </table>
       <div class="returns">
         <div class="returns-label">Retourne</div>
-        <code>pd.DataFrame</code> indexé par DatetimeIndex UTC, colonnes <code>open, high, low, close, volume</code>.
+        <code>pd.DataFrame</code> indexé par DatetimeIndex UTC, colonnes <code>open, high, low, close, volume</code>. La dernière barre peut être en formation ; elle n'est pas mise en cache.
       </div>
       <pre><code><span class="cm"># Plage explicite</span>
 df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span class="str">"1h"</span>, <span class="str">"2024-01-01"</span>, <span class="str">"2024-06-01"</span>)
@@ -632,7 +643,7 @@ df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span c
   <div class="method-card">
     <div class="method-header">
       <div class="method-sig">
-        dm.<span class="fn-name">get_many</span>(<span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">max_workers</span><span class="op">=</span><span class="nb">1</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>) <span class="op">→</span> <span class="param-type">Dict[str, DataFrame]</span>
+        dm.<span class="fn-name">get_many</span>(<span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">max_workers</span><span class="op">=</span><span class="nb">1</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">fill_gaps</span><span class="op">=</span><span class="param-default">None</span>) <span class="op">→</span> <span class="param-type">Dict[str, DataFrame]</span>
       </div>
     </div>
     <div class="method-body">
@@ -668,7 +679,15 @@ btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code
         <tr><th>Sujet</th><th>Comportement</th></tr>
         <tr>
           <td><strong>Cache incrémental</strong></td>
-          <td>Le cache vérifie si la plage demandée est déjà couverte. Si oui, aucune requête de bougies ; <code>validate=True</code> peut néanmoins déclencher un appel réseau avant la lecture du cache. Sinon, seuls les intervalles manquants <em>aux bords</em> (avant <code>min</code>, après <code>max</code> du cache) sont demandés au provider. Les trous internes ne sont pas comblés (hypothèse : séries continues pour un timeframe donné).</td>
+          <td>Le cache vérifie si la plage demandée est déjà couverte. Si oui, aucune requête de bougies ; <code>validate=True</code> peut néanmoins déclencher un appel réseau avant la lecture du cache. Sinon, les intervalles manquants <em>aux bords</em> (avant <code>min</code>, après <code>max</code> du cache) sont demandés au provider ; la plage de fin repart de la dernière barre du cache, incluse, et la version la plus récente d'une barre l'emporte. Le fichier est écrit de façon atomique et n'est pas réécrit quand rien n'a changé.</td>
+        </tr>
+        <tr>
+          <td><strong>Barre non close</strong></td>
+          <td>Une barre dont la clôture (<code>timestamp</code> + durée du timeframe) est postérieure à l'instant présent est retournée à l'appelant mais jamais écrite dans le cache : elle est redemandée à l'appel suivant. Une barre figée au milieu d'un cache créé par une ancienne version n'est pas détectable : retélécharger dans un dossier neuf en cas de doute.</td>
+        </tr>
+        <tr>
+          <td><strong>Trous internes</strong></td>
+          <td>Pour une source cotée en continu (<code>provider.continuous</code>, vrai pour <code>CCXTProvider</code>), deux barres espacées de plus d'un timeframe déclenchent une nouvelle demande de l'intervalle, une seule fois : les intervalles vérifiés sont consignés dans <code>&lt;cache&gt;.feather.meta.json</code>, et un trou que la source ne comble pas reste visible. <code>fill_gaps=True</code> étend la règle aux marchés à séances, <code>fill_gaps=False</code> la désactive. Au-delà de 16 trous, une seule requête les englobe.</td>
         </tr>
         <tr>
           <td><strong>Cache partagé par (symbol, timeframe, source)</strong></td>
@@ -886,6 +905,18 @@ dm <span class="op">=</span> DataManager(AlpacaProvider(), data_dir<span class="
 bars <span class="op">=</span> dm<span class="op">.</span>get_many([<span class="str">&quot;</span><span class="str">AAPL</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">MSFT</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>], <span class="str">&quot;</span><span class="str">1d</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">1an</span><span class="str">&quot;</span>)</code></pre>
 </div></div>
 <hr />
+<h3 id="prov-massive">MassiveProvider</h3>
+<p>Provider OHLCV actions US du package canonique <code>../data_manager</code>.
+Clé <code>MASSIVE_API_KEY</code>, pagination bornée, provenance et cache séparés
+selon le mode split-adjusted/unadjusted. Le quota est partagé dans un processus,
+pas entre machines. Basic fournit un historique EOD, pas un flux temps réel.</p>
+<pre><code>from data_manager import MassiveProvider
+provider = MassiveProvider(adjusted=False)
+bars = provider.fetch("AAPL", "15m", 1792108800000, 1792195199999)</code></pre>
+<p>Timestamp source en ms UTC ; daily : début du jour Eastern, à normaliser en
+date de marché si nécessaire. Pour les 4h, utiliser une agrégation ancrée sur la
+séance. Vérifier droits et limites sur la documentation officielle Massive.</p>
+
 <h3 id="prov-etoro">EToroProvider</h3>
 <div class="method-card"><div class="method-header"><div class="method-sig">EToroProvider(api_key=None, user_key=None, *, side="bid", timeout=15.0, page_size=2000, min_request_interval=0.6, max_retries=3, max_pages=10000)</div></div>
 <div class="method-body"><p>Provider OHLCV de l’API publique eToro, ajouté le 10 octobre 2026. Aucun SDK supplémentaire.
@@ -965,6 +996,26 @@ Cela ne démontre pas que tout arbitrage est interdit, mais ne permet pas de sup
 <a href="https://help.coinbase.com/en/coinbase/trading-and-funding/advanced-trade/advanced-trade-fees">frais Coinbase Advanced</a>,
 <a href="https://www.etoro.com/crypto/coin-transfer/">transferts eToro</a>,
 <a href="https://www.etoro.com/wp-content/uploads/2026/03/Master_eToro_Builders_Economy_Terms_17-Feb-2026-clean_R.pdf">conditions API eToro</a>.</p>
+<h2 id="dm-crypto-options">Options crypto — POC public Deribit</h2>
+<p><code>from data_manager.options import DeribitOptionsClient</code>.
+<code>client.discover("BTC")</code> ou <code>"ETH"</code> retourne des
+<code>CryptoOptionContract</code> inverses actifs ;
+<code>client.snapshot(contract)</code> retourne un <code>CryptoOptionSnapshot</code>.
+Client REST synchrone, 1 requête/s/client maximum, timeout 15 s, pas de retry/fallback.
+Les erreurs lèvent <code>CryptoOptionsError</code> ; aucune collecte à l’import.</p>
+<p>Prime/règlement en coin, strike/index/forward en USD ; OI/volume en coin,
+taille lue par contrat, IV en fraction. Greeks natifs conservés sans calcul GEX.
+Horodatages marché/réception distincts, qualité et fraîcheur explicites.
+Exemple borné : <code>../data_manager/examples/crypto_options_poc.py --execute</code>
+(sans ce flag : aucun réseau). Pas de DB, UI, daemon ou historique reconstitué.
+Les modèles actions et leurs multiplicateurs ne sont pas réutilisés.
+<code>DeribitOptionsStream().ticks(contracts)</code> (extra <code>crypto-options</code>)
+est un générateur async de <code>CryptoOptionTick(snapshot, raw)</code> : session
+publique agg2, ACK/heartbeat, batches de 200, plafond 2 000 contrats, un actif.
+Reconnexion et invalidation du cache relèvent de l’appelant ; les événements
+de cycle de vie terminent la session pour redécouverte. Aucun ordre ou stockage.
+<a href="https://docs.deribit.com/articles/options-data-collection-best-practices">Guide officiel</a>.</p>
+
 <h2 id="dm-options">Chaînes d’options IBKR</h2>
 <p><code>IBKRDataClient</code> est un client asynchrone distinct du provider OHLCV. Il utilise <code>ib_async</code>
 et une session TWS/IB Gateway. Le contexte <code>async with</code> ouvre puis ferme la connexion.</p>
@@ -1383,13 +1434,157 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
 
   <hr />
 
+
+  <!-- ══════════════════════════════════════════════ BACKTEST_LIB -->
+  <h2 id="bl">backtest_lib</h2>
+  <div class="class-block">
+    <div class="class-title">package backtest_lib</div>
+    <div class="class-import">from backtest_lib import MarketData, BacktestConfig, run_backtest, run_sweep, walk_forward, save_run</div>
+    <p class="class-desc">
+      Bibliothèque de recherche et de simulation quantitatives multi-actifs. Tout l'univers est simulé en
+      <strong>un seul appel d'un noyau numba compilé</strong> sur des matrices larges (lignes = barres, colonnes = symboles),
+      sans pool de processus ni cache de portefeuilles. Le noyau reproduit les règles de vectorbt, qui reste le moteur
+      de référence des tests. Elle remplace <a href="#ts">TradingSimulator</a> et
+      <a href="#ba">BacktestAnalyzer</a>, conservés pour les scripts existants.
+    </p>
+  </div>
+  <div class="note"><strong>Convention temporelle</strong>
+  Une stratégie renvoie, à la ligne <code>t</code>, ce qui est connu à la clôture de la barre <code>t</code>, et ne décale
+  jamais ses sorties. Le moteur applique seul le délai d'exécution : <code>next_open</code> (défaut, ouverture de
+  <code>t+1</code>), <code>next_close</code>, ou <code>same_close</code> (même barre, optimiste, comportement de l'ancien moteur).</div>
+
+  <h3 id="bl-data">MarketData</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Panel OHLCV aligné sur un index UTC commun : une matrice par champ
+    (<code>open</code>, <code>high</code>, <code>low</code>, <code>close</code>, <code>volume</code>). Rien n'est rempli : une barre absente reste NaN.</p>
+    <table>
+      <tr><th>Membre</th><th>Rôle</th></tr>
+      <tr><td><code>MarketData.from_manager(manager, symbols, timeframe, start, end, max_workers=1, drop_unclosed=True)</code></td><td>Charge via <a href="#dm">DataManager</a>. Un symbole en échec n'emporte pas les autres : il est consigné dans <code>failures</code>. La barre en cours (non close) est retirée.</td></tr>
+      <tr><td><code>MarketData.from_frames(frames, timeframe)</code></td><td>Construit le panel depuis un <code>dict[symbole, DataFrame]</code> (sortie de <code>get_many</code>, fichiers locaux lus par <code>read_ohlcv_file</code>).</td></tr>
+      <tr><td><code>coverage()</code></td><td>Rapport par symbole : première et dernière barre, barres manquantes, trous, doublons retirés, volumes nuls, OHLC incohérents, rendements extrêmes. À lire avant d'interpréter une performance.</td></tr>
+      <tr><td><code>select</code>, <code>between</code>, <code>bars</code>, <code>resample</code></td><td>Sous-univers, sous-période (bornes UTC incluses), tranche par positions, agrégation vers un timeframe plus long.</td></tr>
+      <tr><td><code>fingerprint()</code></td><td>SHA-256 du contenu, écrit dans le manifeste de chaque run.</td></tr>
+    </table>
+  </div></div>
+
+  <h3 id="bl-strategy">Strategy</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Une stratégie est une dataclass dont les champs sont les paramètres. <code>generate(data)</code> renvoie
+    des <code>Signals</code> (entrées/sorties booléennes, long et short) ou des <code>Weights</code> (poids cibles en fraction
+    du capital, négatif = vente à découvert, NaN = pas de consigne).</p>
+    <table>
+      <tr><th>Stratégie fournie</th><th>Sortie</th><th>Description</th></tr>
+      <tr><td><code>ZScoreReversion</code></td><td>Signals</td><td>Z-score du prix, long et short optionnel, stop en z-score.</td></tr>
+      <tr><td><code>LeadSpreadReversion</code></td><td>Signals</td><td>Z-score du spread log(suiveur / lead), une seule jambe négociée (ancienne <code>ZScorePairsStrategy</code>).</td></tr>
+      <tr><td><code>MovingAverageCross</code></td><td>Signals</td><td>Croisement de moyennes mobiles.</td></tr>
+      <tr><td><code>BollingerRocReversion</code></td><td>Signals</td><td>Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short (ancienne stratégie RMF).</td></tr>
+      <tr><td><code>PairsSpread</code></td><td>Weights</td><td>Pairs trading deux jambes sur <code>log(y) - beta·log(x)</code> ; hedge ratio glissant, Kalman ou statique, figé à l'entrée.</td></tr>
+      <tr><td><code>CrossSectionalMomentum</code></td><td>Weights</td><td>Momentum en coupe transversale long/short, rééquilibré périodiquement.</td></tr>
+    </table>
+<pre><code>from dataclasses import dataclass
+from backtest_lib import MarketData, Signals, Strategy
+
+@dataclass(frozen=True)
+class Breakout(Strategy):
+    window: int = 48
+
+    @property
+    def warmup(self) -&gt; int:          # barres d'historique avant le premier signal
+        return self.window + 1
+
+    def generate(self, data: MarketData) -&gt; Signals:
+        high = data.close.rolling(self.window).max().shift(1)   # plus haut des barres passées
+        low = data.close.rolling(self.window).min().shift(1)
+        return Signals(entries=data.close &gt; high, exits=data.close &lt; low)</code></pre>
+  </div></div>
+
+  <h3 id="bl-engine">run_backtest</h3>
+  <div class="method-card">
+    <div class="method-header"><div class="method-sig">
+      <span class="fn-name">run_backtest</span>(<span class="param-name">data</span>, <span class="param-name">strategy</span>, <span class="param-name">config</span><span class="op">=</span><span class="param-default">None</span>, <span class="op">*</span>, <span class="param-name">trade_from</span><span class="op">=</span><span class="param-default">None</span>) → BacktestResult
+    </div></div>
+    <div class="method-body">
+    <table>
+      <tr><th>BacktestConfig</th><th>Défaut</th><th>Description</th></tr>
+      <tr><td><code>init_cash</code></td><td>10 000</td><td>Capital initial (par actif en mode <code>independent</code>, total en mode <code>shared</code>).</td></tr>
+      <tr><td><code>fees</code>, <code>fixed_fees</code>, <code>slippage</code></td><td>0.001, 0, 0.0005</td><td>Frais proportionnels et fixes par ordre, glissement défavorable sur le prix d'exécution.</td></tr>
+      <tr><td><code>execution</code></td><td><code>next_open</code></td><td><code>next_open</code>, <code>next_close</code> ou <code>same_close</code>.</td></tr>
+      <tr><td><code>portfolio</code></td><td><code>independent</code></td><td><code>independent</code> : un compte par actif. <code>shared</code> : un seul compte à cash partagé, obligatoire pour les <code>Weights</code>.</td></tr>
+      <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position ; écart de poids minimal déclenchant un ordre.</td></tr>
+      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stops en fraction de la clôture de la barre d'entrée (mode <code>independent</code>). Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés.</td></tr>
+      <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>backtest_lib/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats.</td></tr>
+      <tr><td><code>calendar</code>, <code>risk_free</code>, <code>benchmark</code></td><td><code>crypto</code>, 0, <code>equal_weight</code></td><td>Annualisation (<code>crypto</code> 365 j/24 h ou <code>equity</code> 252 j/6,5 h), taux sans risque annuel, benchmark (univers équipondéré, un symbole, ou None).</td></tr>
+    </table>
+    <p class="method-desc"><code>BacktestResult</code> expose <code>equity</code>, <code>returns</code>, <code>trades</code>, <code>exposure</code>,
+    <code>summary()</code> (Sharpe, Sortino, Calmar, drawdown et sa durée, VaR/CVaR, Sharpe probabiliste, alpha/bêta/ratio d'information contre le benchmark,
+    statistiques de trades, rotation, frais), <code>per_asset()</code> et <code>assumptions()</code>. Le détail est dans <code>orders</code>
+    (un ordre par ligne), <code>asset_value</code> (valeur des positions par actif) et <code>sim</code> (tableaux numpy du noyau).
+    <code>portfolio</code> rejoue la simulation avec vectorbt à la demande, pour un audit.</p>
+    <p class="method-desc"><code>tests/test_kernel.py</code> vérifie que le noyau donne les ordres, le capital, les trades et les métriques de vectorbt
+    pour chaque stratégie du registre. <code>run_sweep</code> utilise <code>simulate_returns</code>, voie allégée qui ne garde que la courbe de capital.
+    Le z-score de <code>research.stats.zscore</code> vaut NaN sur une fenêtre constante.</p>
+    <p class="method-desc"><strong>Contre vectorbt</strong> (<code>benchmarks/bench_vs_vectorbt.py</code>, 36 symboles × 24 000 barres 1 h, à chaud,
+    des signaux ou des poids jusqu'aux ordres exécutés) : signaux en comptes indépendants 2,2 ms contre 31 ms, long/short avec stops 3,9 ms contre 32 ms,
+    signaux en compte partagé 8,1 ms contre 70 ms, poids cibles rééquilibrés périodiquement 1,9 ms contre 66 ms, un ordre par actif à chaque barre
+    25 ms contre 75 ms. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
+    (une dizaine de secondes), puis le cache sert.</p>
+    <div class="warn-box"><strong>Limites du modèle</strong> Le coût d'emprunt des ventes à découvert, le funding des perpétuels et l'impact de marché
+    ne sont pas modélisés. Les ordres sont supposés intégralement exécutés au prix de la barre.</div>
+  </div></div>
+
+  <h3 id="bl-validate">run_sweep / walk_forward</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>run_sweep(data, strategy, grid, config)</code> simule chaque combinaison d'une grille et renvoie un tableau
+    paramètres + métriques ; <code>deflated_sharpe()</code> corrige le meilleur Sharpe du nombre d'essais (Bailey &amp; López de Prado).
+    <code>walk_forward(data, strategy, grid, config, train_bars=..., test_bars=...)</code> choisit les paramètres sur chaque fenêtre d'entraînement
+    et les applique à la fenêtre de test suivante : ses rendements mis bout à bout sont la seule performance hors échantillon.</p>
+<pre><code>sweep = run_sweep(data, strategy, {"window": [12, 24, 48], "entry": [1.5, 2.0, 2.5]}, config)
+print(sweep.ranked().head(), sweep.best_params(), sweep.deflated_sharpe())
+
+wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
+print(wf.folds)       # paramètres retenus, métrique train et test par pli
+print(wf.summary())   # métriques hors échantillon</code></pre>
+  </div></div>
+
+  <h3 id="bl-research">research (paires)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.research</code> regroupe les statistiques de paires : <code>scan_pairs</code> (Engle-Granger sur log-prix,
+    sélection sur l'entraînement seul, correction de tests multiples, paires exclues conservées avec leur raison),
+    <code>half_life</code>, <code>hurst_exponent</code>, <code>variance_ratio</code>, <code>adf_pvalue</code>, <code>zscore</code>,
+    et les hedge ratios <code>ols_hedge_ratio</code>, <code>rolling_hedge_ratio</code>, <code>kalman_hedge_ratio</code>.
+    <code>scan_pairs</code> et <code>adf_pvalue</code> demandent le groupe <code>research</code> (statsmodels).</p>
+<pre><code>from backtest_lib.research import PairScanConfig, scan_pairs
+from backtest_lib.strategies import PairsSpread
+
+scan = scan_pairs(data.close, PairScanConfig(train_frac=0.6, min_abs_corr=0.5))
+top = scan[scan.eligible].head(5)
+test = data.between(scan.attrs["train_end"], None)          # hors échantillon
+strategy = PairsSpread(pairs=tuple(zip(top.y, top.x)), window=60, hedge_window=360)
+result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))</code></pre>
+  </div></div>
+
+  <h3 id="bl-run">Expériences &amp; CLI</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Un fichier TOML fixe symboles, dates UTC, timeframe, source, stratégie, paramètres, capital, frais, glissement et
+    hypothèse d'exécution ; ces quatre derniers sont obligatoires. Voir <code>experiments/zscore_lead_spread_crypto.toml</code>.</p>
+<pre><code>uv run --locked backtest strategies                                        # stratégies et paramètres
+uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml   # couverture des données
+uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml        # simulation + balayage + walk-forward</code></pre>
+    <p class="method-desc"><code>save_run(result)</code> écrit chaque run dans <code>backtests/runs/&lt;date&gt;_&lt;nom&gt;_&lt;empreinte&gt;/</code> :
+    <code>manifest.json</code> (hypothèses, paramètres, empreinte des données, versions, révision Git), <code>summary.json</code>,
+    <code>per_asset.csv</code>, <code>equity.csv</code>, <code>trades.csv</code>, <code>coverage.csv</code>, <code>report.md</code> et ses graphiques.
+    L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes ne se recouvrent jamais.</p>
+  </div></div>
+
   <!-- ══════════════════════════════════════════════ TRADING SIMULATOR -->
   <h2 id="ts">TradingSimulator</h2>
   <div class="class-block">
     <div class="class-title">class TradingSimulator</div>
     <div class="class-import">from backtest_vectorbt import TradingSimulator</div>
     <p class="class-desc">
-      Moteur de backtest vectorisé basé sur <strong>vectorbt</strong>. Encapsule la construction du portefeuille,
+      <strong>Moteur historique</strong>, conservé pour les scripts existants ; préférer <a href="#bl">backtest_lib</a>
+      (un actif par processus ici, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période).
+      Moteur de backtest basé sur <strong>vectorbt</strong>. Encapsule la construction du portefeuille,
       le calcul des métriques de performance (Sharpe, drawdown, beta, win rate…) et l'export des résultats.
       Conçu pour fonctionner avec un objet <code>strategy</code> qui expose les méthodes <code>prepare_data</code>
       et <code>generate_signals</code>.

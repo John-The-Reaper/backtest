@@ -1,0 +1,60 @@
+# Retour à la moyenne du spread log(alt / BTC) sur un univers crypto spot.
+# Lancer : uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
+# Ce fichier télécharge les données manquantes via ccxt (réseau requis).
+
+name = "zscore_lead_spread_crypto"
+
+[data]
+provider = "ccxt"
+exchange = "binance"
+timeframe = "1h"
+start = "2022-03-28"   # dates UTC
+end = "2024-12-31"
+data_dir = "data"
+max_workers = 8
+symbols = [
+    "BTC/USDT",  # lead : chargé pour le spread, jamais négocié
+    "BNB/USDT", "XRP/USDT", "INJ/USDT", "ETH/USDT",
+    "DOGE/USDT", "ADA/USDT", "AVAX/USDT", "DOT/USDT",
+    "LINK/USDT", "TRX/USDT", "LTC/USDT", "ATOM/USDT", "SOL/USDT",
+    "ETC/USDT", "FIL/USDT", "XLM/USDT", "FET/USDT", "VET/USDT",
+    "ALGO/USDT", "FLOW/USDT", "SAND/USDT", "EGLD/USDT",
+    "QNT/USDT", "GALA/USDT", "NEO/USDT", "THETA/USDT",
+    "XTZ/USDT", "MANA/USDT", "GRT/USDT", "SNX/USDT", "ZIL/USDT",
+    "OP/USDT", "WOO/USDT", "PEOPLE/USDT", "DYDX/USDT", "NEAR/USDT",
+]
+
+[strategy]
+name = "LeadSpreadReversion"
+
+[strategy.params]
+lead = "BTC/USDT"
+window = 12
+entry = 2.0
+exit = 0.0
+stop = 4.0                # coupe si le z-score passe sous -stop
+lead_filter_window = 24   # entre seulement si BTC > moyenne mobile 24 barres ; 0 = désactivé
+
+[backtest]
+init_cash = 100.0         # par actif (portfolio = "independent")
+fees = 0.0                # valeur historique du projet ; Binance spot standard : 0.001
+slippage = 0.0005
+execution = "next_open"   # signal à la clôture de t, exécution à l'ouverture de t+1
+portfolio = "independent"
+calendar = "crypto"
+benchmark = "equal_weight"
+
+# Balayage dans l'échantillon, puis validation walk-forward hors échantillon.
+[sweep]
+metric = "sharpe"
+
+[sweep.grid]
+window = [12, 24, 48, 96]
+entry = [1.5, 2.0, 2.5]
+
+[walk_forward]
+train_bars = 4320   # 180 jours
+test_bars = 1440    # 60 jours
+
+[output]
+root = "backtests/runs"
