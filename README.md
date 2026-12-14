@@ -125,13 +125,19 @@ des signaux ou des poids jusqu'aux ordres exécutés :
 | Signaux long/short avec stops | 102 571 | 3,9 ms | 32 ms | ×8 |
 | Signaux, compte partagé | 83 300 | 8,1 ms | 70 ms | ×9 |
 | Poids cibles, rééquilibrage périodique | 10 056 | 1,9 ms | 66 ms | ×35 |
-| Poids cibles, un ordre par actif à chaque barre | 863 090 | 25 ms | 75 ms | ×3 |
+| Poids cibles, un ordre par actif à chaque barre (sans frais) | 863 100 | 24 ms | 75 ms | ×3 |
 
 Avec la courbe de capital, l'écart va de ×7 à ×63, car vectorbt la reconstruit à
 part. Le noyau reste devant sur 5 × 2 000, 400 × 5 000 et 36 × 240 000 barres (de ×4
 à ×61 sur la simulation). De bout en bout (`benchmarks/bench_engines.py`), un run
 avec résumé et tableau par actif prend 9 ms et un balayage de 12 combinaisons 42 ms,
 contre 126 ms et 1,6 s pour vectorbt appelé directement avec quatre métriques.
+
+Le rapport complet, avec manifoldbt, la mise à l'échelle, les balayages et le
+démarrage à froid, est dans `benchmarks/rapport_benchmark.pdf`. Il se régénère
+avec `bench_full_native.py`, `bench_full_mbt.py` (dans un environnement séparé où
+manifoldbt est installé : ce n'est pas une dépendance du projet) puis
+`make_report.py`, qui lit les mesures de `benchmarks/results/`.
 
 La première exécution après une installation ou une modification de `kernel.py`
 compile le noyau (une dizaine de secondes) ; le résultat est mis en cache.

@@ -61,7 +61,11 @@ MODES = {
         CrossSectionalMomentum(lookback=168, top=0.25),
         {"portfolio": "shared"},
     ),
-    "poids cibles, ordres à chaque barre": (DriftingWeights(), {"portfolio": "shared"}),
+    # sans frais : avec des frais, ce test de charge ramène le capital à presque rien
+    "poids cibles, ordres à chaque barre": (
+        DriftingWeights(),
+        {"portfolio": "shared", "fees": 0.0, "slippage": 0.0},
+    ),
 }
 
 
@@ -92,7 +96,7 @@ def three_metrics(returns: np.ndarray, ppy: float) -> tuple[float, float, float]
 
 def bench(data: MarketData, name: str, strategy: Strategy, extra: dict, reps: int) -> dict:
     output = strategy.generate(data)
-    native_cfg = BacktestConfig(**COSTS, **extra)
+    native_cfg = BacktestConfig(**{**COSTS, **extra})
     shared = native_cfg.portfolio == "shared"
     ppy = 24 * 365.0
 

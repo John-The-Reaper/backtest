@@ -1526,7 +1526,7 @@ class Breakout(Strategy):
     <p class="method-desc"><strong>Contre vectorbt</strong> (<code>benchmarks/bench_vs_vectorbt.py</code>, 36 symboles × 24 000 barres 1 h, à chaud,
     des signaux ou des poids jusqu'aux ordres exécutés) : signaux en comptes indépendants 2,2 ms contre 31 ms, long/short avec stops 3,9 ms contre 32 ms,
     signaux en compte partagé 8,1 ms contre 70 ms, poids cibles rééquilibrés périodiquement 1,9 ms contre 66 ms, un ordre par actif à chaque barre
-    25 ms contre 75 ms. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
+    (sans frais) 24 ms contre 75 ms. Le rapport complet, avec manifoldbt, est dans <code>benchmarks/rapport_benchmark.pdf</code>. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
     (une dizaine de secondes), puis le cache sert.</p>
     <div class="warn-box"><strong>Limites du modèle</strong> Le coût d'emprunt des ventes à découvert, le funding des perpétuels et l'impact de marché
     ne sont pas modélisés. Les ordres sont supposés intégralement exécutés au prix de la barre.</div>

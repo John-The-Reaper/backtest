@@ -1,0 +1,486 @@
+{
+ "machine": {
+  "processeur": "Apple M5 Pro",
+  "cœurs": 15,
+  "système": "Darwin 27.2.1",
+  "python": "3.12.16"
+ },
+ "versions": {
+  "numba": "0.68.0",
+  "numpy": "2.5.4",
+  "pandas": "3.0.6",
+  "vectorbt": "1.1.2"
+ },
+ "simulation": [
+  {
+   "mode": "signaux long, comptes indépendants",
+   "simulation": {
+    "noyau_ms": 1.99,
+    "vectorbt_ms": 29.853,
+    "facteur": 15.0
+   },
+   "ordres": 41322,
+   "capital": {
+    "noyau_ms": 2.187,
+    "vectorbt_ms": 82.364,
+    "facteur": 37.7
+   },
+   "capital_final_relatif": 0.223416,
+   "métriques": {
+    "noyau_ms": 2.663,
+    "vectorbt_ms": 87.134,
+    "facteur": 32.7
+   }
+  },
+  {
+   "mode": "signaux long/short",
+   "simulation": {
+    "noyau_ms": 3.297,
+    "vectorbt_ms": 28.196,
+    "facteur": 8.6
+   },
+   "ordres": 83300,
+   "capital": {
+    "noyau_ms": 3.462,
+    "vectorbt_ms": 82.498,
+    "facteur": 23.8
+   },
+   "capital_final_relatif": 0.029017,
+   "métriques": {
+    "noyau_ms": 3.932,
+    "vectorbt_ms": 81.216,
+    "facteur": 20.7
+   }
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "simulation": {
+    "noyau_ms": 3.794,
+    "vectorbt_ms": 31.106,
+    "facteur": 8.2
+   },
+   "ordres": 102571,
+   "capital": {
+    "noyau_ms": 4.406,
+    "vectorbt_ms": 84.129,
+    "facteur": 19.1
+   },
+   "capital_final_relatif": 0.217176,
+   "métriques": {
+    "noyau_ms": 4.763,
+    "vectorbt_ms": 85.435,
+    "facteur": 17.9
+   }
+  },
+  {
+   "mode": "signaux, compte partagé",
+   "simulation": {
+    "noyau_ms": 8.172,
+    "vectorbt_ms": 69.087,
+    "facteur": 8.5
+   },
+   "ordres": 83300,
+   "capital": {
+    "noyau_ms": 8.8,
+    "vectorbt_ms": 143.297,
+    "facteur": 16.3
+   },
+   "capital_final_relatif": 0.030967,
+   "métriques": {
+    "noyau_ms": 8.908,
+    "vectorbt_ms": 139.566,
+    "facteur": 15.7
+   }
+  },
+  {
+   "mode": "poids cibles, rééquilibrage périodique",
+   "simulation": {
+    "noyau_ms": 1.85,
+    "vectorbt_ms": 64.424,
+    "facteur": 34.8
+   },
+   "ordres": 10056,
+   "capital": {
+    "noyau_ms": 2.015,
+    "vectorbt_ms": 130.459,
+    "facteur": 64.7
+   },
+   "capital_final_relatif": 0.374412,
+   "métriques": {
+    "noyau_ms": 2.483,
+    "vectorbt_ms": 131.799,
+    "facteur": 53.1
+   }
+  },
+  {
+   "mode": "poids cibles, ordres à chaque barre",
+   "simulation": {
+    "noyau_ms": 24.198,
+    "vectorbt_ms": 75.213,
+    "facteur": 3.1
+   },
+   "ordres": 863100,
+   "capital": {
+    "noyau_ms": 24.391,
+    "vectorbt_ms": 181.026,
+    "facteur": 7.4
+   },
+   "capital_final_relatif": 1.103313,
+   "métriques": {
+    "noyau_ms": 24.837,
+    "vectorbt_ms": 180.936,
+    "facteur": 7.3
+   }
+  }
+ ],
+ "complet": [
+  {
+   "mode": "signaux long",
+   "backtest_lib": {
+    "froid_ms": 16.102542002045084,
+    "chaud_ms": 9.583374998328509,
+    "rendement_total": -0.7765839526274865,
+    "ordres": 41322,
+    "premier_actif": -0.6394415954549213
+   },
+   "vectorbt": {
+    "froid_ms": 145.2620839991141,
+    "chaud_ms": 129.74574999680044,
+    "rendement_total": -0.7765839526274869,
+    "ordres": 41322,
+    "premier_actif": -0.6394415954549231,
+    "trades": 20665
+   }
+  },
+  {
+   "mode": "signaux long/short",
+   "backtest_lib": {
+    "froid_ms": 14.66295900172554,
+    "chaud_ms": 9.862374998192536,
+    "rendement_total": -0.8469178431859308,
+    "ordres": 24737,
+    "premier_actif": -0.9807086554839
+   },
+   "vectorbt": {
+    "froid_ms": 1072.032042000501,
+    "chaud_ms": 129.41420800052583,
+    "rendement_total": -0.8469178431859304,
+    "ordres": 24737,
+    "premier_actif": -0.9807086554839016,
+    "trades": 24737
+   }
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "backtest_lib": {
+    "froid_ms": 13.14624999940861,
+    "chaud_ms": 12.774708000506507,
+    "rendement_total": -0.5633150505328622,
+    "ordres": 85007,
+    "premier_actif": -0.8753242378263536
+   },
+   "vectorbt": {
+    "froid_ms": 1185.2849169990805,
+    "chaud_ms": 161.09945800053538,
+    "rendement_total": -0.5633150505328535,
+    "ordres": 85007,
+    "premier_actif": -0.8753242378263547,
+    "trades": 46832
+   }
+  },
+  {
+   "mode": "poids en coupe à chaque barre",
+   "backtest_lib": {
+    "froid_ms": 80.59429099739646,
+    "chaud_ms": 70.15150000006543,
+    "rendement_total": 0.10331328205854318,
+    "ordres": 863100,
+    "premier_actif": 0.04075986165876677
+   },
+   "vectorbt": {
+    "froid_ms": 332.6731250017474,
+    "chaud_ms": 260.81216700185905,
+    "rendement_total": 0.10331328205857271,
+    "ordres": 863100,
+    "premier_actif": 0.10331328205857074,
+    "trades": 471646
+   }
+  }
+ ],
+ "échelle": [
+  {
+   "symboles": 36,
+   "barres": 2000,
+   "backtest_lib": {
+    "froid_ms": 2.951624999695923,
+    "chaud_ms": 2.4312919995281845,
+    "rendement_total": -0.11437932020806951,
+    "ordres": 3385,
+    "premier_actif": 0.07805157013226349
+   },
+   "vectorbt": {
+    "froid_ms": 16.26441599728423,
+    "chaud_ms": 16.23604099950171,
+    "rendement_total": -0.11437932020806552,
+    "ordres": 3385,
+    "premier_actif": 0.07805157013226335,
+    "trades": 1698
+   }
+  },
+  {
+   "symboles": 36,
+   "barres": 8000,
+   "backtest_lib": {
+    "froid_ms": 8.028959000512259,
+    "chaud_ms": 4.238478999468498,
+    "rendement_total": -0.4144935148043294,
+    "ordres": 13629,
+    "premier_actif": -0.49465435171047745
+   },
+   "vectorbt": {
+    "froid_ms": 48.71112500040908,
+    "chaud_ms": 48.0585000004794,
+    "rendement_total": -0.4144935148043264,
+    "ordres": 13629,
+    "premier_actif": -0.4946543517104764,
+    "trades": 6819
+   }
+  },
+  {
+   "symboles": 36,
+   "barres": 24000,
+   "backtest_lib": {
+    "froid_ms": 10.158332999708364,
+    "chaud_ms": 9.242374999303138,
+    "rendement_total": -0.7765839526274865,
+    "ordres": 41322,
+    "premier_actif": -0.6394415954549213
+   },
+   "vectorbt": {
+    "froid_ms": 190.61745799990604,
+    "chaud_ms": 136.74470900150482,
+    "rendement_total": -0.7765839526274869,
+    "ordres": 41322,
+    "premier_actif": -0.6394415954549231,
+    "trades": 20665
+   }
+  },
+  {
+   "symboles": 36,
+   "barres": 80000,
+   "backtest_lib": {
+    "froid_ms": 76.33733400143683,
+    "chaud_ms": 30.85122899938142,
+    "rendement_total": -0.9926716991876449,
+    "ordres": 137352,
+    "premier_actif": -0.9963669212035198
+   },
+   "vectorbt": {
+    "froid_ms": 573.8982500006387,
+    "chaud_ms": 497.7666249978938,
+    "rendement_total": -0.9926716991876448,
+    "ordres": 137352,
+    "premier_actif": -0.9963669212035192,
+    "trades": 68679
+   }
+  },
+  {
+   "symboles": 36,
+   "barres": 240000,
+   "backtest_lib": {
+    "froid_ms": 271.87770799719146,
+    "chaud_ms": 106.07293700013543,
+    "rendement_total": -0.999999678527196,
+    "ordres": 406204,
+    "premier_actif": -0.9999999926891026
+   },
+   "vectorbt": {
+    "froid_ms": 1720.4674589993374,
+    "chaud_ms": 1689.1780205005489,
+    "rendement_total": -0.9999996785306172,
+    "ordres": 406232,
+    "premier_actif": -0.999999992689102,
+    "trades": 203120
+   }
+  },
+  {
+   "symboles": 5,
+   "barres": 8000,
+   "backtest_lib": {
+    "froid_ms": 2.6654169996618293,
+    "chaud_ms": 2.3482915003114613,
+    "rendement_total": -0.4432930665813585,
+    "ordres": 1902,
+    "premier_actif": -0.49465435171047745
+   },
+   "vectorbt": {
+    "froid_ms": 30.461875001492444,
+    "chaud_ms": 30.040208002901636,
+    "rendement_total": -0.4432930665813528,
+    "ordres": 1902,
+    "premier_actif": -0.4946543517104764,
+    "trades": 952
+   }
+  },
+  {
+   "symboles": 150,
+   "barres": 8000,
+   "backtest_lib": {
+    "froid_ms": 29.427499997837003,
+    "chaud_ms": 11.49366650133743,
+    "rendement_total": -0.40853101837995065,
+    "ordres": 57167,
+    "premier_actif": -0.49465435171047745
+   },
+   "vectorbt": {
+    "froid_ms": 120.6751659992733,
+    "chaud_ms": 120.41079200207605,
+    "rendement_total": -0.4085310183799493,
+    "ordres": 57167,
+    "premier_actif": -0.4946543517104764,
+    "trades": 28605
+   }
+  },
+  {
+   "symboles": 400,
+   "barres": 8000,
+   "backtest_lib": {
+    "froid_ms": 86.42770900041796,
+    "chaud_ms": 34.084667000570334,
+    "rendement_total": -0.3937010949165044,
+    "ordres": 152806,
+    "premier_actif": -0.49465435171047745
+   },
+   "vectorbt": {
+    "froid_ms": 290.6471669994062,
+    "chaud_ms": 296.5946044987504,
+    "rendement_total": -0.3937010949164974,
+    "ordres": 152806,
+    "premier_actif": -0.4946543517104764,
+    "trades": 76455
+   }
+  }
+ ],
+ "balayage": [
+  {
+   "combinaisons": 12,
+   "backtest_lib": {
+    "froid_ms": 53.93441699925461,
+    "chaud_ms": 44.573958999535535
+   },
+   "vectorbt": {
+    "froid_ms": 1852.5871249985357,
+    "chaud_ms": 1817.917666001449
+   },
+   "meilleur": {
+    "window": 96,
+    "entry": 2.5
+   }
+  },
+  {
+   "combinaisons": 48,
+   "backtest_lib": {
+    "froid_ms": 163.5840000017197,
+    "chaud_ms": 165.81495799982804
+   },
+   "vectorbt": {
+    "froid_ms": 7412.764917000459,
+    "chaud_ms": 6953.395125001407
+   },
+   "meilleur": {
+    "window": 60,
+    "entry": 3.0
+   }
+  },
+  {
+   "combinaisons": 192,
+   "backtest_lib": {
+    "froid_ms": 697.541875000752,
+    "chaud_ms": 645.1833749997604
+   },
+   "vectorbt": {
+    "froid_ms": 28243.255000001227,
+    "chaud_ms": 28695.40233400039
+   },
+   "meilleur": {
+    "window": 60,
+    "entry": 3.2
+   }
+  }
+ ],
+ "zscore": {
+  "symboles": 36,
+  "barres": 240000,
+  "signaux": 8640000,
+  "désaccords": 52,
+  "conformes": {
+   "backtest_lib": 52,
+   "pandas": 0
+  }
+ },
+ "démarrage": {
+  "backtest_lib": [
+   {
+    "imports_s": 0.6810238361358643,
+    "premier_run_s": 0.7531900405883789,
+    "processus_s": 1.5041489601135254
+   },
+   {
+    "imports_s": 0.7488691806793213,
+    "premier_run_s": 0.879159688949585,
+    "processus_s": 1.7340688705444336
+   },
+   {
+    "imports_s": 0.7681589126586914,
+    "premier_run_s": 0.7571802139282227,
+    "processus_s": 1.5954999923706055
+   }
+  ],
+  "vectorbt": [
+   {
+    "imports_s": 3.53167986869812,
+    "premier_run_s": 1.5215041637420654,
+    "processus_s": 5.2914721965789795
+   },
+   {
+    "imports_s": 3.756722927093506,
+    "premier_run_s": 1.5349178314208984,
+    "processus_s": 5.527074098587036
+   },
+   {
+    "imports_s": 3.5684361457824707,
+    "premier_run_s": 1.522834062576294,
+    "processus_s": 5.318421125411987
+   }
+  ]
+ },
+ "ancien_moteur": [
+  {
+   "moteur": "ancien moteur TradingSimulator (lot, ProcessPool)",
+   "froid_s": 9.3537,
+   "chaud_s": 9.0628,
+   "ok": 36
+  },
+  {
+   "moteur": "ancien moteur TradingSimulator (sequentiel)",
+   "froid_s": 4.5873,
+   "chaud_s": 3.211,
+   "rendement_moyen": -0.292436,
+   "s00": 0.154768,
+   "cles": [
+    "annualized_return",
+    "beta_underlying",
+    "equity_curve",
+    "final_value",
+    "max_drawdown",
+    "portfolio_path",
+    "sharpe_ratio",
+    "symbol",
+    "total_profit",
+    "total_return",
+    "trade_count",
+    "win_rate"
+   ]
+  }
+ ]
+}
