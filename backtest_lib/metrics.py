@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 from numba import njit, prange
 
+from .threads import column_kernel
+
 __all__ = [
     "alpha",
     "beta",
@@ -31,6 +33,7 @@ __all__ = [
     "information_ratio",
     "max_drawdown",
     "max_drawdown_duration",
+    "minimum_track_record_length",
     "periods_per_year",
     "probabilistic_sharpe_ratio",
     "profit_factor",
@@ -418,6 +421,45 @@ def probabilistic_sharpe_ratio(
     return _reduce(returns, fn)
 
 
+def minimum_track_record_length(
+    returns: pd.Series | pd.DataFrame,
+    ppy: float,
+    sr_benchmark: float = 0.0,
+    confidence: float = 0.95,
+):
+    """Nombre minimal de barres pour que le PSR atteigne ``confidence``.
+
+    Bailey & López de Prado (2012), inverse du PSR avec les mêmes conventions (Sharpe
+    par barre, asymétrie g3, kurtosis g4 non excédentaire, ``SR* = sr_benchmark /
+    sqrt(ppy)``) : ``MinTRL = 1 + (1 - g3*SR + (g4 - 1)/4 * SR^2) * (z / (SR - SR*))^2``
+    avec ``z = Phi^-1(confidence)``. Les moments sont ceux de la série observée : le PSR
+    de la série dépasse ``confidence`` exactement quand sa longueur dépasse ce nombre.
+    ``inf`` si le Sharpe observé ne dépasse pas ``SR*`` ; diviser par ``ppy`` donne des
+    années.
+    """
+    if not 0 < confidence < 1:
+        raise ValueError("confidence doit être dans ]0, 1[")
+    sr_star = sr_benchmark / math.sqrt(ppy)
+    z = _NORMAL.inv_cdf(confidence)
+
+    def fn(x: np.ndarray) -> float:
+        if x.size < 2:
+            return _NAN
+        std = float(np.std(x, ddof=1))
+        if _flat(x, std):
+            return _NAN
+        sr = float(np.mean(x)) / std
+        if not sr > sr_star:
+            return math.inf
+        g3, excess = _moments(x)
+        denom = 1.0 - g3 * sr + (excess + 2.0) / 4.0 * sr**2
+        if not denom > 0:
+            return _NAN
+        return 1.0 + denom * (z / (sr - sr_star)) ** 2
+
+    return _reduce(returns, fn)
+
+
 def expected_max_sharpe(n_trials: int, sr_std: float) -> float:
     """Espérance du maximum de ``n_trials`` Sharpe i.i.d. ``N(0, sr_std^2)``.
 
@@ -648,7 +690,7 @@ def _pair_row(r, b, ppy, risk_free, out):  # pragma: no cover - numba
         out[2] = mean_a / std_a * root
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def _summary_matrix(values, ppy, risk_free):  # pragma: no cover - numba
     """`_summary_row` par colonne, en parallèle ; les NaN de chaque colonne sont écartés."""
     n_bars, n_cols = values.shape
@@ -665,7 +707,7 @@ def _summary_matrix(values, ppy, risk_free):  # pragma: no cover - numba
     return out
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def _pair_matrix(values, bench, ppy, risk_free):  # pragma: no cover - numba
     n_bars, n_cols = values.shape
     out = np.empty((n_cols, 5))
@@ -693,8 +735,10 @@ def summary_arrays(
     Voie rapide sans pandas, utilisée par le moteur et les balayages. `benchmark` est
     un tableau aligné barre par barre.
     """
-    values = np.ascontiguousarray(values, dtype="float64")
-    out = _summary_matrix(values, float(ppy), float(risk_free))
+    values = np.asfortranarray(values, dtype="float64")
+    # une seule colonne : rien à répartir, on évite le lancement des threads
+    kernel = _summary_matrix.serial if values.shape[1] == 1 else _summary_matrix
+    out = kernel(values, float(ppy), float(risk_free))
     keys = list(_SUMMARY_KEYS)
     if benchmark is not None:
         bench = np.ascontiguousarray(benchmark, dtype="float64")

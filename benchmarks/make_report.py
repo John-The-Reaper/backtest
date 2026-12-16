@@ -469,8 +469,8 @@ def build(results: Path, out: Path) -> None:
     report.bullet(
         "Balayage de paramètres",
         f"backtest_lib balaie 12 combinaisons en {duration(sweep12['backtest_lib']['chaud_ms'])}. manifoldbt a un plancher fixe "
-        f"d'environ {duration(mbt_one['chaud_ms'])} par balayage, présent même pour une seule combinaison ; ce plancher "
-        "retranché, il serait du même ordre que backtest_lib (section 4).",
+        f"d'environ {duration(mbt_one['chaud_ms'])} par balayage, présent même pour une seule combinaison : c'est une attente, "
+        "pas du calcul (section 4).",
     )
     cold_lib = cold_total(native["démarrage"]["backtest_lib"])
     cold_vbt = cold_total(native["démarrage"]["vectorbt"])
@@ -830,7 +830,8 @@ def build(results: Path, out: Path) -> None:
     )
     report.note(
         f"manifoldbt met {duration(floor)} à balayer une seule combinaison : ce plancher fixe s'ajoute à tous ses balayages. Il ne "
-        "le compte pas parmi ses attentes Community et sa cause n'a pas été identifiée. « Hors plancher » retranche ce temps : "
+        "le compte pas parmi ses attentes Community, mais c'est bien une attente : pendant ces 5 s, le processus ne consomme "
+        "que 75 ms de processeur (mesure séparée). « Hors plancher » retranche ce temps : "
         f"c'est une estimation ; sur {count(last['combinaisons'])} combinaisons, {verdict}. L'édition Community plafonne à 256 "
         "combinaisons par session : chaque balayage manifoldbt tourne dans son propre processus, et celui de 192 n'est mesuré qu'une fois."
     )

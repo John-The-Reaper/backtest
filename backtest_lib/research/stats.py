@@ -102,7 +102,7 @@ def zscore[T: (pd.Series, pd.DataFrame)](series: T, window: int) -> T:
     from ..kernel import rolling_zscore
 
     frame = series.to_frame() if isinstance(series, pd.Series) else series
-    values = rolling_zscore(np.ascontiguousarray(frame.to_numpy(dtype="float64")), int(window))
+    values = rolling_zscore(np.asfortranarray(frame.to_numpy(dtype="float64")), int(window))
     if isinstance(series, pd.Series):
         return pd.Series(values[:, 0], index=series.index, name=series.name)
     return pd.DataFrame(values, index=series.index, columns=series.columns)

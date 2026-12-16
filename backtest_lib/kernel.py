@@ -22,6 +22,8 @@ from __future__ import annotations
 import numpy as np
 from numba import njit, prange
 
+from .threads import column_kernel
+
 _REL_TOL = 1e-9
 _ABS_TOL = 1e-12
 # quantité minimale d'un ordre : en dessous, il est rejeté (défaut de vectorbt)
@@ -66,7 +68,7 @@ def _too_small(size):  # pragma: no cover - numba
     return size < MIN_SIZE and not _is_close(size, MIN_SIZE)
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _buy(
     cash, position, debt, free_cash, size, price, fees, fixed_fees, slippage, short_only
 ):  # pragma: no cover - numba
@@ -118,7 +120,7 @@ def _buy(
     return True, new_cash, new_position, new_debt, new_free_cash, final_size, adj_price, fees_paid
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _sell(
     cash, position, debt, free_cash, size, price, fees, fixed_fees, slippage, long_only, all_in
 ):  # pragma: no cover - numba
@@ -172,11 +174,11 @@ def _valid_price(p):  # pragma: no cover - numba
     return np.isfinite(p) and p > 0.0
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def fill_prices(prices):  # pragma: no cover - numba
     """Comble les trous par colonne : dernière valeur connue, sinon première à venir."""
     n_bars, n_cols = prices.shape
-    out = np.empty((n_bars, n_cols))
+    out = np.empty((n_cols, n_bars)).T
     for col in range(n_cols):
         last = np.nan
         first = -1
@@ -193,7 +195,7 @@ def fill_prices(prices):  # pragma: no cover - numba
     return out
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def rolling_zscore(values, window):  # pragma: no cover - numba
     """Z-score glissant par colonne : (x - moyenne) / écart-type de population.
 
@@ -204,7 +206,7 @@ def rolling_zscore(values, window):  # pragma: no cover - numba
     ainsi négligeable devant l'écart-type courant.
     """
     n_bars, n_cols = values.shape
-    out = np.full((n_bars, n_cols), np.nan)
+    out = np.full((n_cols, n_bars), np.nan).T
     if window < 1 or n_bars < window:
         return out
     refresh = max(512, 4 * window)
@@ -256,7 +258,7 @@ def rolling_zscore(values, window):  # pragma: no cover - numba
     return out
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def mean_returns(close):  # pragma: no cover - numba
     """Moyenne par barre des rendements close à close disponibles (0 s'il n'y en a aucun)."""
     n_bars, n_cols = close.shape
@@ -396,7 +398,7 @@ def _stop_entry(before, pos, entry, close):  # pragma: no cover - numba
     return entry
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def simulate_signals(  # pragma: no cover - numba
     price,
     long_entries,
@@ -435,8 +437,8 @@ def simulate_signals(  # pragma: no cover - numba
     """
     n_bars, n_cols = price.shape
     use_stops = not (np.isnan(sl_stop) and np.isnan(tp_stop))
-    position = np.empty((n_bars, n_cols))
-    cash_cum = np.empty((n_bars, n_cols))
+    position = np.empty((n_cols, n_bars)).T
+    cash_cum = np.empty((n_cols, n_bars)).T
     capacity = np.zeros(n_cols, dtype=np.int64)
     for col in prange(n_cols):
         count = 0
@@ -451,11 +453,11 @@ def simulate_signals(  # pragma: no cover - numba
     if use_stops:
         # chaque ordre de stop ferme une position ouverte par un signal
         width = min(2 * width, max(1, n_bars))
-    o_idx = np.empty((width, n_cols), dtype=np.int64)
-    o_size = np.empty((width, n_cols))
-    o_price = np.empty((width, n_cols))
-    o_fees = np.empty((width, n_cols))
-    o_side = np.empty((width, n_cols), dtype=np.int8)
+    o_idx = np.empty((n_cols, width), dtype=np.int64).T
+    o_size = np.empty((n_cols, width)).T
+    o_price = np.empty((n_cols, width)).T
+    o_fees = np.empty((n_cols, width)).T
+    o_side = np.empty((n_cols, width), dtype=np.int8).T
     n_orders = np.zeros(n_cols, dtype=np.int64)
 
     for col in prange(n_cols):
@@ -536,7 +538,7 @@ def simulate_signals(  # pragma: no cover - numba
     return position, cash_cum, n_orders, o_idx, o_size, o_price, o_fees, o_side
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def simulate_signals_equity(  # pragma: no cover - numba
     price,
     valuation,
@@ -565,7 +567,7 @@ def simulate_signals_equity(  # pragma: no cover - numba
     """
     n_bars, n_cols = price.shape
     use_stops = not (np.isnan(sl_stop) and np.isnan(tp_stop))
-    value = np.empty((n_bars, n_cols))
+    value = np.empty((n_cols, n_bars)).T
     for col in prange(n_cols):
         cash = init_cash
         free_cash = init_cash
@@ -636,7 +638,7 @@ def simulate_signals_equity(  # pragma: no cover - numba
     return equity
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def curves(position, cash_cum, close, init_cash, shared):  # pragma: no cover - numba
     """Capital total et valeur absolue des positions, par barre."""
     n_bars, n_cols = position.shape
@@ -658,11 +660,11 @@ def curves(position, cash_cum, close, init_cash, shared):  # pragma: no cover - 
     return equity, gross
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def account_returns(position, cash_cum, close, init_cash):  # pragma: no cover - numba
     """Rendement par barre de chaque compte indépendant, le capital initial servant de base."""
     n_bars, n_cols = position.shape
-    out = np.empty((n_bars, n_cols))
+    out = np.empty((n_cols, n_bars)).T
     for col in prange(n_cols):
         previous = init_cash
         for i in range(n_bars):
@@ -680,11 +682,11 @@ def account_returns(position, cash_cum, close, init_cash):  # pragma: no cover -
     return out
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def contribution_returns(position, cash_cum, close, equity, init_cash):  # pragma: no cover - numba
     """Contribution de chaque actif au rendement du compte partagé."""
     n_bars, n_cols = position.shape
-    out = np.empty((n_bars, n_cols))
+    out = np.empty((n_cols, n_bars)).T
     for col in prange(n_cols):
         previous = 0.0
         for i in range(n_bars):
@@ -698,7 +700,7 @@ def contribution_returns(position, cash_cum, close, equity, init_cash):  # pragm
     return out
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def flatten_orders(n_orders, o_idx, o_size, o_price, o_fees, o_side):  # pragma: no cover - numba
     """Met à plat les ordres par colonne en listes (colonne, barre, quantité, prix, frais, sens)."""
     total = n_orders.sum()
@@ -726,7 +728,7 @@ def flatten_orders(n_orders, o_idx, o_size, o_price, o_fees, o_side):  # pragma:
 # --------------------------------------------------------------------------- #
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _stable_sort(keys, items, n, key_buffer, item_buffer):  # pragma: no cover - numba
     """Trie `items[:n]` par `keys[:n]` croissant, en gardant l'ordre initial des égalités.
 
@@ -770,7 +772,7 @@ def _stable_sort(keys, items, n, key_buffer, item_buffer):  # pragma: no cover -
         run *= 2
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def target_orders(target, scale, price, close, delay, start, tolerance):  # pragma: no cover - numba
     """Consignes à exécuter barre par barre (NaN = aucun ordre) à partir des poids visés.
 
@@ -781,7 +783,7 @@ def target_orders(target, scale, price, close, delay, start, tolerance):  # prag
     possible sur une barre sans prix d'exécution ou sans clôture.
     """
     n_bars, n_cols = target.shape
-    out = np.full((n_bars, n_cols), np.nan)
+    out = np.full((n_cols, n_bars), np.nan).T
     for col in prange(n_cols):
         last = 0.0
         for i in range(delay, n_bars):
@@ -801,7 +803,7 @@ def target_orders(target, scale, price, close, delay, start, tolerance):  # prag
     return out
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def simulate_targets(
     price, target, init_cash, fees, fixed_fees, slippage
 ):  # pragma: no cover - numba
@@ -816,8 +818,8 @@ def simulate_targets(
     ordres triés par colonne puis par barre.
     """
     n_bars, n_cols = price.shape
-    position = np.zeros((n_bars, n_cols))
-    cash_cum = np.zeros((n_bars, n_cols))
+    position = np.zeros((n_cols, n_bars)).T
+    cash_cum = np.zeros((n_cols, n_bars)).T
     capacity = 0
     for i in range(n_bars):
         for col in range(n_cols):
@@ -981,13 +983,13 @@ def simulate_targets(
     return position, cash_cum, o_col, o_idx, o_size, o_price, o_fees, o_side
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def replay_orders(
     n_bars, n_cols, o_col, o_idx, o_size, o_price, o_fees, o_side
 ):  # pragma: no cover - numba
     """Position et flux de trésorerie cumulés reconstruits depuis une liste d'ordres."""
-    position = np.zeros((n_bars, n_cols))
-    cash_cum = np.zeros((n_bars, n_cols))
+    position = np.zeros((n_cols, n_bars)).T
+    cash_cum = np.zeros((n_cols, n_bars)).T
     for j in range(o_col.shape[0]):
         signed = o_size[j] if o_side[j] == BUY else -o_size[j]
         position[o_idx[j], o_col[j]] += signed
@@ -1038,7 +1040,7 @@ def _trade(
     out[t, 11] = status
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def exit_trades(
     o_col, o_idx, o_size, o_price, o_fees, o_side, last_close, n_bars
 ):  # pragma: no cover - numba

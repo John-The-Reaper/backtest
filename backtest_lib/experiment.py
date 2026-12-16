@@ -72,6 +72,10 @@ class Experiment:
             for key in ("start", "end"):
                 if key not in data:
                     raise ValueError(f"[data] {key} est obligatoire (date UTC explicite)")
+        if data.get("funding") and (data["provider"] != "ccxt" or not data.get("exchange")):
+            raise ValueError(
+                '[data] funding = true demande provider = "ccxt" et un exchange explicite'
+            )
         # les hypothèses de coût et d'exécution ne sont jamais laissées aux valeurs par défaut
         for key in ("init_cash", "fees", "slippage", "execution"):
             if key not in raw["backtest"]:
@@ -92,13 +96,24 @@ class Experiment:
 
 
 def build_strategy(spec: dict[str, Any]) -> Strategy:
-    """Instancie une stratégie du registre à partir de `{name, params}`."""
+    """Instancie une stratégie du registre à partir de `{name, params}`.
+
+    Une enveloppe (`PortfolioStrategy`) reçoit sa stratégie de base dans une sous-section
+    `[strategy.base]` de même forme (`name`, `[strategy.base.params]`), lue récursivement.
+    """
     name = spec.get("name")
     if name not in REGISTRY:
         raise ValueError(f"Stratégie inconnue : {name!r}. Disponibles : {sorted(REGISTRY)}")
+    unknown = set(spec) - {"name", "params", "base"}
+    if unknown:
+        raise ValueError(f"Clés inconnues dans [strategy] : {sorted(unknown)}")
     params = dict(spec.get("params", {}))
     if "pairs" in params:
         params["pairs"] = tuple(tuple(pair) for pair in params["pairs"])
+    if "base" in spec:
+        if "base" in params:
+            raise ValueError("base se déclare dans [strategy.base], pas dans les paramètres")
+        params["base"] = build_strategy(spec["base"])
     return REGISTRY[name](**params)
 
 
@@ -132,7 +147,14 @@ def load_data(spec: dict[str, Any]) -> MarketData:
         from data_manager import YFinanceProvider
 
         provider = YFinanceProvider(adjusted=bool(spec.get("adjusted", False)))
-    manager = DataManager(provider, data_dir=spec.get("data_dir", "data"))
+    data_dir = spec.get("data_dir", "data")
+    manager = DataManager(provider, data_dir=data_dir)
+    funding = None
+    if spec.get("funding"):
+        # funding du contrat perpétuel de même sous-jacent, sur le même exchange
+        from data_manager.derivatives import CCXTFundingProvider, FundingManager
+
+        funding = FundingManager(CCXTFundingProvider(spec["exchange"]), data_dir=data_dir)
     return MarketData.from_manager(
         manager,
         symbols,
@@ -140,6 +162,7 @@ def load_data(spec: dict[str, Any]) -> MarketData:
         spec["start"],
         spec["end"],
         max_workers=int(spec.get("max_workers", 1)),
+        funding=funding,
     )
 
 

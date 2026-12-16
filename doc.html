@@ -482,8 +482,14 @@
   <a href="#bl">Vue d'ensemble</a>
   <a href="#bl-data" class="method">MarketData</a>
   <a href="#bl-strategy" class="method">Strategy</a>
+  <a href="#bl-indicators" class="method">indicators</a>
   <a href="#bl-engine" class="method">run_backtest</a>
+  <a href="#bl-orders" class="method">Orders / OrderRule</a>
+  <a href="#bl-capacity" class="method">capacity (capacité)</a>
+  <a href="#bl-portfolio" class="method">portfolio (construction)</a>
   <a href="#bl-validate" class="method">run_sweep / walk_forward</a>
+  <a href="#bl-validation" class="method">validation (surapprentissage)</a>
+  <a href="#bl-lob" class="method">lob (carnet d'ordres)</a>
   <a href="#bl-research" class="method">research (paires)</a>
   <a href="#bl-run" class="method">Expériences &amp; CLI</a>
 
@@ -675,7 +681,7 @@ btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code
   <h3 id="dm-limits">Limites et comportements à connaître</h3>
   <div class="method-card">
     <div class="method-body">
-      <table>
+      <table class="dm-reference">
         <tr><th>Sujet</th><th>Comportement</th></tr>
         <tr>
           <td><strong>Cache incrémental</strong></td>
@@ -1203,6 +1209,7 @@ asyncio<span class="op">.</span>run(main())</code></pre>
 <tr><td><code>data_manager.fred.FredClient(api_key)</code></td><td><code>fetch_series(series_id, observation_start=None, observation_end=None)</code> ; <code>fetch_many(series_ids, ...)</code></td><td>Listes de <code>FredObservation</code> ; bornes de type <code>date</code>, clé explicite. Le batch renvoie une liste d’observations, pas un dictionnaire de DataFrames.</td></tr>
 <tr><td><code>data_manager.etf.FarsideETFFlowClient()</code></td><td><code>fetch_bitcoin_flows()</code></td><td>Tuple de <code>ETFFlowDay</code>, flux par fonds et total en <strong>millions de dollars</strong>, valeurs <code>Decimal</code>, date et URL source. Collecte HTML best-effort.</td></tr>
 <tr><td><code>data_manager.derivatives.PerpetualMarketDataClient(timeout=10.0)</code></td><td><code>fetch(asset)</code>, par exemple <code>"BTC"</code></td><td>Snapshot des perpétuels USDT Binance, Bybit, OKX : OI en USD, funding normalisé sur 8 h, moyenne pondérée par OI, détail par venue et <code>unavailable_exchanges</code>. Les échecs partiels sont conservés dans ce dernier champ.</td></tr>
+<tr><td><code>data_manager.derivatives.FundingManager(CCXTFundingProvider("binance"), data_dir="data")</code></td><td><code>get(symbol, start, end=None)</code> ; <code>get_many(symbols, start, end=None, max_workers=1)</code></td><td>Historique des règlements de funding d'un contrat perpétuel : DataFrame indexé par l'heure de règlement (UTC), colonne <code>funding_rate</code>. <code>BTC/USDT</code> désigne le perpétuel <code>BTC/USDT:USDT</code>. Cache Feather par symbole et source ; la dernière heure est toujours redemandée. Aucun intervalle n'est supposé : seuls les règlements publiés sont conservés. Testé hors ligne seulement.</td></tr>
 </table>
 <pre><code data-language="python"><span class="kw">import</span> asyncio
 <span class="kw">from</span> data_manager.derivatives <span class="kw">import</span> PerpetualMarketDataClient
@@ -1439,12 +1446,13 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
   <h2 id="bl">backtest_lib</h2>
   <div class="class-block">
     <div class="class-title">package backtest_lib</div>
-    <div class="class-import">from backtest_lib import MarketData, BacktestConfig, run_backtest, run_sweep, walk_forward, save_run</div>
+    <div class="class-import">from backtest_lib import MarketData, BacktestConfig, run_backtest, run_sweep, walk_forward, save_run, indicators, Orders, OrderRule, run_book</div>
     <p class="class-desc">
       Bibliothèque de recherche et de simulation quantitatives multi-actifs. Tout l'univers est simulé en
       <strong>un seul appel d'un noyau numba compilé</strong> sur des matrices larges (lignes = barres, colonnes = symboles),
       sans pool de processus ni cache de portefeuilles. Le noyau reproduit les règles de vectorbt, qui reste le moteur
-      de référence des tests. Elle remplace <a href="#ts">TradingSimulator</a> et
+      de référence des tests. Un moteur d'ordres général (limite, stop, stop suiveur, levier, funding), un simulateur sur
+      carnet d'ordres et une bibliothèque de 76 indicateurs compilés complètent le noyau. Elle remplace <a href="#ts">TradingSimulator</a> et
       <a href="#ba">BacktestAnalyzer</a>, conservés pour les scripts existants.
     </p>
   </div>
@@ -1457,12 +1465,14 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
   <div class="method-card"><div class="method-body">
     <p class="method-desc">Panel OHLCV aligné sur un index UTC commun : une matrice par champ
     (<code>open</code>, <code>high</code>, <code>low</code>, <code>close</code>, <code>volume</code>). Rien n'est rempli : une barre absente reste NaN.</p>
-    <table>
+    <table class="dm-reference">
       <tr><th>Membre</th><th>Rôle</th></tr>
       <tr><td><code>MarketData.from_manager(manager, symbols, timeframe, start, end, max_workers=1, drop_unclosed=True)</code></td><td>Charge via <a href="#dm">DataManager</a>. Un symbole en échec n'emporte pas les autres : il est consigné dans <code>failures</code>. La barre en cours (non close) est retirée.</td></tr>
       <tr><td><code>MarketData.from_frames(frames, timeframe)</code></td><td>Construit le panel depuis un <code>dict[symbole, DataFrame]</code> (sortie de <code>get_many</code>, fichiers locaux lus par <code>read_ohlcv_file</code>).</td></tr>
       <tr><td><code>coverage()</code></td><td>Rapport par symbole : première et dernière barre, barres manquantes, trous, doublons retirés, volumes nuls, OHLC incohérents, rendements extrêmes. À lire avant d'interpréter une performance.</td></tr>
       <tr><td><code>select</code>, <code>between</code>, <code>bars</code>, <code>resample</code></td><td>Sous-univers, sous-période (bornes UTC incluses), tranche par positions, agrégation vers un timeframe plus long.</td></tr>
+      <tr><td><code>with_funding(taux)</code></td><td>Ajoute une matrice de taux de funding par barre (positif : les longs paient les shorts). Sa présence fait passer la simulation par le moteur d'ordres ; <code>resample</code> reporte chaque taux sur la première barre agrégée ouverte à son heure ou après.</td></tr>
+      <tr><td><code>with_funding_events(règlements)</code>, <code>from_manager(..., funding=FundingManager)</code></td><td>Historique réel : un règlement survenu à <code>T</code> est posé sur la première barre qui s'ouvre à <code>T</code> ou après (tolérance d'horodatage d'une minute) et s'applique à la position d'ouverture de cette barre. Exact quand les règlements tombent sur des ouvertures de barres. Un symbole dont le funding échoue reste dans le panel, compté à zéro, et figure dans <code>funding_failures</code> et dans les hypothèses du run. En TOML : <code>funding = true</code> dans <code>[data]</code>, avec <code>provider = "ccxt"</code> et un <code>exchange</code> explicite. Le funding est celui du perpétuel, les prix ceux du spot.</td></tr>
       <tr><td><code>fingerprint()</code></td><td>SHA-256 du contenu, écrit dans le manifeste de chaque run.</td></tr>
     </table>
   </div></div>
@@ -1470,8 +1480,10 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
   <h3 id="bl-strategy">Strategy</h3>
   <div class="method-card"><div class="method-body">
     <p class="method-desc">Une stratégie est une dataclass dont les champs sont les paramètres. <code>generate(data)</code> renvoie
-    des <code>Signals</code> (entrées/sorties booléennes, long et short) ou des <code>Weights</code> (poids cibles en fraction
-    du capital, négatif = vente à découvert, NaN = pas de consigne).</p>
+    des <code>Signals</code> (entrées/sorties booléennes, long et short), des <code>Weights</code> (poids cibles en fraction
+    du capital, négatif = vente à découvert, NaN = pas de consigne), ou des ordres explicites : <a href="#bl-orders"><code>Orders</code> / <code>OrderRule</code></a>.
+    Un balayage appelle <code>generate</code> dans plusieurs threads : une stratégie qui utilise ses propres noyaux numba
+    <code>parallel=True</code> déclare <code>thread_safe = False</code>.</p>
     <table>
       <tr><th>Stratégie fournie</th><th>Sortie</th><th>Description</th></tr>
       <tr><td><code>ZScoreReversion</code></td><td>Signals</td><td>Z-score du prix, long et short optionnel, stop en z-score.</td></tr>
@@ -1482,7 +1494,7 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
       <tr><td><code>CrossSectionalMomentum</code></td><td>Weights</td><td>Momentum en coupe transversale long/short, rééquilibré périodiquement.</td></tr>
     </table>
 <pre><code>from dataclasses import dataclass
-from backtest_lib import MarketData, Signals, Strategy
+from backtest_lib import MarketData, Signals, Strategy, indicators as ind
 
 @dataclass(frozen=True)
 class Breakout(Strategy):
@@ -1493,9 +1505,33 @@ class Breakout(Strategy):
         return self.window + 1
 
     def generate(self, data: MarketData) -&gt; Signals:
-        high = data.close.rolling(self.window).max().shift(1)   # plus haut des barres passées
-        low = data.close.rolling(self.window).min().shift(1)
-        return Signals(entries=data.close &gt; high, exits=data.close &lt; low)</code></pre>
+        canal = ind.donchian(data.high, data.low, self.window)
+        # canal de la barre précédente : la barre courante ne se compare pas à elle-même
+        return Signals(entries=data.close &gt; canal.upper.shift(1),
+                       exits=data.close &lt; canal.lower.shift(1))</code></pre>
+  </div></div>
+
+  <h3 id="bl-indicators">indicators</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.indicators</code> : 76 indicateurs compilés (numba). Chacun prend des <code>Series</code> ou des
+    <code>DataFrame</code> (lignes = barres, colonnes = symboles) et renvoie le même format ; les indicateurs à plusieurs sorties renvoient
+    un tuple nommé (<code>bollinger(close).upper</code>). Le registre <code>indicators.INDICATORS</code> les liste tous.</p>
+    <table class="dm-reference">
+      <tr><th>Famille</th><th>Fonctions</th></tr>
+      <tr><td>Moyennes</td><td><code>sma</code>, <code>ema</code>, <code>rma</code>, <code>wma</code>, <code>dema</code>, <code>tema</code>, <code>hma</code>, <code>kama</code>, <code>vwma</code>, <code>rolling_median</code></td></tr>
+      <tr><td>Dispersion et canaux</td><td><code>rolling_std</code>, <code>rolling_var</code>, <code>zscore</code>, <code>bollinger</code>, <code>keltner</code>, <code>donchian</code>, <code>true_range</code>, <code>atr</code>, <code>natr</code>, <code>ulcer_index</code></td></tr>
+      <tr><td>Momentum et oscillateurs</td><td><code>roc</code>, <code>momentum</code>, <code>rsi</code>, <code>stochastic</code>, <code>stoch_rsi</code>, <code>macd</code>, <code>ppo</code>, <code>cci</code>, <code>williams_r</code>, <code>adx</code>, <code>aroon</code>, <code>trix</code>, <code>tsi</code>, <code>cmo</code>, <code>ultimate_oscillator</code>, <code>efficiency_ratio</code></td></tr>
+      <tr><td>Volume</td><td><code>obv</code>, <code>rolling_vwap</code>, <code>mfi</code>, <code>cmf</code>, <code>ad_line</code>, <code>chaikin_oscillator</code>, <code>force_index</code></td></tr>
+      <tr><td>Volatilité</td><td><code>realized_vol</code>, <code>parkinson</code>, <code>garman_klass</code>, <code>rogers_satchell</code>, <code>yang_zhang</code></td></tr>
+      <tr><td>Statistiques glissantes</td><td><code>rolling_sum</code>, <code>rolling_mean</code>, <code>rolling_min</code>, <code>rolling_max</code>, <code>rolling_argmax</code>, <code>rolling_argmin</code>, <code>rolling_corr</code>, <code>rolling_cov</code>, <code>rolling_beta</code>, <code>rolling_skew</code>, <code>rolling_kurt</code>, <code>rolling_rank</code>, <code>rolling_quantile</code>, <code>rolling_mad</code>, <code>rolling_slope</code>, <code>rolling_r2</code>, <code>ewm_std</code>, <code>returns</code>, <code>log_returns</code>, <code>drawdown</code></td></tr>
+      <tr><td>Coupe transversale</td><td><code>cs_rank</code>, <code>cs_zscore</code>, <code>cs_demean</code>, <code>cs_scale</code>, <code>cs_winsorize</code></td></tr>
+      <tr><td>Signaux</td><td><code>crossover</code>, <code>crossunder</code>, <code>bars_since</code></td></tr>
+    </table>
+    <p class="method-desc"><strong>Conventions.</strong> La valeur à la ligne <code>t</code> n'utilise que les barres jusqu'à <code>t</code> et rien n'est décalé
+    (vérifié sur tout le registre par <code>tests/test_indicators.py</code>). Une fenêtre vaut NaN tant qu'elle n'est pas pleine et dès qu'elle contient un NaN.
+    Les moyennes exponentielles (<code>ema</code>, <code>rma</code>, donc MACD, RSI, ATR, ADX) démarrent à la première observation, comme pandas avec
+    <code>adjust=False</code> et non comme TA-Lib. Un rapport dont le dénominateur est une dispersion nulle (z-score, %B, corrélation, stochastique)
+    vaut NaN. <code>roc</code> est en pourcentage.</p>
   </div></div>
 
   <h3 id="bl-engine">run_backtest</h3>
@@ -1512,7 +1548,14 @@ class Breakout(Strategy):
       <tr><td><code>portfolio</code></td><td><code>independent</code></td><td><code>independent</code> : un compte par actif. <code>shared</code> : un seul compte à cash partagé, obligatoire pour les <code>Weights</code>.</td></tr>
       <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position ; écart de poids minimal déclenchant un ordre.</td></tr>
       <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stops en fraction de la clôture de la barre d'entrée (mode <code>independent</code>). Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés.</td></tr>
-      <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>backtest_lib/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats.</td></tr>
+      <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>backtest_lib/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats. <code>orders</code> : <a href="#bl-orders">moteur d'ordres</a>, pris d'office dès qu'une stratégie ou une des hypothèses ci-dessous le demande.</td></tr>
+      <tr><td><code>maker_fees</code></td><td><code>fees</code></td><td>Moteur d'ordres : frais des exécutions passives (ordres limite, take-profit).</td></tr>
+      <tr><td><code>asset_fees</code>, <code>asset_slippage</code></td><td>None</td><td>Moteur d'ordres : frais et glissement propres à certains symboles, <code>{symbole: valeur}</code>.</td></tr>
+      <tr><td><code>leverage</code>, <code>allow_short</code></td><td>1.0, True</td><td>Moteur d'ordres : exposition brute maximale en multiple du capital (un ordre qui la dépasse est rogné) ; vente à découvert autorisée ou non.</td></tr>
+      <tr><td><code>limit_fill</code></td><td><code>touch</code></td><td>Moteur d'ordres : un ordre limite est servi dès que la barre touche son prix (optimiste) ; <code>through</code> : seulement si elle le traverse.</td></tr>
+      <tr><td><code>borrow_rate</code>, <code>trail_stop</code></td><td>0, None</td><td>Moteur d'ordres : coût annuel d'emprunt du notionnel vendu à découvert ; stop suiveur en fraction du meilleur prix depuis l'entrée.</td></tr>
+      <tr><td><code>max_participation</code>, <code>unfilled</code></td><td>None, <code>carry</code></td><td>Moteur d'ordres : part maximale du volume d'une barre que nos exécutions prennent sur un actif (sans elle, tout ordre est servi en entier). Le reste attend les barres suivantes (<code>carry</code>) ou est abandonné (<code>cancel</code>).</td></tr>
+      <tr><td><code>market_impact</code>, <code>impact_window</code></td><td>0, None</td><td>Moteur d'ordres : impact des exécutions agressives, loi en racine carrée, <code>m = market_impact × √(quantité / volume de la barre)</code>, multiplié par la volatilité par barre sur <code>impact_window</code> barres si elle est donnée. Achat à <code>prix × (1 + m)</code>, vente à <code>prix / (1 + m)</code>.</td></tr>
       <tr><td><code>calendar</code>, <code>risk_free</code>, <code>benchmark</code></td><td><code>crypto</code>, 0, <code>equal_weight</code></td><td>Annualisation (<code>crypto</code> 365 j/24 h ou <code>equity</code> 252 j/6,5 h), taux sans risque annuel, benchmark (univers équipondéré, un symbole, ou None).</td></tr>
     </table>
     <p class="method-desc"><code>BacktestResult</code> expose <code>equity</code>, <code>returns</code>, <code>trades</code>, <code>exposure</code>,
@@ -1524,12 +1567,120 @@ class Breakout(Strategy):
     pour chaque stratégie du registre. <code>run_sweep</code> utilise <code>simulate_returns</code>, voie allégée qui ne garde que la courbe de capital.
     Le z-score de <code>research.stats.zscore</code> vaut NaN sur une fenêtre constante.</p>
     <p class="method-desc"><strong>Contre vectorbt</strong> (<code>benchmarks/bench_vs_vectorbt.py</code>, 36 symboles × 24 000 barres 1 h, à chaud,
-    des signaux ou des poids jusqu'aux ordres exécutés) : signaux en comptes indépendants 2,2 ms contre 31 ms, long/short avec stops 3,9 ms contre 32 ms,
-    signaux en compte partagé 8,1 ms contre 70 ms, poids cibles rééquilibrés périodiquement 1,9 ms contre 66 ms, un ordre par actif à chaque barre
-    (sans frais) 24 ms contre 75 ms. Le rapport complet, avec manifoldbt, est dans <code>benchmarks/rapport_benchmark.pdf</code>. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
+    des signaux ou des poids jusqu'aux ordres exécutés) : signaux en comptes indépendants 0,9 ms contre 29 ms, long/short avec stops 1,3 ms contre 30 ms,
+    signaux en compte partagé 6,8 ms contre 66 ms, poids cibles rééquilibrés périodiquement 2,2 ms contre 64 ms, un ordre par actif à chaque barre
+    (sans frais) 25 ms contre 72 ms. Sur un seul cœur, l'avance va de ×3 à ×26 (×4 à ×6 pour les signaux en comptes indépendants). Un balayage de 192 combinaisons prend 103 ms contre 27 s.
+    <strong>Autres modules</strong> (<code>benchmarks/bench_general.py</code>) : le moteur d'ordres passe les mêmes signaux en 1,6 à 2,7 ms
+    (noyau rapide : 1,0 à 1,5 ms) et un compte partagé en 65 ms ; les indicateurs sont de 2 à 32 fois plus rapides que pandas, sauf
+    <code>cs_rank</code> (×0,8) ; le carnet rejoue 1 000 000 d'instantanés et 2 000 000 de transactions en 0,74 s avec un teneur de marché.
+    Le rapport complet, avec manifoldbt, est dans <code>benchmarks/rapport_benchmark.pdf</code>. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
     (une dizaine de secondes), puis le cache sert.</p>
-    <div class="warn-box"><strong>Limites du modèle</strong> Le coût d'emprunt des ventes à découvert, le funding des perpétuels et l'impact de marché
-    ne sont pas modélisés. Les ordres sont supposés intégralement exécutés au prix de la barre.</div>
+    <div class="warn-box"><strong>Limites du modèle</strong> Par défaut, sur barres, un ordre est servi en entier et ne déplace pas le prix.
+    La capacité (plafond de volume, impact de marché), le coût d'emprunt des ventes à découvert et le funding des perpétuels ne sont pris en compte
+    que par le moteur d'ordres, s'ils sont renseignés. Le coefficient d'impact est une hypothèse à calibrer, pas une mesure.</div>
+  </div></div>
+
+  <h3 id="bl-orders">Orders / OrderRule</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un signal, et viser un poids.
+    <code>backtest_lib/order_engine.py</code> simule des ordres explicites, un ordre en attente par actif (un nouvel ordre remplace le précédent).</p>
+    <table class="dm-reference">
+      <tr><th>Élément</th><th>Couverture</th></tr>
+      <tr><td>Types d'ordres</td><td>Au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (<code>valid_for</code>).</td></tr>
+      <tr><td>Tailles (<code>size_type</code>)</td><td><code>units</code>, <code>value</code>, <code>percent</code> du capital, ou cibles <code>target_units</code>, <code>target_value</code>, <code>target_percent</code>.</td></tr>
+      <tr><td>Sorties attachées</td><td><code>sl_stop</code>, <code>tp_stop</code>, <code>trail_stop</code>, par ordre ou par défaut depuis <code>BacktestConfig</code>.</td></tr>
+      <tr><td>Comptes</td><td>Un par actif (<code>independent</code>) ou un seul (<code>shared</code>) : les ordres qui réduisent une position passent avant ceux qui l'augmentent.</td></tr>
+      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, liquidation quand le capital d'un compte tombe à zéro.</td></tr>
+      <tr><td>Capacité</td><td>Plafond de participation au volume de la barre, exécution partielle avec reste reporté ou abandonné, impact de marché en racine carrée (<code>max_participation</code>, <code>unfilled</code>, <code>market_impact</code>, <code>impact_window</code>).</td></tr>
+    </table>
+    <p class="method-desc"><code>Orders(size, size_type="units", limit=None, stop=None, cancel=None, valid_for=0, sl_stop=None, tp_stop=None, trail_stop=None)</code>
+    décrit les ordres par des matrices alignées sur le panel (NaN = aucun ordre). <code>OrderRule(rule, args)</code> passe une fonction
+    <code>@njit</code> appelée à la clôture de chaque barre pour chaque actif, avec l'état de sa position :
+    <code>rule(i, col, position, cash, equity, entry, held, open_, high, low, close, *args)</code>. Elle renvoie
+    <code>no_order()</code>, <code>market(size, size_type)</code>, <code>limit(size, price, ...)</code>, <code>stop(size, trigger, ...)</code>,
+    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+<pre><code>from numba import njit
+from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+
+@njit
+def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, low, close, z):
+    if position == 0.0:
+        return oe.market(1.0, oe.TARGET_PERCENT) if z[i, col] &lt; -2.0 else oe.no_order()
+    if held &gt;= 24 or z[i, col] &gt;= 0.0:            # held : barres depuis l'entrée
+        return oe.close_position()
+    return oe.no_order()
+
+# dans la stratégie :
+def generate(self, data):
+    return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))</code></pre>
+    <div class="note"><strong>Règles d'exécution</strong>
+    Un ordre au marché émis à la clôture de <code>t</code> s'exécute selon <code>execution</code>. Un ordre limite ou stop est actif à partir de
+    <code>t+1</code>, testé sur l'ouverture, le haut et le bas ; une barre qui ouvre au-delà du prix le sert à l'ouverture. Les stops attachés se
+    calculent sur le <strong>prix d'exécution de l'entrée</strong> (le noyau rapide part de la clôture de la barre d'entrée) ; le stop-loss paie le
+    glissement et les frais taker, le take-profit les frais maker ; si une barre touche les deux, le stop-loss est retenu.
+    En compte partagé à levier 1, l'exposition brute ne dépasse pas le capital : un portefeuille long/short y est rogné, alors que le noyau rapide
+    finance les achats par le produit des ventes à découvert.</div>
+    <p class="method-desc"><code>tests/test_order_engine.py</code> vérifie que ce moteur passe exactement les ordres du noyau rapide (donc de vectorbt)
+    sur les stratégies à signaux, et en compte partagé quand le levier ne rogne rien.</p>
+  </div></div>
+
+  <h3 id="bl-capacity">capacity (capacité et impact)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Par défaut un ordre est servi en entier : un backtest donne le même rendement à 1 000 ou à 100 millions de capital.
+    <code>max_participation</code> et <code>market_impact</code> (<a href="#bl-engine">BacktestConfig</a>) rendent le résultat dépendant de la taille ;
+    <code>backtest_lib.capacity</code> mesure ce qu'ils changent.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Rôle</th></tr>
+      <tr><td><code>participation(result, levels=(0.01, 0.1))</code></td><td>Part du volume des barres prise par les ordres d'un run, par actif et au total : moyenne, médiane, 95<sup>e</sup> centile, maximum, part des ordres au-dessus de chaque niveau. Se lit sur n'importe quel run, même sans plafond.</td></tr>
+      <tr><td><code>order_participation(result)</code></td><td>La même part, ordre par ordre (NaN sur une barre sans volume).</td></tr>
+      <tr><td><code>capacity_curve(data, strategy, config, capitals)</code></td><td>Rejoue la stratégie à chaque capital (<code>init_cash</code>, donc par actif en comptes séparés) : rendement, Sharpe, drawdown, exposition moyenne, rotation, participation. <code>config</code> doit fixer <code>max_participation</code> ou <code>market_impact</code>.</td></tr>
+    </table>
+<pre><code>from backtest_lib.capacity import capacity_curve, participation
+
+print(participation(run_backtest(data, strategy, config)))
+sized = BacktestConfig(init_cash=10_000, max_participation=0.05, market_impact=1.0, impact_window=168)
+print(capacity_curve(data, strategy, sized, [1e3, 1e4, 1e5, 1e6]))</code></pre>
+    <div class="note"><strong>Règles</strong>
+    Les exécutions d'un actif sur une barre ne dépassent pas <code>max_participation</code> × son volume ; une barre sans volume ne sert aucun ordre.
+    Le reste reporté garde sa cible ou devient une quantité restante ; un ordre au marché reste au marché. Un stop-loss déclenché mais servi en partie
+    laisse un ordre au marché pour le reste ; un take-profit attend que son niveau soit de nouveau touché. L'impact s'ajoute au glissement des ordres
+    au marché, des stops et des stop-loss ; avec <code>impact_window</code> il est multiplié par la volatilité connue à la barre précédente
+    (loi <code>Y × σ × √(Q / V)</code>). Ordres limite et take-profits ne paient pas d'impact mais comptent dans le plafond.
+    La liquidation d'un compte épuisé échappe aux deux.</div>
+    <div class="warn-box"><strong>À savoir</strong> Avec un plafond, un gros capital n'arrive plus à s'investir : son rendement tend vers zéro,
+    ce qui se lit dans <code>mean_gross_exposure</code> et n'est pas une amélioration. Le volume est celui de la place dont viennent les barres.</div>
+  </div></div>
+
+  <h3 id="bl-portfolio">portfolio (construction de portefeuille)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>PortfolioStrategy(base, ...)</code> enveloppe une stratégie à signaux ou à poids et lui applique, dans cet ordre :
+    poids tenus de la base, inverse de la volatilité, neutralité, ciblage de volatilité, lissage, plafonds. Elle s'utilise comme toute stratégie
+    (<code>run_backtest</code>, <code>run_sweep</code>, <code>walk_forward</code>, registre TOML).</p>
+    <table>
+      <tr><th>Paramètre</th><th>Défaut</th><th>Description</th></tr>
+      <tr><td><code>base</code>, <code>signal_size</code></td><td>requis, 1/N</td><td>Stratégie enveloppée ; taille d'une position quand la base émet des signaux.</td></tr>
+      <tr><td><code>risk_window</code>, <code>risk_method</code>, <code>covariance</code></td><td>168, <code>ewma</code>, <code>full</code></td><td>Estimation du risque : fenêtre en barres, moyenne exponentielle ou glissante, covariance complète ou diagonale (plus rapide, ignore les corrélations).</td></tr>
+      <tr><td><code>asset_weighting</code></td><td><code>none</code></td><td><code>inverse_vol</code> : chaque poids est divisé par la volatilité de son actif, à exposition brute inchangée.</td></tr>
+      <tr><td><code>neutral</code>, <code>beta_reference</code>, <code>beta_hedge</code>, <code>neutral_universe</code></td><td><code>none</code></td><td><code>dollar</code> : somme des poids nulle. <code>beta</code> : bêta nul contre l'univers équipondéré ou un symbole de référence, par projection sur l'univers ou par la seule colonne de référence.</td></tr>
+      <tr><td><code>target_vol</code>, <code>max_leverage</code>, <code>vol_band</code></td><td>None, 1.0, 0</td><td>Volatilité annualisée visée, exposition brute maximale du ciblage, bande de non-transaction sur le facteur d'échelle.</td></tr>
+      <tr><td><code>smooth</code></td><td>0</td><td>Moyenne exponentielle des poids, en barres (0 = aucun lissage).</td></tr>
+      <tr><td><code>max_weight</code>, <code>max_net</code>, <code>max_gross</code></td><td>None</td><td>Plafonds par actif, d'exposition nette et d'exposition brute, appliqués en dernier.</td></tr>
+      <tr><td><code>rebalance</code></td><td><code>base</code></td><td><code>base</code> : consignes émises aux barres où la base en émet. <code>every_bar</code> : à chaque barre.</td></tr>
+    </table>
+<pre><code>from backtest_lib.portfolio import PortfolioStrategy
+
+strategy = PortfolioStrategy(CrossSectionalMomentum(lookback=48, top=0.25), neutral="beta",
+                             target_vol=0.30, max_leverage=2.0, max_weight=0.4, max_gross=2.0)
+result = run_backtest(data, strategy, BacktestConfig(portfolio="shared", leverage=3.0))
+sweep = run_sweep(data, strategy, {"base__lookback": [24, 48, 96], "target_vol": [0.2, 0.3]}, config)</code></pre>
+    <p class="method-desc">Les paramètres de la base portent le préfixe <code>base__</code> ; en TOML, la base se déclare dans <code>[strategy.base]</code>.
+    Les briques existent aussi en fonctions causales sur des matrices de poids : <code>target_volatility</code>, <code>inverse_volatility</code>,
+    <code>dollar_neutral</code>, <code>beta_neutral</code>, <code>cap_weights</code>, <code>cap_net</code>, <code>cap_gross</code>,
+    <code>smooth_weights</code>, <code>signals_to_weights</code>, <code>held_weights</code>, <code>portfolio_volatility</code>.</p>
+    <div class="warn-box"><strong>Levier</strong> Le noyau rapide ne plafonne pas l'exposition brute, il rogne seulement par le cash. Pour simuler un
+    ciblage avec levier, fixer <code>BacktestConfig(leverage=L)</code> avec <code>L</code> nettement au-dessus de <code>max_leverage</code> et de
+    <code>max_gross</code> : au plafond, des ordres ne sont pas servis et le portefeuille perd sa couverture. Plafonds et neutralité portent sur les
+    consignes émises, pas sur les poids qui dérivent entre deux rééquilibrages.</div>
   </div></div>
 
   <h3 id="bl-validate">run_sweep / walk_forward</h3>
@@ -1538,12 +1689,71 @@ class Breakout(Strategy):
     paramètres + métriques ; <code>deflated_sharpe()</code> corrige le meilleur Sharpe du nombre d'essais (Bailey &amp; López de Prado).
     <code>walk_forward(data, strategy, grid, config, train_bars=..., test_bars=...)</code> choisit les paramètres sur chaque fenêtre d'entraînement
     et les applique à la fenêtre de test suivante : ses rendements mis bout à bout sont la seule performance hors échantillon.</p>
+    <p class="method-desc">Les combinaisons sont réparties sur un thread par cœur (<code>workers=</code> pour en changer), avec les mêmes résultats
+    qu'en séquentiel ; le balayage reste sur un thread avec <code>engine="vectorbt"</code> ou une stratégie <code>thread_safe = False</code>, et par défaut
+    avec le moteur d'ordres en comptes indépendants, où les threads ne font rien gagner.</p>
 <pre><code>sweep = run_sweep(data, strategy, {"window": [12, 24, 48], "entry": [1.5, 2.0, 2.5]}, config)
 print(sweep.ranked().head(), sweep.best_params(), sweep.deflated_sharpe())
 
 wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
 print(wf.folds)       # paramètres retenus, métrique train et test par pli
 print(wf.summary())   # métriques hors échantillon</code></pre>
+  </div></div>
+
+  <h3 id="bl-validation">validation (surapprentissage)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.validation</code> mesure ce que vaut le meilleur d'un balayage, à partir des rendements par barre
+    que <code>run_sweep</code> conserve (<code>SweepResult.returns</code>). Chaque fonction accepte un <code>SweepResult</code>, un DataFrame ou un tableau.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Ce qu'elle mesure</th><th>Limite</th></tr>
+      <tr><td><code>probability_of_backtest_overfitting(returns, n_blocks=16)</code></td><td>PBO par validation croisée combinatoirement symétrique : fréquence à laquelle le meilleur en échantillon finit sous la médiane hors échantillon. Donne aussi la pente hors échantillon / en échantillon et la probabilité de perte.</td><td>Mesure la stabilité du classement, pas une performance déployable.</td></tr>
+      <tr><td><code>reality_check(returns, benchmark=0.0, method="white"|"spa")</code></td><td>p-valeur de « la meilleure combinaison ne bat pas le benchmark », corrigée du nombre d'essais, par bootstrap stationnaire.</td><td>Porte sur le rendement moyen par barre, pas sur le Sharpe.</td></tr>
+      <tr><td><code>purged_cross_validation(data, strategy, grid, config, purge=...)</code></td><td>Paramètres choisis sur les blocs d'entraînement, mesure sur les blocs de test, avec purge et embargo ; plusieurs chemins hors échantillon (CPCV).</td><td>Chaque combinaison est simulée une fois sur toute la période : <code>purge</code> doit couvrir l'horizon de détention.</td></tr>
+      <tr><td><code>purged_kfold</code>, <code>combinatorial_purged_splits</code>, <code>cpcv_paths</code>, <code>purged_cv_returns</code></td><td>Les découpages purgés seuls, et la même validation sur une matrice de rendements.</td><td></td></tr>
+      <tr><td><code>bootstrap_backtest(result)</code>, <code>bootstrap_metrics(returns, ppy)</code></td><td>Intervalles de confiance du Sharpe, du rendement annualisé, de la volatilité, du drawdown maximal et du rendement total (bootstrap stationnaire par blocs).</td><td>Sur le meilleur d'un balayage, l'intervalle reste biaisé par la sélection.</td></tr>
+      <tr><td><code>metrics.minimum_track_record_length(returns, ppy)</code></td><td>Nombre de barres nécessaire pour qu'un Sharpe soit significatif.</td><td>Infini si le Sharpe ne dépasse pas la référence.</td></tr>
+    </table>
+<pre><code>from backtest_lib import validation as v
+
+print(v.probability_of_backtest_overfitting(sweep, n_blocks=16).summary())
+print(v.reality_check(sweep, method="spa").p_value)
+cv = v.purged_cross_validation(data, strategy, grid, config, purge=48, n_groups=6, n_test_groups=2)
+print(cv.summary())
+print(v.bootstrap_backtest(result, n_boot=5000).table)</code></pre>
+  </div></div>
+
+  <h3 id="bl-lob">lob (carnet d'ordres)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.lob</code> rejoue un carnet à profondeur fixe (instantanés L2) et le flux des transactions d'un symbole,
+    et simule des ordres au niveau de la file d'attente. Les données sont à fournir : le <a href="#dm">DataManager</a> ne télécharge pas d'historique
+    de carnet. <code>synthetic_book</code> en fabrique un pour les tests ; il ne dit rien de la rentabilité d'une stratégie.</p>
+    <table class="dm-reference">
+      <tr><th>Membre</th><th>Rôle</th></tr>
+      <tr><td><code>BookData.from_frames(book, trades, symbol=..., tick_size=...)</code></td><td><code>book</code> : colonnes <code>timestamp, bid_px_0.., bid_sz_0.., ask_px_0.., ask_sz_0..</code> ; <code>trades</code> : <code>timestamp, price, size, side</code> (côté de l'agresseur). Aussi <code>from_parquet</code>, <code>to_parquet</code>, <code>truncate</code>.</td></tr>
+      <tr><td><code>BookConfig(init_cash, maker_fee, taker_fee, entry_latency, cancel_latency, wake_interval, quote_tif, cross_fills, max_position, levels)</code></td><td>Frais maker/taker, latences d'entrée et d'annulation, intervalle de réveil de la stratégie, type des cotations (<code>POST_ONLY</code>, <code>GTC</code>, <code>IOC</code>), nombre de niveaux cotés par côté.</td></tr>
+      <tr><td><code>run_book(data, strategy, config)</code></td><td>Renvoie un <code>BookResult</code> : <code>fills</code>, <code>orders</code>, <code>equity</code>, <code>position</code>, <code>summary()</code> (PnL, frais, part maker, taux de service, glissement des ordres au marché, Sharpe, drawdown) et <code>assumptions()</code>.</td></tr>
+      <tr><td><code>market_maker</code>, <code>twap</code>, <code>scheduled_orders</code></td><td>Stratégies fournies. <code>scheduled_orders</code> rejoue contre le carnet les ordres d'une stratégie sur barres pour mesurer leur glissement réel.</td></tr>
+      <tr><td><code>BookStrategy(fn, args)</code></td><td>Stratégie propre : une fonction <code>@njit</code> qui, à chaque réveil, lit le carnet et ses ordres vivants, écrit ses cotations cibles et renvoie une taille d'ordre au marché.</td></tr>
+      <tr><td><code>run_book_sweep(data, factory, grid, config)</code></td><td>Balayage d'une grille de paramètres, en threads.</td></tr>
+    </table>
+    <table class="dm-reference">
+      <tr><th>Règle</th><th>Modèle</th></tr>
+      <tr><td>Ordre exécutable à l'arrivée</td><td>Il consomme l'échelle opposée affichée, niveau par niveau, frais taker. La liquidité prise ne revient qu'à l'instantané suivant.</td></tr>
+      <tr><td>Ordre qui repose</td><td>File devant lui : la taille affichée à son prix, plus nos ordres plus anciens au même prix.</td></tr>
+      <tr><td>Transaction à notre prix</td><td>Elle brûle d'abord la file ; seul l'excédent nous sert, frais maker. Une transaction au travers de notre prix nous sert directement.</td></tr>
+      <tr><td>Nouvel instantané</td><td>La file avance si la taille affichée a baissé, jamais ne recule. Si le prix opposé traverse strictement le nôtre, l'ordre est exécuté.</td></tr>
+      <tr><td>Latence</td><td>Un ordre arrive <code>entry_latency</code> après son émission, une annulation <code>cancel_latency</code> après ; entre-temps l'ordre peut être servi.</td></tr>
+    </table>
+<pre><code>from backtest_lib import BookConfig, BookData, lob, run_book
+
+data = BookData.from_frames(book, trades, symbol="BTC/USDT", tick_size=0.1)
+config = BookConfig(maker_fee=0.0, taker_fee=0.0004,
+                    entry_latency="5ms", cancel_latency="5ms", wake_interval="100ms")
+result = run_book(data, lob.market_maker(size=0.01, skew_ticks_per_unit=2.0), config)
+print(result.summary())</code></pre>
+    <div class="warn-box"><strong>Limites du modèle</strong> Le carnet rejoué est exogène : nos ordres ne le déplacent pas et n'y figurent pas.
+    La file au-delà de la profondeur visible vaut zéro (optimiste). Pas d'ordres cachés ni de stops, un seul symbole, aucune limite de trésorerie
+    ni marge, latence fixe.</div>
   </div></div>
 
   <h3 id="bl-research">research (paires)</h3>

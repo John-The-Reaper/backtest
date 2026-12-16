@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ..data import MarketData
+from ..indicators import sma
 from ..strategy import Signals, Strategy, Weights
 
 
@@ -27,8 +28,8 @@ class MovingAverageCross(Strategy):
         return self.slow + 1
 
     def generate(self, data: MarketData) -> Signals:
-        fast = data.close.rolling(self.fast).mean()
-        slow = data.close.rolling(self.slow).mean()
+        fast = sma(data.close, self.fast)
+        slow = sma(data.close, self.slow)
         above = fast > slow
         was_above = above.shift(1, fill_value=False)
         ready = slow.notna() & slow.shift(1).notna()

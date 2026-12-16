@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .. import indicators as ind
 from ..data import MarketData
 from ..research.stats import zscore
 from ..strategy import Signals, Strategy
@@ -68,7 +69,7 @@ class LeadSpreadReversion(Strategy):
         signals = _zscore_signals(z, self.entry, self.exit, self.stop, allow_short=False)
         entries = signals.entries
         if self.lead_filter_window > 0:
-            above = lead > lead.rolling(self.lead_filter_window).mean()
+            above = lead > ind.sma(lead, self.lead_filter_window)
             entries = entries & above.to_numpy()[:, None]
         entries = entries.copy()
         entries[self.lead] = False
@@ -96,28 +97,24 @@ class BollingerRocReversion(Strategy):
 
     def generate(self, data: MarketData) -> Signals:
         close = data.close
-        prev_close = close.shift(1)
-        true_range = np.maximum(
-            data.high - data.low,
-            np.maximum((data.high - prev_close).abs(), (data.low - prev_close).abs()),
-        )
-        atr = true_range.rolling(self.atr_window).mean()
-        sma = close.rolling(self.sma_window).mean()
-        std = close.rolling(self.sma_window).std(ddof=0)
-        atr_ratio = atr / sma.where(sma != 0)
+        # ATR en moyenne simple de l'amplitude vraie (et non le lissage de Wilder d'`atr`)
+        atr = ind.sma(ind.true_range(data.high, data.low, close), self.atr_window)
+        mean = ind.sma(close, self.sma_window)
+        std = ind.rolling_std(close, self.sma_window, ddof=0)
+        atr_ratio = atr / mean.where(mean != 0)
         mult = self.band_mult + atr_ratio
-        upper, lower = sma + mult * std, sma - mult * std
-        roc = (close / close.shift(self.roc_window) - 1.0) * 100.0
+        upper, lower = mean + mult * std, mean - mult * std
+        change = ind.roc(close, self.roc_window)
         threshold = atr_ratio * 100.0
 
-        entries = (close < lower) & (roc > -threshold)
+        entries = (close < lower) & (change > -threshold)
         # un long sort quand le prix repasse au-dessus de sa moyenne, un short en dessous
-        exits = (close > sma) & (prev_close <= sma.shift(1))
-        indicators = {"sma": sma, "upper": upper, "lower": lower, "roc": roc}
+        exits = ind.crossover(close, mean)
+        indicators = {"sma": mean, "upper": upper, "lower": lower, "roc": change}
         if not self.allow_short:
             return Signals(entries, exits, indicators=indicators)
-        short_entries = (close > upper) & (roc < threshold)
-        short_exits = (close < sma) & (prev_close >= sma.shift(1))
+        short_entries = (close > upper) & (change < threshold)
+        short_exits = ind.crossunder(close, mean)
         return Signals(entries, exits, short_entries, short_exits, indicators=indicators)
 
 

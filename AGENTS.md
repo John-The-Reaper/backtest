@@ -3,9 +3,11 @@
 ## Responsabilité et imports
 
 Ce projet possède la bibliothèque `backtest_lib/` : panel de données (`data`),
-stratégies (`strategy`, `strategies/`), simulation (`engine`, noyau numba `kernel`), métriques,
-balayage, walk-forward, recherche de paires (`research/`), rapports et
-enregistrement des runs. `backtest_vectorbt.py`, `backtest_analysis.py` et le
+stratégies (`strategy`, `strategies/`), indicateurs (`indicators`), simulation (`engine`,
+noyau numba rapide `kernel`, moteur d'ordres général `order_engine`, carnet d'ordres `lob`),
+capacité (`capacity`), construction de portefeuille (`portfolio`), métriques, balayage,
+walk-forward, validation contre le surapprentissage (`validation`), recherche de paires
+(`research/`), rapports et enregistrement des runs. `backtest_vectorbt.py`, `backtest_analysis.py` et le
 paquet racine `strategies/` sont l'ancien moteur, gardé pour les scripts et le skill
 existants : ne pas y ajouter de fonctionnalités. L'acquisition de
 données appartient au paquet voisin `../data_manager` ; l'utiliser comme dépendance
@@ -43,10 +45,23 @@ Une stratégie renvoie à la ligne `t` ce qui est connu à la clôture de `t` et
 décale jamais ses sorties : seul le moteur applique le délai (`BacktestConfig.execution`).
 Toute nouvelle stratégie passe le test d'invariance au futur de `tests/test_engine.py`.
 Toute modification de `kernel.py` garde l'égalité avec vectorbt de `tests/test_kernel.py`.
+Toute modification de `order_engine.py` garde l'égalité avec le noyau rapide de
+`tests/test_order_engine.py` (signaux sans stop) ; sans `max_participation` ni
+`market_impact`, le modèle de capacité ne doit rien changer (`tests/test_capacity.py`).
+Une transformation de poids de `portfolio.py` est causale et le prouve par un test de
+troncature. Un noyau qui parcourt les actifs se
+déclare avec `threads.column_kernel` et alloue ses matrices colonne par colonne
+(`np.empty((n_cols, n_bars)).T`) ; une stratégie qui appelle ses propres noyaux numba
+`parallel=True` déclare `thread_safe = False`, sinon un balayage en threads arrête le
+processus. Un nouvel indicateur est causal et passe `tests/test_indicators.py`.
 Enregistrer les runs avec `save_run` ou `backtest run <expérience.toml>` : chaque
 dossier de `backtests/runs/` porte une empreinte des paramètres, des hypothèses et
 des données, et n'est jamais réécrit. Le meilleur résultat d'un balayage est dans
-l'échantillon ; seul `walk_forward` donne une performance hors échantillon.
+l'échantillon ; seul `walk_forward` donne une performance hors échantillon. Avant de
+retenir le meilleur d'un balayage, donner sa probabilité de surapprentissage
+(`validation.probability_of_backtest_overfitting`) ou la p-valeur de `reality_check`.
+Un résultat sans `max_participation` ni `market_impact` ne dit rien de sa tenue quand le
+capital monte : le signaler, ou joindre `capacity.participation(result)`.
 Avec l'ancien moteur seulement, le cache des portefeuilles ne distingue ni
 paramètres ni période : `reload=True` et un dossier de sorties propre.
 Ne pas présenter une ancienne simulation comme un nouveau run.

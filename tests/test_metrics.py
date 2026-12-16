@@ -321,3 +321,31 @@ def test_trade_stats_empty():
 def test_all_exports_exist():
     for name in metrics.__all__:
         assert callable(getattr(metrics, name))
+
+
+def test_minimum_track_record_length_inverts_psr():
+    """Le PSR d'une série dépasse `confidence` exactement quand sa longueur dépasse MinTRL."""
+    rng = np.random.default_rng(3)
+    agree = 0
+    for seed in range(200):
+        n = int(rng.integers(30, 400))
+        x = _series(np.random.default_rng(seed).standard_t(5, n) * 0.01 + 0.002)
+        mintrl = metrics.minimum_track_record_length(x, 252, sr_benchmark=0.5, confidence=0.9)
+        psr = metrics.probabilistic_sharpe_ratio(x, 252, sr_benchmark=0.5)
+        assert (psr >= 0.9) == (n >= mintrl)
+        agree += math.isfinite(mintrl)
+    assert agree > 100  # le cas fini est bien exercé
+    # formule recalculée à la main avec les moments empiriques
+    flat = _series([0.01, -0.01] * 50 + [0.012])
+    sr = flat.mean() / flat.std()
+    g3 = float(((flat - flat.mean()) ** 3).mean() / flat.std(ddof=0) ** 3)
+    g4 = float(((flat - flat.mean()) ** 4).mean() / flat.std(ddof=0) ** 4)
+    z = NormalDist().inv_cdf(0.95)
+    expected = 1 + (1 - g3 * sr + (g4 - 1) / 4 * sr**2) * (z / sr) ** 2
+    assert metrics.minimum_track_record_length(flat, 252) == pytest.approx(expected)
+    losing = _series(np.random.default_rng(0).normal(-0.001, 0.01, 300))
+    assert metrics.minimum_track_record_length(losing, 252) == math.inf
+    frame = pd.DataFrame({"a": flat.to_numpy(), "b": flat.to_numpy()[::-1]})
+    assert metrics.minimum_track_record_length(frame, 252).index.tolist() == ["a", "b"]
+    with pytest.raises(ValueError):
+        metrics.minimum_track_record_length(flat, 252, confidence=1.0)

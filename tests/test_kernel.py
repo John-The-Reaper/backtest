@@ -21,6 +21,13 @@ STRATEGY_KWARGS = {
     "PairsSpread": {"pairs": (("A1/USD", "A2/USD"),), "hedge_window": 100},
     "LeadSpreadReversion": {"lead": "A0/USD", "lead_filter_window": 24},
     "CrossSectionalMomentum": {"lookback": 48, "top": 0.25},
+    "PortfolioStrategy": {
+        "base": REGISTRY["CrossSectionalMomentum"](lookback=48, top=0.25),
+        "target_vol": 0.5,
+        "neutral": "beta",
+        "risk_window": 48,
+        "max_gross": 1.0,
+    },
 }
 
 

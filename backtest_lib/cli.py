@@ -41,7 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     pd.set_option("display.width", 200, "display.max_columns", 30)
     if args.command == "strategies":
         for name, cls in sorted(REGISTRY.items()):
-            fields = ", ".join(f"{f.name}={f.default!r}" for f in dataclasses.fields(cls))
+            fields = ", ".join(
+                f"{f.name}=<requis>"
+                if f.default is dataclasses.MISSING
+                else f"{f.name}={f.default!r}"
+                for f in dataclasses.fields(cls)
+            )
             print(f"{name}({fields})")
             print(f"    {(cls.__doc__ or '').strip().splitlines()[0]}")
         return 0
@@ -49,6 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     experiment = Experiment.from_toml(args.experiment)
     data = experiment.load_data()
     _print_failures(data.failures)
+    if data.funding_failures:
+        print(
+            f"ATTENTION : funding indisponible, compté à zéro, pour {len(data.funding_failures)} symbole(s) :"
+        )
+        for symbol, reason in data.funding_failures.items():
+            print(f"  {symbol} : {reason}")
     if args.command == "coverage":
         print(data.coverage().to_string())
         return 0

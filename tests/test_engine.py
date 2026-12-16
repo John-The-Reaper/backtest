@@ -143,6 +143,14 @@ def test_strategy_outputs_do_not_depend_on_future_bars(data, name):
         kwargs = {"lead": "A0/USD", "lead_filter_window": 24}
     if name == "CrossSectionalMomentum":
         kwargs = {"lookback": 48, "top": 0.25}
+    if name == "PortfolioStrategy":
+        kwargs = {
+            "base": REGISTRY["CrossSectionalMomentum"](lookback=48, top=0.25),
+            "target_vol": 0.5,
+            "neutral": "beta",
+            "risk_window": 48,
+            "max_gross": 1.0,
+        }
     strategy = cls(**kwargs)
     cut = 1000
     full, past = strategy.generate(data), strategy.generate(data.bars(0, cut))

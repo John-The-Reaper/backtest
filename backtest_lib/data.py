@@ -114,6 +114,14 @@ class MarketData:
     failures: dict[str, str] = field(default_factory=dict)
     # symbole -> nombre de timestamps en double retirés à la normalisation
     duplicates: dict[str, int] = field(default_factory=dict)
+    # taux de funding par barre (contrats perpétuels) : payé par les longs, reçu par
+    # les shorts quand il est positif. Lu par le moteur d'ordres ; None = aucun.
+    # La ligne `t` cumule les règlements survenus après l'ouverture de la barre
+    # précédente et jusqu'à l'ouverture de `t` : ils portent sur la position tenue
+    # à l'ouverture de `t`, avant les ordres de cette barre.
+    funding: pd.DataFrame | None = None
+    # symbole -> raison pour laquelle son funding n'a pas pu être chargé (compté à 0)
+    funding_failures: dict[str, str] = field(default_factory=dict)
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -164,8 +172,14 @@ class MarketData:
         *,
         max_workers: int = 1,
         drop_unclosed: bool = True,
+        funding: Any | None = None,
     ) -> MarketData:
         """Charge via un `data_manager.DataManager` et garde la trace des échecs.
+
+        `funding` est un `data_manager.derivatives.FundingManager` : l'historique de
+        funding de chaque symbole est alors chargé sur la même plage et posé sur les
+        barres (`with_funding_events`). Un symbole dont le funding échoue reste dans
+        le panel, avec un funding nul, et figure dans `funding_failures`.
 
         `get_many` échoue en bloc dès qu'un symbole manque : on retente alors symbole
         par symbole pour conserver les actifs valides et consigner les autres dans
@@ -196,7 +210,17 @@ class MarketData:
         if not frames:
             raise RuntimeError(f"Aucun symbole chargé. Échecs : {failures}")
         source = str(getattr(getattr(manager, "provider", None), "name", ""))
-        return cls.from_frames(frames, timeframe, source=source, failures=failures)
+        data = cls.from_frames(frames, timeframe, source=source, failures=failures)
+        if funding is None:
+            return data
+        events: dict[str, pd.DataFrame] = {}
+        funding_failures: dict[str, str] = {}
+        for symbol in data.symbols:
+            try:
+                events[symbol] = funding.get(symbol, start, end)
+            except Exception as exc:  # noqa: BLE001 - l'échec est consigné, pas avalé
+                funding_failures[symbol] = f"{type(exc).__name__}: {exc}"
+        return replace(data.with_funding_events(events), funding_failures=funding_failures)
 
     # --------------------------------------------------------------- accès
     @property
@@ -210,22 +234,27 @@ class MarketData:
     @cached_property
     def open_values(self) -> np.ndarray:
         """Ouvertures en tableau contigu (barres, actifs), calculé une fois."""
-        return np.ascontiguousarray(self.open.to_numpy(dtype="float64"))
+        return np.asfortranarray(self.open.to_numpy(dtype="float64"))
 
     @cached_property
     def high_values(self) -> np.ndarray:
         """Plus hauts en tableau contigu (barres, actifs), calculé une fois."""
-        return np.ascontiguousarray(self.high.to_numpy(dtype="float64"))
+        return np.asfortranarray(self.high.to_numpy(dtype="float64"))
 
     @cached_property
     def low_values(self) -> np.ndarray:
         """Plus bas en tableau contigu (barres, actifs), calculé une fois."""
-        return np.ascontiguousarray(self.low.to_numpy(dtype="float64"))
+        return np.asfortranarray(self.low.to_numpy(dtype="float64"))
 
     @cached_property
     def close_values(self) -> np.ndarray:
         """Clôtures en tableau contigu (barres, actifs), calculé une fois."""
-        return np.ascontiguousarray(self.close.to_numpy(dtype="float64"))
+        return np.asfortranarray(self.close.to_numpy(dtype="float64"))
+
+    @cached_property
+    def volume_values(self) -> np.ndarray:
+        """Volumes en tableau contigu (barres, actifs), calculé une fois."""
+        return np.asfortranarray(self.volume.to_numpy(dtype="float64"))
 
     @cached_property
     def close_filled(self) -> np.ndarray:
@@ -238,7 +267,32 @@ class MarketData:
         return len(self.close)
 
     def _map(self, func) -> MarketData:
-        return replace(self, **{name: func(getattr(self, name)) for name in FIELDS})
+        changes = {name: func(getattr(self, name)) for name in FIELDS}
+        if self.funding is not None:
+            changes["funding"] = func(self.funding.reindex(index=self.index, columns=self.symbols))
+        return replace(self, **changes)
+
+    def with_funding(self, funding: pd.DataFrame) -> MarketData:
+        """Même panel avec des taux de funding par barre (alignés, absents = 0)."""
+        aligned = funding.reindex(index=self.index, columns=self.symbols).astype("float64")
+        return replace(self, funding=aligned.fillna(0.0))
+
+    def with_funding_events(
+        self,
+        events: Mapping[str, pd.Series | pd.DataFrame],
+        *,
+        tolerance: str | pd.Timedelta = "1min",
+    ) -> MarketData:
+        """Même panel avec des règlements de funding horodatés, posés sur les barres.
+
+        `events[symbole]` est une `Series` de taux indexée par l'heure de règlement
+        (UTC), ou un DataFrame à colonne `funding_rate` (sortie de `FundingManager`).
+        Voir `funding_per_bar` pour la règle d'affectation. Un symbole absent de
+        `events` a un funding nul.
+        """
+        return replace(
+            self, funding=funding_per_bar(events, self.index, self.symbols, tolerance=tolerance)
+        )
 
     def select(self, symbols: Iterable[str]) -> MarketData:
         """Sous-panel restreint à `symbols` (ordre conservé)."""
@@ -274,7 +328,16 @@ class MarketData:
 
         frames = {name: aggregate(name) for name in FIELDS}
         keep = frames["close"].notna().any(axis=1)
-        return replace(self, **{n: f[keep] for n, f in frames.items()}, timeframe=timeframe)
+        changes = {n: f[keep] for n, f in frames.items()}
+        if self.funding is not None:
+            # même règle que `funding_per_bar` : le taux d'une barre fine va à la
+            # première barre agrégée qui s'ouvre à son heure ou après
+            coarse = changes["close"].index
+            totals = _accumulate(
+                self.index, self.funding.to_numpy(dtype="float64"), coarse, pd.Timedelta(0)
+            )
+            changes["funding"] = pd.DataFrame(totals, index=coarse, columns=self.funding.columns)
+        return replace(self, **changes, timeframe=timeframe)
 
     # ------------------------------------------------------------- qualité
     def coverage(self, outlier_sigma: float = 10.0) -> pd.DataFrame:
@@ -342,6 +405,9 @@ class MarketData:
         for name in FIELDS:
             values = getattr(self, name).to_numpy(dtype="float64")
             digest.update(np.ascontiguousarray(values).tobytes())
+        if self.funding is not None:
+            digest.update(b"funding")
+            digest.update(np.ascontiguousarray(self.funding.to_numpy(dtype="float64")).tobytes())
         return digest.hexdigest()
 
     def describe(self) -> dict[str, Any]:
@@ -355,7 +421,73 @@ class MarketData:
             "n_bars": len(self),
             "fingerprint": self.fingerprint(),
             "failures": dict(self.failures),
+            "funding": self.funding is not None,
+            "funding_failures": dict(self.funding_failures),
         }
+
+
+def funding_per_bar(
+    events: Mapping[str, pd.Series | pd.DataFrame],
+    index: pd.DatetimeIndex,
+    symbols: Iterable[str],
+    *,
+    tolerance: str | pd.Timedelta = "1min",
+) -> pd.DataFrame:
+    """Taux de funding par barre à partir de règlements horodatés.
+
+    Un règlement survenu à `T` est payé par la position tenue à `T`. Il est donc
+    affecté à la première barre qui s'ouvre à `T` ou après : le moteur l'applique à
+    la position d'ouverture de cette barre, avant ses ordres. Plusieurs règlements
+    entre deux barres se cumulent. `tolerance` absorbe le retard d'horodatage des
+    sources (un règlement de 08:00:00.003 appartient à la barre de 08:00).
+
+    C'est exact quand les règlements tombent sur des ouvertures de barres (barres de
+    1 h, 4 h ou 8 h pour un funding toutes les 8 h). Sur des barres plus longues, un
+    règlement en cours de barre est appliqué à la position de la barre suivante.
+    Les règlements antérieurs à la première barre ou postérieurs à l'ouverture de la
+    dernière sont ignorés.
+    """
+    symbols = list(symbols)
+    tol = pd.Timedelta(tolerance)
+    if tol < pd.Timedelta(0):
+        raise ValueError("tolerance doit être >= 0")
+    unknown = sorted(set(events) - set(symbols))
+    if unknown:
+        raise KeyError(f"Funding fourni pour des symboles absents du panel : {unknown}")
+    out = np.zeros((len(index), len(symbols)))
+    for col, symbol in enumerate(symbols):
+        if symbol not in events:
+            continue
+        series = events[symbol]
+        if isinstance(series, pd.DataFrame):
+            if "funding_rate" not in series.columns:
+                raise ValueError(f"{symbol} : colonne funding_rate absente")
+            series = series["funding_rate"]
+        series = series.dropna()
+        if series.empty:
+            continue
+        times = pd.DatetimeIndex(series.index)
+        times = times.tz_localize("UTC") if times.tz is None else times.tz_convert("UTC")
+        out[:, col] = _accumulate(times, series.to_numpy(dtype="float64")[:, None], index, tol)[
+            :, 0
+        ]
+    return pd.DataFrame(out, index=index, columns=symbols)
+
+
+def _accumulate(
+    times: pd.DatetimeIndex, values: np.ndarray, index: pd.DatetimeIndex, tolerance: pd.Timedelta
+) -> np.ndarray:
+    """Somme les lignes de `values` sur la première barre ouverte à `times - tolerance` ou après."""
+    out = np.zeros((len(index), values.shape[1]))
+    if not len(index) or not len(times):
+        return out
+    # même résolution des deux côtés : la comparaison porte sur des entiers
+    bars = index.as_unit("ns").asi8
+    stamps = times.as_unit("ns").asi8
+    target = np.searchsorted(bars, stamps - tolerance.value, side="left")
+    keep = (target < len(bars)) & (stamps >= bars[0] - tolerance.value)
+    np.add.at(out, target[keep], np.nan_to_num(values[keep]))
+    return out
 
 
 def _utc(value) -> pd.Timestamp | None:

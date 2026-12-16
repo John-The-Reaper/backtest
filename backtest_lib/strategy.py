@@ -1,8 +1,16 @@
 """Contrat des stratégies vectorisées.
 
 Une stratégie reçoit tout le panel (`MarketData`) et renvoie, pour tous les actifs
-à la fois, soit des signaux d'entrée/sortie (`Signals`), soit des poids cibles
-(`Weights`).
+à la fois, l'une de quatre sorties :
+
+- `Signals` : signaux d'entrée/sortie, tout le capital du compte à chaque entrée ;
+- `Weights` : poids cibles d'un compte partagé ;
+- `Orders` : ordres explicites (marché, limite, stop), dimensionnés librement ;
+- `OrderRule` : une règle compilée appelée à chaque barre avec l'état du compte,
+  pour ce qui dépend de la position en cours.
+
+Les deux premières passent par le noyau rapide, les deux autres par le moteur
+d'ordres (`order_engine`).
 
 Convention temporelle, à respecter par toute stratégie : la valeur à la ligne `t`
 est ce que l'on sait à la CLÔTURE de la barre `t`, calculée uniquement avec des
@@ -14,8 +22,9 @@ from __future__ import annotations
 
 import dataclasses
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -62,8 +71,71 @@ class Weights:
     indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Orders:
+    """Ordres explicites par actif, connus à la clôture de la barre où ils figurent.
+
+    `size` porte la quantité signée (NaN = pas d'ordre), exprimée en `size_type` :
+    `units`, `value`, `percent` du capital, ou une cible `target_units`,
+    `target_value`, `target_percent`. Sans `limit` ni `stop`, l'ordre est au marché ;
+    avec `limit`, c'est un ordre limite ; avec `stop`, un ordre stop ; avec les deux,
+    un stop-limite. Un actif n'a qu'un ordre en attente : un nouvel ordre remplace
+    l'ancien, `cancel` l'annule. `valid_for` est la durée de vie en barres des ordres
+    limite et stop (0 = jusqu'à remplacement). `sl_stop`, `tp_stop` et `trail_stop`
+    sont des fractions du prix d'exécution, attachées à la position ouverte ; None
+    reprend ceux de `BacktestConfig`.
+    """
+
+    size: pd.DataFrame
+    size_type: str = "units"
+    limit: pd.DataFrame | None = None
+    stop: pd.DataFrame | None = None
+    cancel: pd.DataFrame | None = None
+    valid_for: int = 0
+    sl_stop: float | pd.DataFrame | None = None
+    tp_stop: float | pd.DataFrame | None = None
+    trail_stop: float | pd.DataFrame | None = None
+    indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.size_type not in _SIZE_TYPES:
+            raise ValueError(f"size_type doit être dans {_SIZE_TYPES}")
+        if self.valid_for < 0:
+            raise ValueError("valid_for doit être >= 0")
+
+
+@dataclass(frozen=True)
+class OrderRule:
+    """Règle compilée, appelée à la clôture de chaque barre pour chaque actif.
+
+    `rule` est une fonction `@njit` de signature
+    `rule(i, col, position, cash, equity, entry_price, bars_held, open, high, low,
+    close, *args)` qui renvoie un ordre construit avec les fonctions de
+    `order_engine` (`market`, `limit`, `stop`, `stop_limit`, `close_position`,
+    `cancel`, `no_order`). `open`, `high`, `low` et `close` sont les matrices
+    (barres, actifs) du panel : la règle ne doit lire que les lignes <= `i`.
+    `args` porte ses indicateurs ; un DataFrame y est aligné sur le panel et passé en
+    matrice. Chaque nouvelle règle fait compiler la boucle une fois (quelques secondes).
+    """
+
+    rule: Callable[..., tuple]
+    args: tuple = ()
+    indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
+
+
+_SIZE_TYPES = ("units", "value", "percent", "target_units", "target_value", "target_percent")
+
+
 class Strategy(ABC):
-    """Base des stratégies : une dataclass dont les champs sont les paramètres."""
+    """Base des stratégies : une dataclass dont les champs sont les paramètres.
+
+    `thread_safe` : un balayage lance `generate` dans plusieurs threads à la fois. C'est
+    sans risque avec pandas, numpy et `backtest_lib.indicators`. Une stratégie qui appelle
+    ses propres noyaux numba `parallel=True` doit mettre `thread_safe = False` : numba
+    arrête le processus quand deux threads entrent ensemble dans un tel noyau.
+    """
+
+    thread_safe: ClassVar[bool] = True
 
     @property
     def name(self) -> str:
@@ -79,8 +151,8 @@ class Strategy(ABC):
         return []
 
     @abstractmethod
-    def generate(self, data: MarketData) -> Signals | Weights:
-        """Calcule signaux ou poids pour tout le panel (voir la convention du module)."""
+    def generate(self, data: MarketData) -> Signals | Weights | Orders | OrderRule:
+        """Calcule signaux, poids ou ordres pour tout le panel (voir la convention du module)."""
 
     def params(self) -> dict[str, Any]:
         if not dataclasses.is_dataclass(self):
@@ -122,13 +194,13 @@ def signals_to_positions(
 
 def _as_bool(frame: pd.DataFrame) -> np.ndarray:
     # NaN -> False : astype(bool) seul transformerait un NaN en signal fantôme
-    return np.ascontiguousarray(frame.fillna(False).to_numpy(dtype=bool))
+    return np.asfortranarray(frame.fillna(False).to_numpy(dtype=bool))
 
 
 @njit(cache=True, parallel=True)
 def _position_state(long_in, long_out, short_in, short_out):  # pragma: no cover - numba
     n_bars, n_assets = long_in.shape
-    out = np.zeros((n_bars, n_assets))
+    out = np.zeros((n_assets, n_bars)).T
     for col in prange(n_assets):
         state = 0.0
         for t in range(n_bars):

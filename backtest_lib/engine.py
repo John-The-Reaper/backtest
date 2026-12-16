@@ -14,6 +14,12 @@ clôture de `t` est exécuté à l'ouverture ou à la clôture de `t+1`, sauf en
 Deux moteurs produisent les mêmes ordres (`tests/test_kernel.py`) : `native`, le
 noyau numba de `backtest_lib.kernel` (défaut), et `vectorbt`, la référence, à
 laquelle le noyau est comparé stratégie par stratégie, stops compris.
+
+Un troisième, `orders` (`backtest_lib.order_engine`), simule des ordres explicites :
+limite, stop, tailles libres, stop suiveur, frais maker et par actif, levier, coût
+d'emprunt et funding, plafond de participation au volume, exécution partielle et impact
+de marché. Il est pris d'office pour les sorties `Orders` et `OrderRule`, et dès qu'une
+hypothèse de `BacktestConfig` le demande.
 """
 
 from __future__ import annotations
@@ -29,13 +35,15 @@ import numpy as np
 import pandas as pd
 from numba import njit
 
-from . import kernel, metrics
+from . import kernel, metrics, order_engine
 from .data import MarketData, timeframe_to_freq
-from .strategy import Signals, Strategy, Weights, _position_state
+from .strategy import OrderRule, Orders, Signals, Strategy, Weights, _position_state
 
 EXECUTIONS = ("next_open", "next_close", "same_close")
 PORTFOLIOS = ("independent", "shared")
-ENGINES = ("native", "vectorbt")
+ENGINES = ("native", "vectorbt", "orders")
+LIMIT_FILLS = ("touch", "through")
+UNFILLED = ("carry", "cancel")
 
 
 @dataclass(frozen=True)
@@ -65,8 +73,40 @@ class BacktestConfig:
     risk_free: float = 0.0
     # "equal_weight" (achat-conservation équipondéré de l'univers), un symbole, ou None
     benchmark: str | None = "equal_weight"
-    # "native" (noyau numba) ou "vectorbt" (référence, mêmes résultats, plus lente)
+    # "native" (noyau numba), "vectorbt" (référence, mêmes résultats, plus lente) ou
+    # "orders" (moteur d'ordres général, pris d'office quand une hypothèse le demande)
     engine: str = "native"
+    # --- hypothèses propres au moteur d'ordres ---------------------------------
+    # frais des exécutions passives (ordres limite, take-profit) ; None = `fees`
+    maker_fees: float | None = None
+    # frais et glissement propres à certains symboles, à la place de `fees` / `slippage`
+    asset_fees: dict[str, float] | None = None
+    asset_slippage: dict[str, float] | None = None
+    # exposition brute maximale, en multiple du capital du compte
+    leverage: float = 1.0
+    allow_short: bool = True
+    # un ordre limite est servi dès que la barre touche son prix ("touch") ou seulement
+    # si elle le traverse ("through", prudent : toucher ne garantit pas d'être servi)
+    limit_fill: str = "touch"
+    # coût annuel d'emprunt des titres vendus à découvert, en fraction du notionnel
+    borrow_rate: float = 0.0
+    # stop suiveur, en fraction du meilleur prix atteint depuis l'entrée
+    trail_stop: float | None = None
+    # --- capacité (moteur d'ordres) : sans elle, tout ordre est servi en entier ----
+    # part maximale du volume d'une barre que nos exécutions prennent sur un actif ;
+    # None = pas de plafond
+    max_participation: float | None = None
+    # sort de ce que le volume n'a pas permis de servir : "carry" (reste en attente
+    # jusqu'à être servi, remplacé ou annulé) ou "cancel" (abandonné)
+    unfilled: str = "carry"
+    # impact de marché des exécutions agressives (marché, stop, stop-loss), loi en racine
+    # carrée : `m = market_impact x sqrt(quantité / volume de la barre)`, multiplié par la
+    # volatilité des rendements par barre si `impact_window` est donné (forme usuelle
+    # Y x sigma x sqrt(Q / V), Y de l'ordre de 1) ; un achat paie `prix x (1 + m)`, une
+    # vente reçoit `prix / (1 + m)`
+    market_impact: float = 0.0
+    # fenêtre, en barres, de la volatilité utilisée par l'impact ; None = pas de volatilité
+    impact_window: int | None = None
 
     def __post_init__(self) -> None:
         if self.execution not in EXECUTIONS:
@@ -79,10 +119,27 @@ class BacktestConfig:
             raise ValueError("init_cash doit être > 0")
         if min(self.fees, self.fixed_fees, self.slippage, self.rebalance_tolerance) < 0:
             raise ValueError("frais, glissement et tolérance doivent être >= 0")
-        for name in ("sl_stop", "tp_stop"):
+        for name in ("sl_stop", "tp_stop", "trail_stop"):
             stop = getattr(self, name)
             if stop is not None and not stop >= 0:
                 raise ValueError(f"{name} doit être >= 0 ou None")
+        if self.limit_fill not in LIMIT_FILLS:
+            raise ValueError(f"limit_fill doit être dans {LIMIT_FILLS}")
+        if not self.leverage > 0:
+            raise ValueError("leverage doit être > 0")
+        if self.borrow_rate < 0:
+            raise ValueError("borrow_rate doit être >= 0")
+        if self.max_participation is not None and not 0 < self.max_participation <= 1:
+            raise ValueError("max_participation doit être dans ]0, 1] ou None")
+        if self.unfilled not in UNFILLED:
+            raise ValueError(f"unfilled doit être dans {UNFILLED}")
+        if not self.market_impact >= 0:
+            raise ValueError("market_impact doit être >= 0")
+        if self.impact_window is not None and self.impact_window < 2:
+            raise ValueError("impact_window doit être >= 2 ou None")
+        for name in ("asset_fees", "asset_slippage"):
+            if any(value < 0 for value in (getattr(self, name) or {}).values()):
+                raise ValueError(f"{name} : les valeurs doivent être >= 0")
 
     @property
     def delay(self) -> int:
@@ -92,6 +149,26 @@ class BacktestConfig:
     def uses_vectorbt(self) -> bool:
         """Vrai si la simulation passe par vectorbt, le moteur de référence."""
         return self.engine == "vectorbt"
+
+    @property
+    def needs_orders(self) -> bool:
+        """Vrai si une hypothèse n'existe que dans le moteur d'ordres."""
+        return (
+            self.engine == "orders"
+            or self.maker_fees is not None
+            or bool(self.asset_fees)
+            or bool(self.asset_slippage)
+            or self.leverage != 1.0
+            or not self.allow_short
+            or self.borrow_rate > 0
+            or self.trail_stop is not None
+            or self.limits_capacity
+        )
+
+    @property
+    def limits_capacity(self) -> bool:
+        """Vrai si le volume des barres limite ou renchérit les exécutions."""
+        return self.max_participation is not None or self.market_impact > 0
 
     @property
     def _stops(self) -> tuple[float, float]:
@@ -191,7 +268,7 @@ class BacktestResult:
     data: MarketData
     strategy: Strategy
     config: BacktestConfig
-    output: Signals | Weights
+    output: Signals | Weights | Orders | OrderRule
     # symboles présents dans le panel mais non négociés (ex. le lead d'un spread)
     untraded: list[str] = field(default_factory=list)
     trade_from: pd.Timestamp | None = None
@@ -269,7 +346,7 @@ class BacktestResult:
             closes = self.data.close[[name]].to_numpy(dtype="float64")
         else:
             raise KeyError(f"Benchmark {name!r} absent du panel")
-        return kernel.mean_returns(np.ascontiguousarray(closes))
+        return kernel.mean_returns(np.asfortranarray(closes))
 
     @cached_property
     def benchmark_returns(self) -> pd.Series | None:
@@ -386,6 +463,25 @@ class BacktestResult:
         return table.drop(index=[s for s in self.untraded if s in table.index])
 
     def _stop_label(self) -> str:
+        if self.sim.engine == "orders":
+            parts = [
+                f"{name} à {value:g} {basis}"
+                for name, value, basis in (
+                    ("stop-loss", self.config.sl_stop, "du prix d'exécution d'entrée"),
+                    ("take-profit", self.config.tp_stop, "du prix d'exécution d'entrée"),
+                    ("stop suiveur", self.config.trail_stop, "du meilleur prix depuis l'entrée"),
+                )
+                if value is not None
+            ]
+            if isinstance(self.output, Orders | OrderRule):
+                parts.append("sorties éventuellement attachées ordre par ordre par la stratégie")
+            if not parts:
+                return "aucun"
+            return (
+                ", ".join(parts)
+                + " ; testés sur l'ouverture, le haut et le bas de chaque barre suivante ;"
+                + " le stop paie le glissement et les frais taker, le take-profit les frais maker"
+            )
         parts = [
             f"{name} à {value:g} de la clôture d'entrée"
             for name, value in (
@@ -401,6 +497,33 @@ class BacktestResult:
             + " ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi,"
             + " sans glissement (optimiste)"
         )
+
+    def _order_assumptions(self) -> dict[str, Any]:
+        if self.sim.engine != "orders":
+            return {"coût d'emprunt des ventes à découvert": "non modélisé"}
+        config = self.config
+        return {
+            "frais maker (ordres limite, take-profit)": (
+                config.fees if config.maker_fees is None else config.maker_fees
+            ),
+            "frais propres à un symbole": config.asset_fees or "aucun",
+            "glissement propre à un symbole": config.asset_slippage or "aucun",
+            "ordres limite": (
+                "servis dès que la barre touche leur prix (optimiste)"
+                if config.limit_fill == "touch"
+                else "servis seulement si la barre traverse leur prix"
+            ),
+            "levier maximal": config.leverage,
+            "vente à découvert": "autorisée" if config.allow_short else "interdite",
+            "coût d'emprunt des ventes à découvert": (
+                f"{config.borrow_rate:g} par an du notionnel" if config.borrow_rate else "nul"
+            ),
+            "funding": _funding_label(self.data),
+            "capacité": _capacity_label(config),
+            "impact de marché": _impact_label(config),
+            "liquidation": "compte fermé à la clôture si son capital tombe à zéro"
+            + (" (hors plafond de volume et impact)" if config.limits_capacity else ""),
+        }
 
     def assumptions(self) -> dict[str, Any]:
         """Hypothèses à faire figurer dans tout compte rendu de ce run."""
@@ -423,11 +546,55 @@ class BacktestResult:
             "frais fixes par ordre": self.config.fixed_fees,
             "glissement": self.config.slippage,
             "stops": self._stop_label(),
-            "coût d'emprunt des ventes à découvert": "non modélisé",
+            **self._order_assumptions(),
             "benchmark": self.config.benchmark or "aucun",
             "calendrier d'annualisation": self.config.calendar,
             "empreinte des données": self.data.fingerprint(),
         }
+
+
+def _capacity_label(config: BacktestConfig) -> str:
+    if config.max_participation is None:
+        return "aucune limite : tout ordre est servi en entier, quel que soit le volume"
+    rest = (
+        "le reste attend les barres suivantes"
+        if config.unfilled == "carry"
+        else "le reste est abandonné"
+    )
+    return (
+        f"au plus {config.max_participation:g} du volume de la barre par actif, {rest} ;"
+        " une barre sans volume ne sert aucun ordre"
+    )
+
+
+def _impact_label(config: BacktestConfig) -> str:
+    if not config.market_impact > 0:
+        return "non modélisé : nos ordres ne déplacent pas le prix"
+    scale = f"{config.market_impact:g} x sqrt(quantité / volume de la barre)"
+    if config.impact_window is not None:
+        scale = (
+            f"{config.market_impact:g} x volatilité par barre ({config.impact_window} barres,"
+            " connue à la barre précédente) x sqrt(quantité / volume de la barre)"
+        )
+    return (
+        f"m = {scale} : les exécutions agressives (marché, stop, stop-loss) achètent à"
+        " prix x (1 + m) et vendent à prix / (1 + m) ; ordres limite et take-profit sans impact"
+    )
+
+
+def _funding_label(data: MarketData) -> str:
+    funding = data.funding
+    if funding is None:
+        return "non modélisé"
+    values = funding.to_numpy()
+    label = (
+        f"taux par barre fournis avec les données ({int(np.count_nonzero(values))} barres "
+        f"avec règlement, moyenne par barre {float(values.mean()) if values.size else 0.0:.3g}), "
+        "appliqués à la position d'ouverture de la barre"
+    )
+    if data.funding_failures:
+        label += f" ; funding indisponible, compté à zéro, pour {sorted(data.funding_failures)}"
+    return label
 
 
 _TRADE_KEYS = {
@@ -471,9 +638,14 @@ def run_backtest(
     )
 
 
+def uses_orders(data: MarketData, output: Any, config: BacktestConfig) -> bool:
+    """Vrai si la simulation passe par le moteur d'ordres général."""
+    return isinstance(output, Orders | OrderRule) or config.needs_orders or data.funding is not None
+
+
 def simulate(
     data: MarketData,
-    output: Signals | Weights,
+    output: Signals | Weights | Orders | OrderRule,
     config: BacktestConfig,
     *,
     trade_from: pd.Timestamp | None = None,
@@ -486,7 +658,7 @@ def simulate(
     """
     if untraded and config.portfolio == "independent":
         data = data.select([s for s in data.symbols if s not in set(untraded)])
-    shared = not (isinstance(output, Signals) and config.portfolio == "independent")
+    shared = _is_shared(output, config)
     close = data.close_filled
     base = {
         "index": data.index,
@@ -495,6 +667,15 @@ def simulate(
         "init_cash": float(config.init_cash),
         "close": close,
     }
+    if uses_orders(data, output, config):
+        position, cash_cum, orders = _simulate_orders(data, output, config, trade_from, shared)
+        return Simulation(
+            **base,
+            position=position,
+            cash_cum=cash_cum,
+            engine="orders",
+            **dict(zip(_ORDER_FIELDS, orders, strict=True)),
+        )
     if config.uses_vectorbt:
         portfolio = simulate_vectorbt(data, output, config, trade_from=trade_from)
         records = portfolio.orders.records_arr
@@ -552,8 +733,214 @@ def simulate(
 _ORDER_FIELDS = ("order_col", "order_idx", "order_size", "order_price", "order_fees", "order_side")
 
 
+_ORDER_GUESS = 4096
+
+
+def _is_shared(output: Any, config: BacktestConfig) -> bool:
+    """Un seul compte pour tous les actifs ? Les poids cibles l'imposent."""
+    if isinstance(output, Weights):
+        return True
+    return config.portfolio == "shared"
+
+
+def _simulate_orders(
+    data: MarketData,
+    output: Signals | Weights | Orders | OrderRule,
+    config: BacktestConfig,
+    trade_from: pd.Timestamp | None,
+    shared: bool,
+) -> tuple[np.ndarray, np.ndarray, tuple]:
+    """Passe la sortie d'une stratégie au moteur d'ordres général."""
+    if config.uses_vectorbt:
+        raise ValueError(
+            "engine='vectorbt' ne simule que des signaux et des poids avec les hypothèses de"
+            " base : cette stratégie ou cette configuration demande le moteur d'ordres"
+        )
+    nan = float("nan")
+    n_bars, n_cols = data.close.shape
+    start = 0 if trade_from is None else int(data.index.searchsorted(trade_from))
+    stops = tuple(
+        nan if value is None else float(value)
+        for value in (config.sl_stop, config.tp_stop, config.trail_stop)
+    )
+    scalar = np.full((1, 1), nan)
+    no_cancel = np.zeros((1, 1), dtype=np.bool_)
+    emitted_most: int | None = None  # plus grand nombre d'ordres émis par un actif, si connu
+    if isinstance(output, OrderRule):
+        rule = output.rule
+        args = tuple(_rule_argument(value, data) for value in output.args)
+    elif isinstance(output, Orders):
+        rule = order_engine.frame_rule
+        attached = (
+            _flex_matrix(own if own is not None else default, data)
+            for own, default in zip(
+                (output.sl_stop, output.tp_stop, output.trail_stop),
+                (config.sl_stop, config.tp_stop, config.trail_stop),
+                strict=True,
+            )
+        )
+        args = (
+            _flex_matrix(output.size, data),
+            np.full((1, 1), order_engine.SIZE_TYPES[output.size_type], dtype=np.int64),
+            _flex_matrix(output.limit, data),
+            _flex_matrix(output.stop, data),
+            no_cancel if output.cancel is None else _bool_matrix(output.cancel, data),
+            int(output.valid_for),
+            *attached,
+        )
+        emitted_most = _most_per_column(~np.isnan(args[0])) if args[0].shape[0] > 1 else n_bars
+    elif isinstance(output, Signals) and not shared:
+        signals, start = _signal_inputs(data, output, trade_from)
+        rule = order_engine.signal_rule
+        args = (*signals, output.has_shorts, 1.0, *stops)
+        any_signal = signals[0] | signals[1]
+        if output.has_shorts:
+            any_signal = any_signal | signals[2] | signals[3]
+        emitted_most = _most_per_column(any_signal)
+    elif isinstance(output, Signals | Weights):
+        # consignes du compte partagé, données à leur barre d'exécution : on les
+        # remonte du délai, le moteur d'ordres le réapplique
+        plain = dataclasses.replace(config, sl_stop=None, tp_stop=None)
+        target = _target_matrix(data, output, plain, trade_from)
+        emitted = target
+        if config.delay:
+            emitted = np.full_like(target, nan)
+            emitted[: -config.delay] = target[config.delay :]
+        rule = order_engine.frame_rule
+        args = (
+            emitted,
+            np.full((1, 1), order_engine.TARGET_PERCENT, dtype=np.int64),
+            scalar,
+            scalar,
+            no_cancel,
+            0,
+            *(np.full((1, 1), value) for value in stops),
+        )
+        emitted_most = _most_per_column(~np.isnan(emitted))
+        start = 0
+    else:
+        raise TypeError(f"Sortie de stratégie non reconnue : {type(output).__name__}")
+
+    symbols = [str(symbol) for symbol in data.close.columns]
+    taker = np.array([float((config.asset_fees or {}).get(s, config.fees)) for s in symbols])
+    maker = taker.copy() if config.maker_fees is None else np.full(n_cols, float(config.maker_fees))
+    slippage = np.array(
+        [float((config.asset_slippage or {}).get(s, config.slippage)) for s in symbols]
+    )
+    funding = np.zeros((1, 1))
+    if data.funding is not None:
+        aligned = data.funding.reindex(index=data.index, columns=data.close.columns)
+        funding = _matrix(aligned.fillna(0.0))
+    volume, impact = _capacity_inputs(data, config)
+    ppy = metrics.periods_per_year(data.timeframe, config.calendar)
+    price = data.open_values if config.execution == "next_open" else data.close_values
+    run = order_engine.run_shared if shared else order_engine.run_independent
+    bars = (data.open_values, data.high_values, data.low_values, data.close_values)
+    marks = (price, data.close_filled, funding)
+    if config.max_participation is not None:
+        emitted_most = None  # un ordre servi en plusieurs barres laisse plusieurs exécutions
+    if shared:
+        # le compte partagé avance barre par barre : il lit des matrices rangées par ligne
+        args = tuple(_by_row(value) for value in args)
+        bars = tuple(_by_row(value) for value in bars)
+        marks = tuple(_by_row(value) for value in marks)
+        volume, impact = _by_row(volume), _by_row(impact)
+    # tampons d'ordres : au plus une exécution et une sortie attachée par ordre émis quand
+    # les ordres sont connus d'avance ; sinon une estimation, corrigée par une relance
+    capacity = min(2 * n_bars + 2, _ORDER_GUESS if emitted_most is None else 2 * emitted_most + 2)
+    while True:
+        out = run(
+            rule,
+            args,
+            *bars,
+            *marks,
+            start,
+            config.delay,
+            float(config.init_cash),
+            taker,
+            maker,
+            slippage,
+            float(config.fixed_fees),
+            float(config.leverage),
+            bool(config.allow_short),
+            config.limit_fill == "through",
+            float(config.borrow_rate) / ppy,
+            volume,
+            float("inf") if config.max_participation is None else float(config.max_participation),
+            impact,
+            config.unfilled == "carry",
+            capacity,
+        )
+        most = int(out[2].max()) if n_cols else 0
+        if most <= capacity:
+            break
+        capacity = most  # un actif a passé plus d'ordres que prévu : on relance à sa taille
+    return out[0], out[1], kernel.flatten_orders(*out[2:])
+
+
+def _capacity_inputs(data: MarketData, config: BacktestConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Volume par barre et échelle d'impact, en 1 x 1 quand la capacité n'est pas modélisée."""
+    none = np.zeros((1, 1))
+    if not config.limits_capacity:
+        return none, none
+    volume = data.volume_values
+    if not (volume > 0).any():
+        raise ValueError(
+            "max_participation et market_impact demandent le volume des barres : ce panel"
+            " n'en a pas"
+        )
+    if not config.market_impact > 0:
+        return volume, none
+    if config.impact_window is None:
+        return volume, np.full((1, 1), float(config.market_impact))
+    from . import indicators  # chargé à la demande : le module est long à importer
+
+    # volatilité connue à la clôture précédente : l'exécution de la barre `i` ne lit que
+    # des rendements jusqu'à `i - 1` ; nulle tant que la fenêtre n'est pas pleine
+    sigma = indicators.rolling_std(indicators.returns(data.close), config.impact_window)
+    scale = np.zeros(volume.shape, order="F")
+    scale[1:] = np.nan_to_num(sigma.to_numpy(dtype="float64")[:-1]) * float(config.market_impact)
+    return volume, scale
+
+
+def _most_per_column(mask: np.ndarray) -> int:
+    return int(mask.sum(axis=0).max()) if mask.size else 0
+
+
+def _by_row(value: Any) -> Any:
+    """Matrice rangée par ligne ; tout autre argument est rendu tel quel."""
+    if isinstance(value, np.ndarray) and value.ndim == 2:
+        return np.ascontiguousarray(value)
+    return value
+
+
+def _flex_matrix(value: Any, data: MarketData) -> np.ndarray:
+    """Matrice (barres, actifs) alignée sur le panel, ou 1 x 1 pour un scalaire ou None."""
+    if value is None:
+        return np.full((1, 1), float("nan"))
+    if isinstance(value, pd.DataFrame):
+        frame = value if _is_aligned(value, data) else _align(value, data)
+        return _matrix(frame)
+    return np.full((1, 1), float(value))
+
+
+def _rule_argument(value: Any, data: MarketData) -> Any:
+    """Argument d'une `OrderRule` : les objets pandas sont alignés et passés en tableaux."""
+    if isinstance(value, pd.DataFrame):
+        frame = value if _is_aligned(value, data) else _align(value, data)
+        values = frame.to_numpy()
+        if values.dtype != np.bool_:
+            values = frame.to_numpy(dtype="float64")
+        return np.asfortranarray(values)
+    if isinstance(value, pd.Series):
+        return np.ascontiguousarray(value.reindex(data.index).to_numpy(dtype="float64"))
+    if isinstance(value, np.ndarray):
+        return np.asfortranarray(value) if value.ndim == 2 else np.ascontiguousarray(value)
+    return value
+
+
 def _matrix(frame: pd.DataFrame) -> np.ndarray:
-    return np.ascontiguousarray(frame.to_numpy(dtype="float64"))
+    return np.asfortranarray(frame.to_numpy(dtype="float64"))
 
 
 def _signal_inputs(
@@ -580,7 +967,7 @@ def _bool_matrix(frame: pd.DataFrame, data: MarketData) -> np.ndarray:
     values = frame.to_numpy()
     if values.dtype != np.bool_:
         values = frame.fillna(False).to_numpy(dtype=bool)
-    return np.ascontiguousarray(values)
+    return np.asfortranarray(values)
 
 
 def simulate_returns(
@@ -596,8 +983,8 @@ def simulate_returns(
     Même résultat que `simulate(...).returns` ; les comptes indépendants passent par
     un noyau allégé qui ne conserve ni positions ni ordres.
     """
-    shared = not (isinstance(output, Signals) and config.portfolio == "independent")
-    if shared or config.uses_vectorbt:
+    shared = _is_shared(output, config)
+    if shared or config.uses_vectorbt or uses_orders(data, output, config):
         return simulate(data, output, config, trade_from=trade_from, untraded=untraded).returns
     if untraded:
         data = data.select([s for s in data.symbols if s not in set(untraded)])
@@ -804,13 +1191,13 @@ def _orders_on_change(target: pd.DataFrame, tolerance: float) -> pd.DataFrame:
         previous = np.where(np.isnan(previous), 0.0, previous)
         changed = ~np.isnan(values) & (values != previous)
         return target.where(changed)
-    out = _threshold_orders(np.ascontiguousarray(values), float(tolerance))
+    out = _threshold_orders(np.asfortranarray(values), float(tolerance))
     return pd.DataFrame(out, index=target.index, columns=target.columns)
 
 
 @njit(cache=True)
 def _threshold_orders(values, tolerance):  # pragma: no cover - numba
-    out = np.full(values.shape, np.nan)
+    out = np.full(values.shape[::-1], np.nan).T
     for col in range(values.shape[1]):
         last = 0.0
         for t in range(values.shape[0]):

@@ -10,6 +10,7 @@ voir `walkforward`.
 from __future__ import annotations
 
 import itertools
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -21,6 +22,7 @@ from . import metrics
 from .data import MarketData
 from .engine import BacktestConfig, simulate_returns
 from .strategy import Strategy
+from .threads import default_workers, map_tasks
 
 
 def parameter_grid(grid: Mapping[str, Sequence[Any]]) -> list[dict[str, Any]]:
@@ -84,12 +86,19 @@ def run_sweep(
     *,
     metric: str = "sharpe",
     trade_from: pd.Timestamp | None = None,
+    workers: int | None = None,
 ) -> SweepResult:
     """Simule `strategy` pour chaque combinaison de `grid`.
 
     Les métriques portent sur le portefeuille total. Avec `trade_from`, aucune
     position n'est prise avant cette date et les métriques ne comptent que les
     barres à partir de celle-ci.
+
+    Les combinaisons sont réparties sur `workers` threads (par défaut un par cœur) :
+    chacune simule alors ses actifs en série, et le résultat est le même qu'avec
+    `workers=1`. Le balayage reste sur un seul thread avec `engine="vectorbt"` et pour
+    une stratégie qui déclare `thread_safe = False` ; par défaut aussi avec le moteur
+    d'ordres en comptes indépendants, où les threads n'apportent rien (`sweep_workers`).
     """
     config = config or BacktestConfig()
     combos = parameter_grid(grid)
@@ -97,21 +106,23 @@ def run_sweep(
     if unknown:
         raise KeyError(f"Paramètres inconnus pour {strategy.name} : {sorted(unknown)}")
     ppy = metrics.periods_per_year(data.timeframe, config.calendar)
-    returns: dict[int, np.ndarray] = {}
-    errors: dict[int, str] = {}
-    for trial, combo in enumerate(combos):
+
+    def simulate_one(combo: dict[str, Any]) -> np.ndarray | str:
         try:
             candidate = strategy.replace(**combo)
         except ValueError as exc:
-            errors[trial] = f"{type(exc).__name__}: {exc}"
-            continue
-        returns[trial] = simulate_returns(
+            return f"{type(exc).__name__}: {exc}"
+        return simulate_returns(
             data,
             candidate.generate(data),
             config,
             trade_from=trade_from,
             untraded=[s for s in candidate.untraded_symbols() if s in data.symbols],
         )
+
+    outcomes = map_tasks(simulate_one, combos, sweep_workers(strategy, config, workers, data))
+    returns = {t: out for t, out in enumerate(outcomes) if not isinstance(out, str)}
+    errors = {t: out for t, out in enumerate(outcomes) if isinstance(out, str)}
 
     frame = pd.DataFrame(returns, index=data.index)
     if trade_from is not None:
@@ -131,6 +142,50 @@ def run_sweep(
         ppy=ppy,
         errors=errors,
     )
+
+
+def sweep_workers(
+    strategy: Strategy,
+    config: BacktestConfig,
+    workers: int | None = None,
+    data: MarketData | None = None,
+) -> int:
+    """Nombre de threads d'un balayage : 1 dès que plusieurs threads seraient risqués.
+
+    Sans `workers`, le moteur d'ordres en comptes indépendants reste aussi sur un thread :
+    sa simulation, déjà répartie sur les cœurs par actif, pèse l'essentiel du temps d'une
+    combinaison, et la répartir par combinaison n'apporte rien (mesuré : 583 ms contre
+    585 ms pour 192 combinaisons, et plus lent pour 12).
+    """
+    if workers is not None and int(workers) < 1:
+        raise ValueError("workers doit être >= 1")
+    if config.uses_vectorbt or not strategy.thread_safe:
+        return 1
+    if workers is not None:
+        return int(workers)
+    if _own_parallel_kernels(strategy):
+        return 1
+    order_engine = config.needs_orders or (data is not None and data.funding is not None)
+    if order_engine and config.portfolio != "shared":
+        return 1
+    return default_workers()
+
+
+def _own_parallel_kernels(strategy: Strategy) -> list[str]:
+    """Noyaux numba `parallel=True` définis dans le module de la stratégie.
+
+    Filet de sécurité de `thread_safe` : un tel noyau, appelé par deux threads à la
+    fois, arrête le processus. Dans le doute, le balayage reste sur un thread.
+    """
+    module = sys.modules.get(type(strategy).__module__)
+    if module is None or module.__name__.startswith("backtest_lib."):
+        return []
+    found = []
+    for name, value in vars(module).items():
+        options = getattr(value, "targetoptions", None)
+        if isinstance(options, dict) and options.get("parallel"):
+            found.append(name)
+    return found
 
 
 def _python(value: Any) -> Any:

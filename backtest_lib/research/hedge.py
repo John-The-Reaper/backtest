@@ -37,7 +37,7 @@ def rolling_hedge_ratio(y: pd.Series, x: pd.Series, window: int) -> pd.DataFrame
     return pd.DataFrame({"alpha": alpha, "beta": beta})
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _kalman(y, x, delta, obs_var):  # pragma: no cover - compilé par numba
     n = len(y)
     out = np.full((n, 2), np.nan)
