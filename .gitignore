@@ -1,18 +1,21 @@
-# Ignorer les dossiers de compilation Python
+# Python
 __pycache__/
-backtests/
-data/
-data_repo/
 *.py[cod]
 *$py.class
-correlation.py
-RMF_trading_strategy.py
-test.py
-.env
+*.egg-info/
+build/
+dist/
 .venv/
 .pytest_cache/
 .ruff_cache/
-*.egg-info/
-dist/
-build/
 
+# Secrets
+.env
+
+# Données et sorties locales : jamais dans Git
+data/
+data_repo/
+backtests/
+
+# Brouillon local
+/test.py

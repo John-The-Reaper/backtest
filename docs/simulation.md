@@ -1,0 +1,221 @@
+# Simulation sur barres
+
+Hypothèses, noyau rapide, moteur d'ordres et modèle de capacité. Un résultat est une
+simulation historique, pas une performance attendue.
+
+[Retour au README](../README.md)
+
+## Hypothèses de simulation
+
+Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` et
+écrites dans le manifeste et le rapport de chaque run.
+
+| Paramètre | Défaut | Sens |
+|---|---|---|
+| `execution` | `next_open` | Signal connu à la clôture de `t`, exécuté à l'ouverture de `t+1`. `next_close` : clôture de `t+1`. `same_close` : même barre (optimiste). |
+| `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
+| `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
+| `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
+| `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
+| `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. Avec le moteur d'ordres, la règle change : voir plus bas. |
+| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
+| `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
+
+Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
+
+| Paramètre | Défaut | Sens |
+|---|---|---|
+| `maker_fees` | `fees` | Frais des exécutions passives : ordres limite et take-profit. Les ordres au marché, les stops et les stop-loss paient `fees`. |
+| `asset_fees`, `asset_slippage` | aucun | Frais et glissement propres à certains symboles, `{symbole: valeur}`. |
+| `leverage` | 1.0 | Exposition brute maximale en multiple du capital du compte. Un ordre qui la dépasserait est rogné ; un ordre qui réduit une position passe toujours. |
+| `allow_short` | `True` | `False` : une vente ne dépasse jamais la position détenue. |
+| `limit_fill` | `touch` | Un ordre limite est servi dès que la barre touche son prix (optimiste). `through` : seulement si elle le traverse. |
+| `borrow_rate` | 0 | Coût annuel d'emprunt des titres vendus à découvert, prélevé à chaque barre sur le notionnel short. |
+| `trail_stop` | aucun | Stop suiveur, en fraction du meilleur prix atteint depuis l'entrée. |
+| `max_participation` | aucun | Part maximale du volume d'une barre que nos exécutions prennent sur un actif. Sans elle, tout ordre est servi en entier, quel que soit le volume. |
+| `unfilled` | `carry` | Ce que le volume n'a pas permis de servir reste en attente jusqu'à être servi, remplacé ou annulé. `cancel` : abandonné. |
+| `market_impact`, `impact_window` | 0, aucun | Impact de marché des exécutions agressives, loi en racine carrée : `m = market_impact x sqrt(quantité / volume de la barre)`, multiplié par la volatilité des rendements par barre sur `impact_window` barres si elle est donnée. Achat à `prix x (1 + m)`, vente à `prix / (1 + m)`. |
+
+`run_backtest(..., trade_from=date)` ne négocie qu'à partir de `date` : les barres
+d'avant servent au warm-up des indicateurs. `summary()` et `per_asset()` ne comptent
+alors que les barres à partir de cette date (rendement annualisé, Sharpe, exposition,
+rotation, benchmark), comme un balayage lancé avec le même `trade_from` ; `equity` et
+`returns` gardent tout l'historique.
+
+Le funding des perpétuels se donne avec les données : `data.with_funding(taux)`, une
+matrice de taux par barre (positif : les longs paient les shorts), appliquée au
+notionnel signé de chaque position. L'historique réel se charge avec le panel :
+
+```python
+from data_manager.derivatives import CCXTFundingProvider, FundingManager
+
+funding = FundingManager(CCXTFundingProvider("binance"), data_dir="data")
+data = MarketData.from_manager(manager, symbols, "1h", "2022-03-28", "2024-12-31", funding=funding)
+print(data.funding_failures)   # symboles sans funding : comptés à zéro, jamais passés sous silence
+```
+
+Dans une expérience TOML : `funding = true` dans `[data]`, avec `provider = "ccxt"` et
+un `exchange` explicite. Un règlement survenu à `T` est payé par la position tenue à
+`T` : il est posé sur la première barre qui s'ouvre à `T` ou après, et le moteur
+l'applique à la position d'ouverture de cette barre, avant ses ordres. C'est exact
+quand les règlements tombent sur des ouvertures de barres (1 h, 4 h, 8 h) ; sur des
+barres plus longues, un règlement en cours de barre porte sur la position de la barre
+suivante. `with_funding_events` fait la même pose à partir de règlements horodatés.
+Le funding est celui du contrat perpétuel de même sous-jacent, alors que les prix du
+panel sont ceux du spot : la base entre les deux n'est pas modélisée.
+
+## Noyau rapide
+
+Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
+reproduit les règles de vectorbt : entrée avec tout le cash, sortie de toute la
+position, retournement sur signal opposé, poids cibles sur un compte à cash partagé
+avec les ventes avant les achats. `tests/simulation/test_kernel.py` vérifie que les ordres, le
+capital, les trades et les métriques sont ceux de vectorbt pour chaque stratégie du
+registre, avec ou sans cotations manquantes, stops compris. vectorbt n'est plus importé au
+démarrage ; `result.portfolio` le charge à la demande et rejoue la simulation pour
+un audit.
+
+Les matrices sont rangées colonne par colonne en mémoire (ordre Fortran, celui de
+pandas) : chaque noyau parcourt un actif à la fois sur une plage contiguë. Chaque
+noyau parallèle existe aussi en variante série sans verrou de l'interpréteur
+(`src/backtest_lib/threads.py`), que les balayages utilisent pour répartir les
+combinaisons, et non plus les actifs, sur les cœurs.
+
+`result.orders`, `result.asset_value` et `result.sim` (tableaux numpy : positions,
+cash, ordres) donnent le détail. `metrics.summary` calcule toutes les métriques en
+une passe compilée ; les fonctions individuelles (`sharpe`, `max_drawdown`, etc.)
+restent la référence et sont comparées dans les tests. `run_sweep` passe par
+`simulate_returns`, qui ne conserve que la courbe de capital.
+
+La CVaR compte dans la queue un rendement égal à la VaR à 1e-9 près : avec des
+stops, beaucoup de pertes sont identiques à un arrondi près.
+
+Deux écarts volontaires. Le z-score (`research.stats.zscore`) vaut NaN sur une
+fenêtre constante, alors que pandas y laisse parfois un 0 dû à l'arrondi. Un trade
+encore ouvert sur un actif sans dernière cotation est valorisé au dernier prix connu
+(vectorbt le laisse à NaN).
+
+Un ordre de moins de 1e-8 unité est rejeté, comme dans vectorbt. Dans un compte
+partagé, les ventes passent avant les achats ; si le cash ne suffit pas à tous les
+achats, ils sont servis du plus petit au plus gros et le dernier est partiel.
+
+La première exécution après une installation ou une modification de `kernel.py` ou
+d'`order_engine.py` compile le noyau (une dizaine de secondes) ; le résultat est mis en
+cache. Une règle `OrderRule` propre est compilée avec sa boucle à chaque nouveau
+processus (quelques secondes).
+
+## Moteur d'ordres
+
+Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un
+signal, et viser un poids. `src/backtest_lib/simulation/order_engine.py` simule des ordres explicites,
+un ordre en attente par actif (un nouvel ordre remplace le précédent) :
+
+| | |
+|---|---|
+| Types | au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (`valid_for`). |
+| Tailles | `units`, `value`, `percent` du capital, ou cibles `target_units`, `target_value`, `target_percent`. |
+| Sorties attachées | stop-loss, take-profit et stop suiveur, par ordre ou par défaut depuis la configuration. |
+| Comptes | un par actif (`independent`) ou un seul (`shared`, les ordres qui réduisent passent avant ceux qui augmentent). |
+| Coûts | frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, impact de marché. |
+| Capacité | plafond de participation au volume de la barre, exécution partielle, reste reporté ou abandonné. |
+| Risque | levier maximal, vente à découvert interdite sur demande, liquidation quand le capital d'un compte tombe à zéro. |
+
+Une stratégie y accède de deux façons. `Orders` décrit les ordres par des matrices,
+comme des signaux :
+
+```python
+from backtest_lib import Orders, indicators as ind
+
+def generate(self, data):
+    creux = data.close <= ind.rolling_min(data.close, 48)
+    return Orders(
+        size=creux.astype(float).where(creux) * 0.5, size_type="target_percent",
+        limit=data.close * 0.99, valid_for=6,      # limite 1 % sous la clôture, 6 barres
+        sl_stop=0.03, tp_stop=0.04,
+    )
+```
+
+`OrderRule` passe une fonction compilée, appelée à la clôture de chaque barre pour
+chaque actif avec l'état de sa position : c'est la voie pour une règle qui dépend de
+la position en cours (sortie au temps, renforts, taille selon le capital).
+
+```python
+from numba import njit
+from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+
+@njit
+def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, low, close, z):
+    if position == 0.0:
+        return oe.market(1.0, oe.TARGET_PERCENT) if z[i, col] < -2.0 else oe.no_order()
+    if held >= 24 or z[i, col] >= 0.0:           # `held` : barres depuis l'entrée
+        return oe.close_position()
+    return oe.no_order()
+
+def generate(self, data):
+    return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))
+```
+
+Règles d'exécution, différentes de celles du noyau rapide sur deux points signalés
+dans `result.assumptions()` :
+
+- un ordre au marché émis à la clôture de `t` s'exécute selon `execution` ; un ordre
+  limite ou stop est actif à partir de la barre `t+1` et testé sur son ouverture, son
+  haut et son bas. Une barre qui ouvre au-delà du prix sert l'ordre à l'ouverture ;
+- les stops attachés se calculent sur le **prix d'exécution de l'entrée** (et non sur
+  la clôture de la barre d'entrée) ; le stop-loss paie le glissement et les frais
+  taker, le take-profit les frais maker. Si une barre touche les deux, le stop-loss
+  est retenu ;
+- en compte partagé à levier 1, l'exposition brute ne dépasse pas le capital : un
+  portefeuille long/short à 100 % de chaque côté y est rogné, alors que le noyau
+  rapide finance les achats par le produit des ventes à découvert. Monter `leverage`
+  pour retrouver ce comportement. Les hypothèses d'un run en compte partagé sur le
+  noyau rapide le disent : `levier maximal : non plafonné`.
+
+`tests/simulation/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
+que le noyau rapide (donc que vectorbt) sur les stratégies à signaux, et en compte
+partagé quand le levier ne rogne rien ; chaque règle a son scénario calculé à la main.
+
+## Capacité et impact de marché
+
+Par défaut un ordre est servi en entier, quelle que soit sa taille : un backtest donne
+alors le même rendement à 1 000 ou à 100 millions de capital. Deux hypothèses rendent
+le résultat dépendant de la taille ; en fixer une sélectionne le moteur d'ordres.
+
+```python
+from backtest_lib import BacktestConfig, run_backtest
+from backtest_lib.evaluation.capacity import capacity_curve, participation
+
+result = run_backtest(data, strategy, config)
+print(participation(result))   # part du volume des barres prise par les ordres, par actif
+
+sized = BacktestConfig(init_cash=10_000, max_participation=0.05,
+                       market_impact=1.0, impact_window=168)
+print(capacity_curve(data, strategy, sized, [1e3, 1e4, 1e5, 1e6]))
+```
+
+- **Plafond** (`max_participation`) : les exécutions d'un actif sur une barre ne
+  dépassent pas cette part de son volume. Le reste attend les barres suivantes
+  (`unfilled="carry"`) : une cible garde sa cible, une quantité devient le reste à
+  négocier, un ordre au marché reste au marché. Avec `unfilled="cancel"`, il est abandonné.
+- **Stops** : un stop-loss déclenché mais servi en partie laisse un ordre au marché
+  pour le reste, même si le prix repasse le niveau. Un take-profit servi en partie
+  attend que son niveau soit de nouveau touché.
+- **Impact** (`market_impact`) : les ordres au marché, les stops et les stop-loss
+  paient `m = market_impact x sqrt(quantité / volume)`, en plus du glissement. Avec
+  `impact_window`, `m` est multiplié par la volatilité des rendements par barre connue
+  à la barre précédente : c'est la loi usuelle `Y x sigma x sqrt(Q / V)`, avec `Y` de
+  l'ordre de 1. Les ordres limite et les take-profits ne paient pas d'impact mais
+  comptent dans le plafond.
+- **Barre sans volume** : elle ne sert aucun ordre dès qu'une des deux hypothèses est fixée.
+- **Hors modèle** : la liquidation d'un compte épuisé échappe au plafond et à l'impact.
+
+`participation(result)` se lit sur n'importe quel run, même sans plafond : c'est le
+premier diagnostic. `capacity_curve` rejoue la stratégie à plusieurs capitaux
+(`init_cash`, donc par actif en comptes séparés). Avec l'impact seul le rendement
+baisse quand le capital monte ; avec un plafond, un gros capital n'arrive plus à
+s'investir et son rendement tend vers zéro, ce qui se lit dans `mean_gross_exposure`.
+
+Le volume est celui des barres du panel, donc celui de la place dont elles viennent.
+Le coefficient d'impact est une hypothèse à calibrer, pas une mesure ; l'exécution
+reste au prix d'exécution de la barre, alors qu'un ordre réparti sur la barre serait
+servi autour de son prix moyen.

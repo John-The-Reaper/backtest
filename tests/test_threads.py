@@ -11,6 +11,7 @@ import pytest
 from numba import njit, prange
 
 from backtest_lib import BacktestConfig, indicators, kernel, run_backtest, run_sweep, threads
+from backtest_lib.evaluation.sweep import sweep_workers
 from backtest_lib.strategies import (
     BollingerRocReversion,
     CrossSectionalMomentum,
@@ -20,7 +21,6 @@ from backtest_lib.strategies import (
     ZScoreReversion,
 )
 from backtest_lib.strategy import Signals, Strategy
-from backtest_lib.sweep import sweep_workers
 
 
 def test_both_variants_of_a_kernel_agree(data):

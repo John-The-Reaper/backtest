@@ -1,34 +1,84 @@
-# backtest-lib : recherche et backtest quantitatifs multi-actifs
+# backtest-lib
 
-Bibliothèque personnelle pour tester vite une idée de stratégie sur un univers
-d'actifs (crypto, actions), sans workflow lourd ni résultat opaque :
+Recherche et backtest quantitatifs multi-actifs : tester vite une idée de stratégie sur
+un univers d'actifs (crypto, actions), avec des hypothèses explicites et un résultat
+que l'on peut retracer.
 
-- **données** : panel OHLCV aligné, avec rapport de couverture et de qualité ;
-- **simulation sur barres** : tout l'univers en un seul appel d'un noyau numba compilé, délai d'exécution et coûts explicites ; signaux, poids cibles, ou ordres explicites (limite, stop, stop suiveur, levier, funding) ;
-- **simulation sur carnet d'ordres** : ordres limites avec file d'attente, ordres au marché qui consomment la profondeur, latence, frais maker/taker ;
-- **indicateurs** : 76 indicateurs compilés (moyennes, canaux, oscillateurs, volume, volatilité, statistiques glissantes, coupe transversale) ;
-- **validation** : balayage de paramètres réparti sur les cœurs, Sharpe déflaté, walk-forward hors échantillon ;
-- **recherche de paires** : cointégration, demi-vie, Hurst, hedge ratio glissant ou Kalman, backtest deux jambes ;
-- **traçabilité** : chaque run dans son dossier, avec hypothèses, empreinte des données et rapport.
+| | |
+|---|---|
+| **Simulation** | 36 symboles × 24 000 barres en 0,9 ms, soit 33 fois plus vite que vectorbt, avec les mêmes ordres |
+| **Run complet** | indicateurs, simulation et métriques en 6,6 ms |
+| **Balayage** | 192 combinaisons de paramètres en 103 ms |
+| **Contenu** | 7 stratégies, 76 indicateurs compilés, moteur d'ordres, carnet d'ordres, validation |
+| **Tests** | 1 000 tests hors ligne, sans réseau ni ordre réel |
 
-L'acquisition des données reste dans le paquet voisin [`../data_manager`](../data_manager).
+Mesures sur un Apple M5 Pro à 15 cœurs ; le détail et les réserves sont dans
+[Benchmarks](#benchmarks).
+
+## Sommaire
+
+- [Ce que fait la bibliothèque](#ce-que-fait-la-bibliothèque)
+- [Installation](#installation)
+- [Démarrage rapide](#démarrage-rapide)
+- [Procédures](#procédures)
+- [Benchmarks](#benchmarks)
+- [Documentation](#documentation)
+- [Organisation du dépôt](#organisation-du-dépôt)
+- [Limites](#limites)
+
+## Ce que fait la bibliothèque
+
+- **Données** : panel OHLCV aligné, avec rapport de couverture et de qualité. L'acquisition
+  reste dans le paquet voisin [`../data_manager`](../data_manager).
+- **Simulation sur barres** : tout l'univers en un seul appel d'un noyau numba compilé,
+  délai d'exécution et coûts explicites. Une stratégie émet des signaux, des poids
+  cibles ou des ordres explicites (limite, stop, stop suiveur, levier, funding).
+- **Capacité** : plafond de participation au volume, exécution partielle, impact de marché.
+- **Simulation sur carnet d'ordres** : ordres limites avec file d'attente, ordres au
+  marché qui consomment la profondeur, latence, frais maker et taker.
+- **Indicateurs** : 76 indicateurs compilés et causaux (moyennes, canaux, oscillateurs,
+  volume, volatilité, statistiques glissantes, coupe transversale).
+- **Validation** : balayage réparti sur les cœurs, walk-forward hors échantillon,
+  probabilité de surapprentissage, test de réalité, validation croisée purgée, bootstrap.
+- **Recherche de paires** : cointégration, demi-vie, Hurst, ratio de couverture glissant
+  ou Kalman, backtest à deux jambes.
+- **Traçabilité** : chaque run dans son dossier, avec ses hypothèses, l'empreinte de ses
+  données et son rapport.
 
 ## Installation
 
-Placer `backtest` et `data_manager` côte à côte, puis depuis `backtest` :
+**Prérequis** : macOS ou Linux, [`uv`](https://docs.astral.sh/uv/), et les deux dépôts
+`backtest` et `data_manager` placés côte à côte dans le même dossier.
 
-```bash
-uv sync --locked --group research
-uv run --locked python -c "import data_manager; print(data_manager.__file__)"
-uv run --locked --group research pytest -q
-```
+1. Installer l'environnement, depuis `backtest` :
 
-Python 3.12 et `uv.lock` fixent l'environnement. `market-data-manager` est installé
-en editable depuis `../data_manager` : le chemin affiché doit pointer dans ce dossier
-voisin, jamais dans `legacy/`. Le groupe `research` ajoute statsmodels (tests de
-cointégration) ; sans lui, `uv sync --locked` suffit pour simuler.
+   ```bash
+   uv sync --locked --group research
+   ```
+
+2. Vérifier que les données viennent bien du paquet voisin :
+
+   ```bash
+   uv run --locked python -c "import data_manager; print(data_manager.__file__)"
+   ```
+
+   Le chemin affiché doit se terminer par `data_manager/__init__.py`, dans le dossier voisin.
+
+3. Lancer les tests :
+
+   ```bash
+   uv run --locked --group research pytest -q
+   ```
+
+   Résultat attendu : `1000 passed, 6 skipped`. Le premier lancement compile les noyaux
+   numba et prend environ quatre minutes ; les suivants, un peu plus d'une minute.
+
+Python 3.12 et `uv.lock` fixent l'environnement. Le groupe `research` ajoute statsmodels
+pour les tests de cointégration ; sans lui, `uv sync --locked` suffit pour simuler.
 
 ## Démarrage rapide
+
+Ce premier exemple télécharge les prix depuis Binance : il demande le réseau.
 
 ```python
 from data_manager import CCXTProvider, DataManager
@@ -46,634 +96,404 @@ strategy = LeadSpreadReversion(lead="BTC/USDT", window=12, entry=2.0, stop=4.0)
 config = BacktestConfig(init_cash=100.0, fees=0.001, slippage=0.0005, execution="next_open")
 result = run_backtest(data, strategy, config)
 
-print(result.summary())     # Sharpe, Sortino, drawdown, PSR, alpha/bêta, trades, rotation, frais
+print(result.summary())      # Sharpe, Sortino, drawdown, alpha et bêta, trades, rotation, frais
 print(result.per_asset())
-save_run(result)            # backtests/runs/<date>_<stratégie>_<empreinte>/
+print(result.assumptions())  # les hypothèses du run, à joindre à tout résultat
+save_run(result)             # backtests/runs/<date>_<stratégie>_<empreinte>/
 ```
 
-Ou sans écrire de code, à partir d'un fichier d'expérience :
+Un signal connu à la clôture d'une barre est exécuté à l'ouverture de la suivante. La
+stratégie ne décale jamais ses sorties : seul le moteur applique ce délai.
 
-```bash
-uv run --locked backtest strategies
-```
+## Procédures
 
-```bash
-uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml
-```
+### 1. Lancer une expérience depuis un fichier
 
-```bash
-uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
-```
+Une expérience est un fichier TOML qui fixe symboles, dates, source, stratégie,
+paramètres, capital, frais, glissement et exécution.
 
-`python backtest_zscore_crypto.py` lance cette même expérience (réseau requis pour
-télécharger les données manquantes).
+1. Copier le modèle [`experiments/zscore_lead_spread_crypto.toml`](experiments/zscore_lead_spread_crypto.toml)
+   et l'adapter. La liste des stratégies et de leurs paramètres s'obtient avec :
 
-## Hypothèses de simulation
+   ```bash
+   uv run --locked backtest strategies
+   ```
 
-Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` et
-écrites dans le manifeste et le rapport de chaque run.
+2. Contrôler les données avant de simuler :
 
-| Paramètre | Défaut | Sens |
-|---|---|---|
-| `execution` | `next_open` | Signal connu à la clôture de `t`, exécuté à l'ouverture de `t+1`. `next_close` : clôture de `t+1`. `same_close` : même barre (optimiste, comportement de l'ancien moteur). |
-| `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
-| `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
-| `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
-| `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
-| `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. Avec le moteur d'ordres, la règle change : voir plus bas. |
-| `engine` | `native` | Noyau numba de `backtest_lib/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
-| `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
+   ```bash
+   uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml
+   ```
 
-Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
+   Lire les trous, les doublons et les symboles en échec avant d'interpréter quoi que ce soit.
 
-| Paramètre | Défaut | Sens |
-|---|---|---|
-| `maker_fees` | `fees` | Frais des exécutions passives : ordres limite et take-profit. Les ordres au marché, les stops et les stop-loss paient `fees`. |
-| `asset_fees`, `asset_slippage` | aucun | Frais et glissement propres à certains symboles, `{symbole: valeur}`. |
-| `leverage` | 1.0 | Exposition brute maximale en multiple du capital du compte. Un ordre qui la dépasserait est rogné ; un ordre qui réduit une position passe toujours. |
-| `allow_short` | `True` | `False` : une vente ne dépasse jamais la position détenue. |
-| `limit_fill` | `touch` | Un ordre limite est servi dès que la barre touche son prix (optimiste). `through` : seulement si elle le traverse. |
-| `borrow_rate` | 0 | Coût annuel d'emprunt des titres vendus à découvert, prélevé à chaque barre sur le notionnel short. |
-| `trail_stop` | aucun | Stop suiveur, en fraction du meilleur prix atteint depuis l'entrée. |
-| `max_participation` | aucun | Part maximale du volume d'une barre que nos exécutions prennent sur un actif. Sans elle, tout ordre est servi en entier, quel que soit le volume. |
-| `unfilled` | `carry` | Ce que le volume n'a pas permis de servir reste en attente jusqu'à être servi, remplacé ou annulé. `cancel` : abandonné. |
-| `market_impact`, `impact_window` | 0, aucun | Impact de marché des exécutions agressives, loi en racine carrée : `m = market_impact x sqrt(quantité / volume de la barre)`, multiplié par la volatilité des rendements par barre sur `impact_window` barres si elle est donnée. Achat à `prix x (1 + m)`, vente à `prix / (1 + m)`. |
+3. Lancer le run :
 
-`run_backtest(..., trade_from=date)` ne négocie qu'à partir de `date` : les barres
-d'avant servent au warm-up des indicateurs. `summary()` et `per_asset()` ne comptent
-alors que les barres à partir de cette date (rendement annualisé, Sharpe, exposition,
-rotation, benchmark), comme un balayage lancé avec le même `trade_from` ; `equity` et
-`returns` gardent tout l'historique.
+   ```bash
+   uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
+   ```
 
-Le funding des perpétuels se donne avec les données : `data.with_funding(taux)`, une
-matrice de taux par barre (positif : les longs paient les shorts), appliquée au
-notionnel signé de chaque position. L'historique réel se charge avec le panel :
+4. Ouvrir `report.md` dans le dossier créé sous `backtests/runs/`.
+
+Le modèle fourni télécharge ses données (réseau requis). Avec `provider = "files"`, une
+expérience lit des fichiers locaux sans réseau. Format du fichier et contenu d'un run :
+[docs/runs.md](docs/runs.md).
+
+### 2. Écrire une stratégie
+
+1. Créer une dataclass dans `src/backtest_lib/strategies/`. Ses champs sont ses
+   paramètres ; `generate` reçoit tout le panel et renvoie des `Signals`, des `Weights`,
+   des `Orders` ou une `OrderRule`.
+
+   ```python
+   from dataclasses import dataclass
+   from backtest_lib import MarketData, Signals, Strategy, indicators as ind
+
+   @dataclass(frozen=True)
+   class Breakout(Strategy):
+       window: int = 48
+
+       @property
+       def warmup(self) -> int:
+           return self.window + 1
+
+       def generate(self, data: MarketData) -> Signals:
+           canal = ind.donchian(data.high, data.low, self.window)
+           # le canal de la barre précédente : la barre courante ne se compare pas à elle-même
+           return Signals(
+               entries=data.close > canal.upper.shift(1),
+               exits=data.close < canal.lower.shift(1),
+           )
+   ```
+
+2. La ligne `t` ne contient que ce qui est connu à la clôture de `t`. Ne pas décaler les
+   sorties pour simuler un délai : c'est le rôle de `BacktestConfig.execution`.
+3. L'ajouter à `REGISTRY` dans `src/backtest_lib/strategies/__init__.py` : elle devient
+   utilisable depuis un fichier d'expérience.
+4. Lancer le test d'invariance au futur, qui parcourt tout le registre :
+
+   ```bash
+   uv run --locked --group research pytest -q tests/simulation/test_engine.py
+   ```
+
+Stratégies fournies, construction de portefeuille et indicateurs :
+[docs/strategies.md](docs/strategies.md).
+
+### 3. Chercher des paramètres sans se tromper
+
+Le meilleur résultat d'un balayage est choisi sur les données qui le mesurent : il est
+biaisé. Cette procédure dit ce qu'il vaut vraiment.
 
 ```python
-from data_manager.derivatives import CCXTFundingProvider, FundingManager
+from backtest_lib import run_sweep, validation as v, walk_forward
 
-funding = FundingManager(CCXTFundingProvider("binance"), data_dir="data")
-data = MarketData.from_manager(manager, symbols, "1h", "2022-03-28", "2024-12-31", funding=funding)
-print(data.funding_failures)   # symboles sans funding : comptés à zéro, jamais passés sous silence
+grid = {"window": [12, 24, 48, 96], "entry": [1.5, 2.0, 2.5]}
+
+sweep = run_sweep(data, strategy, grid, config)                    # 1. balayer
+print(sweep.ranked().head())
+
+pbo = v.probability_of_backtest_overfitting(sweep, n_blocks=16)    # 2. mesurer le surapprentissage
+print(pbo.summary())
+print(v.reality_check(sweep, method="spa").p_value)
+
+wf = walk_forward(data, strategy, grid, config,                    # 3. mesurer hors échantillon
+                  train_bars=4320, test_bars=1440)
+print(wf.summary())
 ```
 
-Dans une expérience TOML : `funding = true` dans `[data]`, avec `provider = "ccxt"` et
-un `exchange` explicite. Un règlement survenu à `T` est payé par la position tenue à
-`T` : il est posé sur la première barre qui s'ouvre à `T` ou après, et le moteur
-l'applique à la position d'ouverture de cette barre, avant ses ordres. C'est exact
-quand les règlements tombent sur des ouvertures de barres (1 h, 4 h, 8 h) ; sur des
-barres plus longues, un règlement en cours de barre porte sur la position de la barre
-suivante. `with_funding_events` fait la même pose à partir de règlements horodatés.
-Le funding est celui du contrat perpétuel de même sous-jacent, alors que les prix du
-panel sont ceux du spot : la base entre les deux n'est pas modélisée.
+1. **Balayer** la grille. Le classement obtenu est dans l'échantillon.
+2. **Mesurer le surapprentissage.** Une probabilité de surapprentissage proche de 0,5
+   signifie que choisir la meilleure combinaison ne vaut pas mieux qu'un tirage au sort.
+   Une p-valeur élevée au test de réalité signifie qu'aucune combinaison ne bat zéro.
+3. **Mesurer hors échantillon.** Seul le walk-forward, qui choisit les paramètres sur le
+   passé et les applique à la suite, donne une performance hors échantillon.
+4. **Ne retenir un jeu de paramètres** que si les trois mesures concordent.
 
-### Moteur
+Tous les outils et leurs limites : [docs/validation.md](docs/validation.md).
 
-Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
-reproduit les règles de vectorbt : entrée avec tout le cash, sortie de toute la
-position, retournement sur signal opposé, poids cibles sur un compte à cash partagé
-avec les ventes avant les achats. `tests/test_kernel.py` vérifie que les ordres, le
-capital, les trades et les métriques sont ceux de vectorbt pour chaque stratégie du
-registre, avec ou sans cotations manquantes, stops compris. vectorbt n'est plus importé au
-démarrage ; `result.portfolio` le charge à la demande et rejoue la simulation pour
-un audit.
+### 4. Vérifier qu'un résultat tient quand le capital monte
 
-Les matrices sont rangées colonne par colonne en mémoire (ordre Fortran, celui de
-pandas) : chaque noyau parcourt un actif à la fois sur une plage contiguë. Chaque
-noyau parallèle existe aussi en variante série sans verrou de l'interpréteur
-(`backtest_lib/threads.py`), que les balayages utilisent pour répartir les
-combinaisons, et non plus les actifs, sur les cœurs.
+Par défaut un ordre est servi en entier, quelle que soit sa taille : le rendement est
+alors le même à 1 000 ou à 100 millions de capital.
 
-`result.orders`, `result.asset_value` et `result.sim` (tableaux numpy : positions,
-cash, ordres) donnent le détail. `metrics.summary` calcule toutes les métriques en
-une passe compilée ; les fonctions individuelles (`sharpe`, `max_drawdown`, etc.)
-restent la référence et sont comparées dans les tests. `run_sweep` passe par
-`simulate_returns`, qui ne conserve que la courbe de capital.
+```python
+from backtest_lib import BacktestConfig, run_backtest
+from backtest_lib.evaluation.capacity import capacity_curve, participation
 
-La CVaR compte dans la queue un rendement égal à la VaR à 1e-9 près : avec des
-stops, beaucoup de pertes sont identiques à un arrondi près.
+result = run_backtest(data, strategy, config)
+print(participation(result))   # 1. part du volume des barres prise par les ordres, par actif
 
-Deux écarts volontaires. Le z-score (`research.stats.zscore`) vaut NaN sur une
-fenêtre constante, alors que pandas y laisse parfois un 0 dû à l'arrondi. Un trade
-encore ouvert sur un actif sans dernière cotation est valorisé au dernier prix connu
-(vectorbt le laisse à NaN).
+sized = BacktestConfig(init_cash=10_000, max_participation=0.05,
+                       market_impact=1.0, impact_window=168)
+print(capacity_curve(data, strategy, sized, [1e3, 1e4, 1e5, 1e6]))   # 2. rendement selon le capital
+```
 
-Un ordre de moins de 1e-8 unité est rejeté, comme dans vectorbt. Dans un compte
-partagé, les ventes passent avant les achats ; si le cash ne suffit pas à tous les
-achats, ils sont servis du plus petit au plus gros et le dernier est partiel.
+1. Lire `participation(result)` : c'est le premier diagnostic, disponible sur tout run.
+2. Rejouer la stratégie à plusieurs capitaux avec un plafond de participation et un
+   impact de marché. Le coefficient d'impact est une hypothèse à calibrer, pas une mesure.
 
-### Mesures contre vectorbt
+Détail du modèle : [docs/simulation.md](docs/simulation.md#capacité-et-impact-de-marché).
 
-`benchmarks/bench_vs_vectorbt.py` donne les mêmes entrées aux deux moteurs, vérifie
-qu'ils passent le même nombre d'ordres et finissent au même capital, puis les
-chronomètre à chaud. Sur 36 symboles × 24 000 barres 1 h (Apple M5 Pro, 15 cœurs),
-des signaux ou des poids jusqu'aux ordres exécutés :
+### 5. Vérifier une modification avant de la commiter
 
-| Mode | Ordres | Noyau | vectorbt | Facteur |
-|---|---|---|---|---|
-| Signaux long, comptes indépendants | 41 322 | 0,9 ms | 29 ms | ×32 |
-| Signaux long/short | 83 300 | 1,2 ms | 27 ms | ×23 |
-| Signaux long/short avec stops | 102 571 | 1,3 ms | 30 ms | ×23 |
-| Signaux, compte partagé | 83 300 | 6,8 ms | 66 ms | ×10 |
-| Poids cibles, rééquilibrage périodique | 10 056 | 2,2 ms | 64 ms | ×29 |
-| Poids cibles, un ordre par actif à chaque barre (sans frais) | 863 100 | 25 ms | 72 ms | ×3 |
+1. Lancer toute la suite :
 
-Avec la courbe de capital, l'écart va de ×7 à ×65, car vectorbt la reconstruit à
-part. Le noyau reste devant sur 5 × 2 000, 400 × 5 000 et 36 × 240 000 barres (de ×3
-à ×39 sur la simulation). De bout en bout (`benchmarks/bench_full_native.py`), un run
-avec résumé et tableau par actif prend 6,6 ms et un balayage de 12, 48 ou 192
-combinaisons 10, 29 ou 103 ms, contre 129 ms et 1,8, 6,9 ou 27 s pour vectorbt appelé
-directement avec quatre métriques. Ces écarts tiennent en bonne partie aux 15 cœurs :
-sur un seul, l'avance sur la simulation va de ×3 à ×26 (×4 à ×6 pour les signaux en
-comptes indépendants).
+   ```bash
+   uv run --locked --group research pytest -q
+   ```
 
-### Mesures des autres modules
+2. Passer Ruff sur la bibliothèque et les tests :
 
-`benchmarks/bench_general.py` mesure le reste sur le même panel, à chaud
-(`benchmarks/results/general.json`).
+   ```bash
+   uv run --locked ruff check src/backtest_lib tests
+   ```
 
-| Simulation seule | Ordres | Noyau rapide | Moteur d'ordres |
-|---|---|---|---|
+   `broker` est du code plus ancien, laissé tel quel : ne pas le reformater au passage.
+
+3. Après un changement du noyau, vérifier qu'il passe toujours les mêmes ordres que vectorbt :
+
+   ```bash
+   uv run --locked python benchmarks/bench_vs_vectorbt.py
+   ```
+
+   Le script s'arrête si les deux moteurs ne passent pas le même nombre d'ordres ou ne
+   finissent pas au même capital.
+
+4. Mettre à jour ce README et le guide concerné dans `docs/` si une API ou un
+   comportement documenté a changé.
+
+Les règles complètes (causalité des indicateurs, égalité entre moteurs, runs jamais
+réécrits) sont dans [AGENTS.md](AGENTS.md).
+
+### 6. Refaire les benchmarks
+
+Les mesures sont enregistrées dans `benchmarks/results/` ; le rapport et le graphique
+se régénèrent à partir de ces fichiers, sans rien saisir à la main.
+
+1. Mesurer `backtest_lib` et vectorbt (plusieurs minutes) :
+
+   ```bash
+   uv run --locked --group research python benchmarks/bench_full_native.py benchmarks/results/native.json /tmp/bench
+   ```
+
+2. Mesurer les autres modules (moteur d'ordres, indicateurs, balayages, carnet) :
+
+   ```bash
+   uv run --locked --group research python benchmarks/bench_general.py benchmarks/results/general.json
+   ```
+
+3. Mesurer manifoldbt, dans un environnement séparé où il est installé : ce n'est pas
+   une dépendance du projet.
+
+   ```bash
+   python benchmarks/bench_full_mbt.py benchmarks/results/manifoldbt.json /tmp/bench
+   ```
+
+4. Régénérer le rapport PDF, puis le graphique de ce README :
+
+   ```bash
+   uv run --locked --group research python benchmarks/make_report.py benchmarks/results benchmarks/rapport_benchmark.pdf
+   ```
+
+   ```bash
+   uv run --locked --group research python benchmarks/make_readme_chart.py benchmarks/results docs/img/benchmark_echelle.png
+   ```
+
+5. Reporter dans ce README les chiffres qui ont changé.
+
+Fermer les autres programmes et empêcher la mise en veille pendant les mesures : une
+machine qui s'endort fausse les temps.
+
+## Benchmarks
+
+**Conditions.** Apple M5 Pro, 15 cœurs, Python 3.12, numba 0.68, pandas 3.0, vectorbt
+1.1.2, manifoldbt 0.36.1 (édition Community). Panel synthétique de 36 symboles × 24 000
+barres 1 h (marches aléatoires). Signal connu à la clôture, exécuté à l'ouverture
+suivante ; frais 10 bps, glissement 5 bps, 100 de capital par actif. Temps à chaud, en
+médiane, noyaux déjà compilés.
+
+![Un run complet selon la longueur du panel](docs/img/benchmark_echelle.png)
+
+### Simulation seule, contre vectorbt
+
+Les deux moteurs reçoivent les mêmes signaux ou les mêmes poids. Ils passent le même
+nombre d'ordres et finissent au même capital, sinon le script s'arrête.
+
+| Mode | Ordres | backtest_lib | vectorbt | Facteur |
+|---|---:|---:|---:|---:|
+| Signaux long, comptes indépendants | 41 322 | 0,9 ms | 29,9 ms | ×33 |
+| Signaux long/short | 83 300 | 1,1 ms | 27,9 ms | ×25 |
+| Signaux long/short avec stops | 102 571 | 1,3 ms | 31,6 ms | ×25 |
+| Signaux, compte partagé | 83 300 | 6,8 ms | 66,7 ms | ×10 |
+| Poids cibles, rééquilibrage périodique | 10 056 | 2,1 ms | 64,3 ms | ×31 |
+| Poids cibles, un ordre par actif à chaque barre | 863 100 | 24,4 ms | 76,6 ms | ×3 |
+
+Avec la courbe de capital et trois métriques, l'écart va de ×7 à ×48, car vectorbt les
+reconstruit à part.
+
+### Run complet
+
+Des prix en mémoire jusqu'aux métriques, indicateurs compris.
+
+| Mode | backtest_lib | manifoldbt | vectorbt |
+|---|---:|---:|---:|
+| Signaux long | 6,6 ms | 76,9 ms | 129 ms |
+| Signaux long/short | 7,4 ms | 71,2 ms | 125 ms |
+| Signaux long/short avec stops | 8,9 ms | 99,5 ms | 136 ms |
+| Poids en coupe, un ordre par actif à chaque barre | 61,0 ms | 168 ms | 255 ms |
+
+- **manifoldbt** : chaque run inclut 20 ms d'attente imposée par son édition gratuite.
+  Sans elle, `backtest_lib` reste 2,4 à 9 fois plus rapide selon le mode.
+- **vectorbt** : appelé directement, avec quatre métriques seulement.
+
+### Selon la taille du panel
+
+Run complet « signaux long », à chaud.
+
+| Panel | backtest_lib | manifoldbt | vectorbt |
+|---|---:|---:|---:|
+| 36 × 2 000 | 2,2 ms | 29,9 ms | 16,2 ms |
+| 36 × 8 000 | 3,4 ms | 45,1 ms | 47,6 ms |
+| 36 × 24 000 | 6,4 ms | 77,6 ms | 135 ms |
+| 36 × 80 000 | 16,2 ms | 161 ms | 503 ms |
+| 36 × 240 000 | 44,1 ms | 395 ms | 1,63 s |
+| 5 × 8 000 | 2,2 ms | 27,7 ms | 30,1 ms |
+| 150 × 8 000 | 8,1 ms | 112 ms | 123 ms |
+| 400 × 8 000 | 18,4 ms | 254 ms | 295 ms |
+
+### Balayage de paramètres
+
+| Combinaisons | backtest_lib | manifoldbt | vectorbt |
+|---:|---:|---:|---:|
+| 12 | 10 ms | 5,06 s | 1,75 s |
+| 48 | 29 ms | 5,15 s | 6,88 s |
+| 192 | 103 ms | 5,47 s | 27,4 s |
+
+Les cinq secondes de manifoldbt sont une attente de son édition gratuite, pas du
+calcul : un balayage d'une seule combinaison prend 5,03 s. Une mesure séparée, hors
+attente, lui donnait environ 0,36 s pour 192 combinaisons.
+
+`backtest_lib` répartit les combinaisons sur les cœurs : 192 combinaisons prennent
+103 ms sur 15 threads contre 277 ms sur un seul.
+
+### Démarrage à froid
+
+De l'import au premier résultat, dans un processus neuf.
+
+| | Imports | Premier run | Total |
+|---|---:|---:|---:|
+| manifoldbt | 0,77 s | 0,08 s | 0,88 s |
+| backtest_lib | 0,66 s | 0,74 s | 1,48 s |
+| vectorbt | 3,45 s | 1,49 s | 5,16 s |
+
+C'est la seule mesure où `backtest_lib` n'est pas premier.
+
+### Autres modules
+
+| Moteur d'ordres, simulation seule | Ordres | Noyau rapide | Moteur d'ordres |
+|---|---:|---:|---:|
 | Signaux long | 41 322 | 1,0 ms | 1,6 ms |
 | Signaux long/short | 24 737 | 1,2 ms | 2,0 ms |
-| Signaux long/short avec stops (règles de stop différentes) | 85 007 / 87 864 | 1,5 ms | 2,7 ms |
+| Signaux long/short avec stops | 85 007 et 87 864 | 1,5 ms | 2,7 ms |
 | Ordres limite valables 6 barres, stop et objectif | 14 466 | n/a | 6,0 ms |
 | Règle compilée avec sortie au temps | 41 738 | n/a | 1,7 ms |
 | Signaux, stop suiveur, emprunt, levier 2 | 73 855 | n/a | 3,4 ms |
 | Momentum en coupe, compte partagé à levier 1 | 17 438 | n/a | 65 ms |
 
-- **Moteur d'ordres** : sans stop, il passe exactement les ordres du noyau rapide. Le
-  compte partagé est son chemin lent : il n'est pas réparti sur les cœurs.
-- **Capacité** : mesure ponctuelle, hors de ce script. Avec un plafond réglé pour mordre
-  sur plus de la moitié des ordres, les signaux long passent de 1,5 à 5,0 ms (trois fois
-  plus d'exécutions, le reste étant reporté) ; avec l'impact pondéré par la volatilité,
-  8,0 ms. La construction de portefeuille complète (`PortfolioStrategy`, covariance
-  complète) ajoute environ 40 ms à la stratégie de base ; PBO, test de réalité, CPCV et
-  bootstrap prennent chacun moins de 0,1 s sur 192 combinaisons de 5 000 barres.
-- **Indicateurs** : de 2 à 32 fois plus rapides que leur équivalent pandas sur treize
-  indicateurs mesurés (moyenne mobile ×8, z-score ×30, médiane glissante ×32, RSI ×2).
-  `cs_rank`, qui délègue à pandas, est un peu plus lent que l'appel direct (×0,8).
-- **Balayages** : 192 combinaisons en 103 ms sur 15 threads contre 277 ms sur un seul
-  (119 contre 385 ms avec stops). Avec le moteur d'ordres en comptes indépendants, les
-  threads n'apportent rien (511 contre 568 ms) et le balayage reste par défaut sur un
-  thread, la simulation étant déjà répartie par actif.
-- **Carnet d'ordres** : 1 000 000 d'instantanés et 2 000 000 de transactions rejoués
-  avec un teneur de marché à 5 ms de latence en 0,74 s (réveil toutes les 100 ms,
-  6,0 millions d'événements, 354 000 exécutions) ou 0,23 s (réveil toutes les secondes).
+Sans stop, le moteur d'ordres passe exactement les ordres du noyau rapide. Avec stops,
+les deux moteurs n'appliquent pas la même règle, d'où deux nombres d'ordres. Le compte
+partagé est son chemin lent : il n'est pas réparti sur les cœurs.
 
-Le rapport complet, avec manifoldbt, la mise à l'échelle, les balayages et le
-démarrage à froid, est dans `benchmarks/rapport_benchmark.pdf`. Il se régénère
-avec `bench_full_native.py`, `bench_full_mbt.py` (dans un environnement séparé où
-manifoldbt est installé : ce n'est pas une dépendance du projet) puis
-`make_report.py`, qui lit les mesures de `benchmarks/results/`.
+| Indicateur | backtest_lib | pandas | Facteur |
+|---|---:|---:|---:|
+| `sma(20)` | 0,5 ms | 3,6 ms | ×8 |
+| `ema(20)` | 0,5 ms | 3,0 ms | ×6 |
+| `zscore(20)` | 0,4 ms | 12,1 ms | ×30 |
+| `rsi(14)` | 3,9 ms | 8,7 ms | ×2 |
+| `macd(12, 26, 9)` | 2,0 ms | 9,5 ms | ×5 |
+| `rolling_median(21)` | 3,7 ms | 120 ms | ×32 |
+| `rolling_corr(50)` | 2,0 ms | 30,2 ms | ×15 |
+| `cs_rank` | 10,1 ms | 7,9 ms | ×0,8 |
 
-La première exécution après une installation ou une modification de `kernel.py` ou
-d'`order_engine.py` compile le noyau (une dizaine de secondes) ; le résultat est mis en
-cache. Une règle `OrderRule` propre est compilée avec sa boucle à chaque nouveau
-processus (quelques secondes).
+Quatorze indicateurs sont mesurés ; les six autres vont de ×3 à ×29. `cs_rank` délègue
+à pandas et reste un peu plus lent que l'appel direct.
 
-Sur barres, l'impact de marché et l'exécution partielle ne sont pas modélisés ; le
-coût d'emprunt et le funding ne le sont que par le moteur d'ordres. Un résultat est
-une simulation historique, pas une performance attendue.
+**Carnet d'ordres.** 1 000 000 d'instantanés et 2 000 000 de transactions rejoués avec
+un teneur de marché à 5 ms de latence : 0,74 s avec un réveil toutes les 100 ms (6,0
+millions d'événements, 354 000 exécutions), 0,23 s avec un réveil par seconde.
 
-### Moteur d'ordres
+### Ce que ces mesures ne disent pas
 
-Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un
-signal, et viser un poids. `backtest_lib/order_engine.py` simule des ordres explicites,
-un ordre en attente par actif (un nouvel ordre remplace le précédent) :
+- **Le parallélisme compte pour beaucoup.** Sur un seul cœur, l'avance sur vectorbt en
+  simulation seule tombe entre ×3 et ×26, et entre ×4 et ×6 pour les signaux en comptes
+  indépendants.
+- **Même charge, pas mêmes fonctionnalités.** vectorbt et manifoldbt sont des moteurs
+  plus généraux. Le noyau rapide ne connaît que deux gestes : le signal tout-ou-rien et
+  le poids cible.
+- **Résultats comparables avec manifoldbt dans un seul mode.** Avec les poids cibles,
+  les trois moteurs donnent le même rendement (10,3313 %). Dans les modes à signaux,
+  manifoldbt tient un compte unique et ses rendements ne se comparent pas.
+- **Données synthétiques, une seule machine.** Ces temps mesurent le calcul, pas une
+  performance de marché. Sur une machine à peu de cœurs, l'écart se réduit.
+- **Mesures de manifoldbt plus anciennes.** Elles datent de la version 0.36.1 gratuite
+  et n'ont pas été refaites depuis les dernières optimisations de `backtest_lib`.
+- **Un écart de z-score sur le plus long panel.** À 36 × 240 000 barres, les deux
+  moteurs diffèrent de 28 ordres sur 406 000 : 52 signaux sur 8,6 millions séparent
+  notre z-score de celui de pandas, et le recalcul direct donne raison au nôtre.
 
-| | |
+Le rapport complet est dans [benchmarks/rapport_benchmark.pdf](benchmarks/rapport_benchmark.pdf).
+
+## Documentation
+
+| Guide | Contenu |
 |---|---|
-| Types | au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (`valid_for`). |
-| Tailles | `units`, `value`, `percent` du capital, ou cibles `target_units`, `target_value`, `target_percent`. |
-| Sorties attachées | stop-loss, take-profit et stop suiveur, par ordre ou par défaut depuis la configuration. |
-| Comptes | un par actif (`independent`) ou un seul (`shared`, les ordres qui réduisent passent avant ceux qui augmentent). |
-| Coûts | frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, impact de marché. |
-| Capacité | plafond de participation au volume de la barre, exécution partielle, reste reporté ou abandonné. |
-| Risque | levier maximal, vente à découvert interdite sur demande, liquidation quand le capital d'un compte tombe à zéro. |
-
-Une stratégie y accède de deux façons. `Orders` décrit les ordres par des matrices,
-comme des signaux :
-
-```python
-from backtest_lib import Orders, indicators as ind
-
-def generate(self, data):
-    creux = data.close <= ind.rolling_min(data.close, 48)
-    return Orders(
-        size=creux.astype(float).where(creux) * 0.5, size_type="target_percent",
-        limit=data.close * 0.99, valid_for=6,      # limite 1 % sous la clôture, 6 barres
-        sl_stop=0.03, tp_stop=0.04,
-    )
-```
-
-`OrderRule` passe une fonction compilée, appelée à la clôture de chaque barre pour
-chaque actif avec l'état de sa position : c'est la voie pour une règle qui dépend de
-la position en cours (sortie au temps, renforts, taille selon le capital).
-
-```python
-from numba import njit
-from backtest_lib import OrderRule, indicators as ind, order_engine as oe
-
-@njit
-def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, low, close, z):
-    if position == 0.0:
-        return oe.market(1.0, oe.TARGET_PERCENT) if z[i, col] < -2.0 else oe.no_order()
-    if held >= 24 or z[i, col] >= 0.0:           # `held` : barres depuis l'entrée
-        return oe.close_position()
-    return oe.no_order()
-
-def generate(self, data):
-    return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))
-```
-
-Règles d'exécution, différentes de celles du noyau rapide sur deux points signalés
-dans `result.assumptions()` :
-
-- un ordre au marché émis à la clôture de `t` s'exécute selon `execution` ; un ordre
-  limite ou stop est actif à partir de la barre `t+1` et testé sur son ouverture, son
-  haut et son bas. Une barre qui ouvre au-delà du prix sert l'ordre à l'ouverture ;
-- les stops attachés se calculent sur le **prix d'exécution de l'entrée** (et non sur
-  la clôture de la barre d'entrée) ; le stop-loss paie le glissement et les frais
-  taker, le take-profit les frais maker. Si une barre touche les deux, le stop-loss
-  est retenu ;
-- en compte partagé à levier 1, l'exposition brute ne dépasse pas le capital : un
-  portefeuille long/short à 100 % de chaque côté y est rogné, alors que le noyau
-  rapide finance les achats par le produit des ventes à découvert. Monter `leverage`
-  pour retrouver ce comportement. Les hypothèses d'un run en compte partagé sur le
-  noyau rapide le disent : `levier maximal : non plafonné`.
-
-`tests/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
-que le noyau rapide (donc que vectorbt) sur les stratégies à signaux, et en compte
-partagé quand le levier ne rogne rien ; chaque règle a son scénario calculé à la main.
-
-### Capacité et impact de marché
-
-Par défaut un ordre est servi en entier, quelle que soit sa taille : un backtest donne
-alors le même rendement à 1 000 ou à 100 millions de capital. Deux hypothèses rendent
-le résultat dépendant de la taille ; en fixer une sélectionne le moteur d'ordres.
-
-```python
-from backtest_lib import BacktestConfig, run_backtest
-from backtest_lib.capacity import capacity_curve, participation
-
-result = run_backtest(data, strategy, config)
-print(participation(result))   # part du volume des barres prise par les ordres, par actif
-
-sized = BacktestConfig(init_cash=10_000, max_participation=0.05,
-                       market_impact=1.0, impact_window=168)
-print(capacity_curve(data, strategy, sized, [1e3, 1e4, 1e5, 1e6]))
-```
-
-- **Plafond** (`max_participation`) : les exécutions d'un actif sur une barre ne
-  dépassent pas cette part de son volume. Le reste attend les barres suivantes
-  (`unfilled="carry"`) : une cible garde sa cible, une quantité devient le reste à
-  négocier, un ordre au marché reste au marché. Avec `unfilled="cancel"`, il est abandonné.
-- **Stops** : un stop-loss déclenché mais servi en partie laisse un ordre au marché
-  pour le reste, même si le prix repasse le niveau. Un take-profit servi en partie
-  attend que son niveau soit de nouveau touché.
-- **Impact** (`market_impact`) : les ordres au marché, les stops et les stop-loss
-  paient `m = market_impact x sqrt(quantité / volume)`, en plus du glissement. Avec
-  `impact_window`, `m` est multiplié par la volatilité des rendements par barre connue
-  à la barre précédente : c'est la loi usuelle `Y x sigma x sqrt(Q / V)`, avec `Y` de
-  l'ordre de 1. Les ordres limite et les take-profits ne paient pas d'impact mais
-  comptent dans le plafond.
-- **Barre sans volume** : elle ne sert aucun ordre dès qu'une des deux hypothèses est fixée.
-- **Hors modèle** : la liquidation d'un compte épuisé échappe au plafond et à l'impact.
-
-`participation(result)` se lit sur n'importe quel run, même sans plafond : c'est le
-premier diagnostic. `capacity_curve` rejoue la stratégie à plusieurs capitaux
-(`init_cash`, donc par actif en comptes séparés). Avec l'impact seul le rendement
-baisse quand le capital monte ; avec un plafond, un gros capital n'arrive plus à
-s'investir et son rendement tend vers zéro, ce qui se lit dans `mean_gross_exposure`.
-
-Le volume est celui des barres du panel, donc celui de la place dont elles viennent.
-Le coefficient d'impact est une hypothèse à calibrer, pas une mesure ; l'exécution
-reste au prix d'exécution de la barre, alors qu'un ordre réparti sur la barre serait
-servi autour de son prix moyen.
-
-## Stratégies
-
-Une stratégie est une dataclass : ses champs sont ses paramètres, `generate(data)`
-renvoie des `Signals` (entrées/sorties booléennes), des `Weights` (poids cibles), des
-`Orders` ou une `OrderRule` (voir le moteur d'ordres).
-La valeur à la ligne `t` est ce que l'on sait à la clôture de `t` ; la stratégie ne
-décale jamais ses sorties, c'est le moteur qui applique le délai d'exécution.
-
-| Stratégie | Sortie | Idée |
-|---|---|---|
-| `ZScoreReversion` | signaux | Retour à la moyenne du z-score du prix, long et short optionnel. Le long sort quand le z-score remonte à `exit`, le short quand il redescend à `-exit` : `allow_short` ne change pas la jambe longue. |
-| `LeadSpreadReversion` | signaux | Z-score du spread log(suiveur / lead), une seule jambe négociée. |
-| `MovingAverageCross` | signaux | Croisement de moyennes mobiles. |
-| `BollingerRocReversion` | signaux | Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short. |
-| `PairsSpread` | poids | Pairs trading deux jambes, hedge ratio glissant, Kalman ou statique. |
-| `CrossSectionalMomentum` | poids | Momentum en coupe transversale long/short, rééquilibré périodiquement. |
-| `PortfolioStrategy` | poids | Enveloppe : applique une construction de portefeuille à n'importe quelle stratégie ci-dessus (voir plus bas). |
-
-```python
-from dataclasses import dataclass
-from backtest_lib import MarketData, Signals, Strategy, indicators as ind
-
-@dataclass(frozen=True)
-class Breakout(Strategy):
-    window: int = 48
-
-    @property
-    def warmup(self) -> int:
-        return self.window + 1
-
-    def generate(self, data: MarketData) -> Signals:
-        canal = ind.donchian(data.high, data.low, self.window)
-        # le canal de la barre précédente : la barre courante ne se compare pas à elle-même
-        return Signals(
-            entries=data.close > canal.upper.shift(1),
-            exits=data.close < canal.lower.shift(1),
-        )
-```
-
-## Construction de portefeuille
-
-`backtest_lib/portfolio.py` sépare le signal du dimensionnement. `PortfolioStrategy`
-enveloppe une stratégie à signaux ou à poids et applique, dans cet ordre : poids tenus
-de la base, pondération en inverse de la volatilité, neutralité (dollar ou bêta),
-ciblage de volatilité, lissage, plafonds (par actif, net, brut).
-
-```python
-from backtest_lib import BacktestConfig, run_backtest, run_sweep
-from backtest_lib.portfolio import PortfolioStrategy
-from backtest_lib.strategies import CrossSectionalMomentum
-
-strategy = PortfolioStrategy(
-    CrossSectionalMomentum(lookback=48, top=0.25),
-    neutral="beta",              # bêta nul contre l'univers équipondéré
-    target_vol=0.30,             # volatilité annualisée visée
-    max_leverage=2.0, max_weight=0.4, max_gross=2.0,
-    risk_window=168, vol_band=0.1,
-)
-config = BacktestConfig(portfolio="shared", leverage=3.0)
-result = run_backtest(data, strategy, config)
-sweep = run_sweep(data, strategy, {"base__lookback": [24, 48, 96], "target_vol": [0.2, 0.3]}, config)
-```
-
-Les paramètres de la stratégie de base se lisent et se balaient avec le préfixe
-`base__`. Dans un fichier d'expérience, la base se déclare dans `[strategy.base]`.
-Les mêmes briques existent en fonctions sur des matrices de poids, toutes causales :
-`target_volatility`, `inverse_volatility`, `dollar_neutral`, `beta_neutral`,
-`cap_weights`, `cap_net`, `cap_gross`, `smooth_weights`, `signals_to_weights`.
-
-- **Risque estimé** : covariance des rendements par barre, exponentielle ou glissante,
-  moments non centrés. `covariance="diagonal"` ignore les corrélations : plus rapide,
-  mais la volatilité réalisée s'écarte alors de la cible.
-- **Actif sans historique** : poids nul tant que son risque ou son bêta n'est pas estimable.
-- **Levier** : le noyau rapide ne plafonne pas l'exposition brute, il rogne seulement
-  par le cash. Pour simuler un ciblage avec levier, fixer `BacktestConfig(leverage=L)`
-  avec `L` nettement au-dessus de `max_leverage` et de `max_gross` : au plafond, des
-  ordres ne sont pas servis et le portefeuille perd sa couverture.
-- **Entre deux rééquilibrages** : plafonds et neutralité portent sur les consignes
-  émises, pas sur les poids qui dérivent avec les prix.
-- **Rotation** : `rebalance="every_bar"` avec un ciblage de volatilité émet des ordres à
-  chaque barre ; `vol_band` ou `rebalance_tolerance` la limitent.
-
-## Indicateurs
-
-`backtest_lib.indicators` fournit 76 indicateurs compilés. Chacun prend des `Series`
-ou des `DataFrame` (lignes = barres, colonnes = symboles) et renvoie le même format ;
-les indicateurs à plusieurs sorties renvoient un tuple nommé (`bollinger(...).upper`).
-
-| Famille | Fonctions |
-|---|---|
-| Moyennes | `sma`, `ema`, `rma` (Wilder), `wma`, `dema`, `tema`, `hma`, `kama`, `vwma`, `rolling_median` |
-| Dispersion et canaux | `rolling_std`, `rolling_var`, `zscore`, `bollinger`, `keltner`, `donchian`, `true_range`, `atr`, `natr`, `ulcer_index` |
-| Momentum et oscillateurs | `roc`, `momentum`, `rsi`, `stochastic`, `stoch_rsi`, `macd`, `ppo`, `cci`, `williams_r`, `adx`, `aroon`, `trix`, `tsi`, `cmo`, `ultimate_oscillator`, `efficiency_ratio` |
-| Volume | `obv`, `rolling_vwap`, `mfi`, `cmf`, `ad_line`, `chaikin_oscillator`, `force_index` |
-| Volatilité | `realized_vol`, `parkinson`, `garman_klass`, `rogers_satchell`, `yang_zhang` |
-| Statistiques glissantes | `rolling_sum`, `rolling_mean`, `rolling_min`, `rolling_max`, `rolling_argmax`, `rolling_argmin`, `rolling_corr`, `rolling_cov`, `rolling_beta`, `rolling_skew`, `rolling_kurt`, `rolling_rank`, `rolling_quantile`, `rolling_mad`, `rolling_slope`, `rolling_r2`, `ewm_std`, `returns`, `log_returns`, `drawdown` |
-| Coupe transversale | `cs_rank`, `cs_zscore`, `cs_demean`, `cs_scale`, `cs_winsorize` |
-| Signaux | `crossover`, `crossunder`, `bars_since` |
-
-Conventions, vérifiées par `tests/test_indicators.py` sur tout le registre
-`indicators.INDICATORS` :
-
-- **causalité** : la valeur à la ligne `t` n'utilise que les barres jusqu'à `t`, et
-  rien n'est décalé. Tronquer l'entrée ne change aucune valeur passée ;
-- **fenêtres** : NaN tant que la fenêtre n'est pas pleine, et dès qu'elle contient un
-  NaN, comme `pandas.rolling` ;
-- **moyennes exponentielles** (`ema`, `rma`, et donc MACD, RSI, ATR, ADX) : première
-  valeur égale à la première observation, comme pandas avec `adjust=False`, et non
-  la moyenne simple de TA-Lib. Les premières barres diffèrent donc de TA-Lib ;
-- **fenêtre constante** : un rapport dont le dénominateur est une dispersion nulle
-  (z-score, %B, corrélation, stochastique, CCI) vaut NaN, là où pandas laisse un
-  résidu d'arrondi ;
-- `roc` est en pourcentage ; `cs_rank` va de 0 à 1 inclus.
-
-## Balayage et validation hors échantillon
-
-```python
-from backtest_lib import run_sweep, walk_forward
-
-grid = {"window": [12, 24, 48, 96], "entry": [1.5, 2.0, 2.5]}
-sweep = run_sweep(data, strategy, grid, config)
-print(sweep.ranked().head())
-print(sweep.best_params(), sweep.deflated_sharpe())
-
-wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
-print(wf.folds)      # paramètres retenus, métrique d'entraînement et de test par pli
-print(wf.summary())  # performance hors échantillon
-```
-
-Le meilleur résultat d'un balayage est biaisé par la sélection : `deflated_sharpe()`
-donne la probabilité que ce Sharpe soit réel compte tenu du nombre d'essais. Seul le
-walk-forward (paramètres choisis sur le passé, appliqués à la suite) mesure une
-performance hors échantillon.
-
-`backtest_lib/validation.py` mesure ce que vaut le meilleur d'un balayage, à partir
-des rendements par barre que le balayage conserve :
-
-```python
-from backtest_lib import run_backtest, validation as v
-
-pbo = v.probability_of_backtest_overfitting(sweep, n_blocks=16)
-print(pbo.summary())          # PBO, pente hors échantillon / en échantillon, probabilité de perte
-
-print(v.reality_check(sweep, method="spa").p_value)   # la meilleure combinaison bat-elle zéro ?
-
-cv = v.purged_cross_validation(data, strategy, grid, config, purge=48, n_groups=6, n_test_groups=2)
-print(cv.summary())           # plusieurs chemins hors échantillon, paramètres choisis hors test
-
-best = run_backtest(data, strategy.replace(**sweep.best_params()), config)
-print(v.bootstrap_backtest(best, n_boot=5000).table)  # intervalles de confiance des métriques
-```
-
-| Outil | Ce qu'il mesure | Limite |
-|---|---|---|
-| `probability_of_backtest_overfitting` | Fréquence à laquelle le meilleur en échantillon finit sous la médiane hors échantillon (CSCV). 0,5 : la sélection ne vaut pas mieux qu'un tirage au sort. | Mesure la stabilité du classement, pas une performance déployable. |
-| `reality_check` | p-valeur de « la meilleure combinaison ne bat pas le benchmark », corrigée du nombre d'essais (White, ou SPA de Hansen). | Porte sur le rendement moyen par barre, pas sur le Sharpe. |
-| `purged_cross_validation` | Paramètres choisis sur les blocs d'entraînement, mesure sur les blocs de test, avec purge et embargo (CPCV). | Chaque combinaison est simulée une fois sur toute la période : `purge` doit couvrir l'horizon de détention. |
-| `bootstrap_backtest`, `bootstrap_metrics` | Intervalles de confiance du Sharpe, du rendement annualisé, de la volatilité et du drawdown (bootstrap stationnaire par blocs). | Sur le meilleur d'un balayage, l'intervalle reste biaisé par la sélection. |
-| `metrics.minimum_track_record_length` | Nombre de barres nécessaire pour qu'un Sharpe soit significatif. | Infini si le Sharpe ne dépasse pas la référence. |
-
-Les combinaisons sont réparties sur un thread par cœur (`workers=` pour en changer),
-avec les mêmes résultats qu'en séquentiel. Une stratégie qui appelle ses propres
-noyaux numba `parallel=True` doit déclarer `thread_safe = False` : numba arrête le
-processus quand deux threads entrent ensemble dans un tel noyau. Par précaution, le
-balayage reste sur un thread s'il trouve un noyau parallèle dans le module de la
-stratégie, ainsi qu'avec `engine="vectorbt"`. Il y reste aussi, sauf `workers=`
-explicite, avec le moteur d'ordres en comptes indépendants, où les threads ne font
-rien gagner.
-
-## Carnet d'ordres
-
-`backtest_lib.lob` rejoue un carnet à profondeur fixe (instantanés L2) et le flux
-des transactions d'un symbole, et simule des ordres au niveau de la file d'attente.
-Les données sont à fournir (`BookData.from_frames`, `from_parquet`) : le
-`data_manager` ne télécharge pas d'historique de carnet. `synthetic_book` en
-fabrique un pour les tests ; il ne contient pas de sélection adverse et ne dit rien
-de la rentabilité d'une stratégie.
-
-```python
-from backtest_lib import BookConfig, BookData, lob, run_book
-
-data = BookData.from_frames(book, trades, symbol="BTC/USDT", tick_size=0.1)
-config = BookConfig(maker_fee=0.0, taker_fee=0.0004,
-                    entry_latency="5ms", cancel_latency="5ms", wake_interval="100ms")
-result = run_book(data, lob.market_maker(size=0.01, skew_ticks_per_unit=2.0), config)
-print(result.summary())       # PnL, frais, part maker, glissement des ordres au marché...
-print(result.assumptions())
-```
-
-| Règle | Modèle |
-|---|---|
-| Ordre exécutable à l'arrivée | Il consomme l'échelle opposée affichée, niveau par niveau, frais taker. La liquidité prise ne revient qu'à l'instantané suivant. `GTC`, `IOC`, `POST_ONLY`. |
-| Ordre qui repose | File devant lui : la taille affichée à son prix, plus nos ordres plus anciens au même prix. |
-| Transaction à notre prix | Elle brûle d'abord la file ; seul l'excédent nous sert, frais maker. Une transaction au travers de notre prix nous sert directement. |
-| Nouvel instantané | La file avance si la taille affichée a baissé, jamais ne recule. Si le prix opposé traverse strictement le nôtre, l'ordre est exécuté. |
-| Latence | Un ordre arrive `entry_latency` après son émission, une annulation `cancel_latency` après ; entre-temps l'ordre peut être servi. |
-
-Stratégies fournies : `market_maker`, `twap` (au marché ou passif) et
-`scheduled_orders`, qui rejoue contre le carnet les ordres d'une stratégie sur
-barres pour mesurer leur glissement réel. Une stratégie propre est une fonction
-`@njit` qui, à chaque réveil, lit le carnet et ses ordres vivants et écrit ses
-cotations cibles (`BookStrategy`). `run_book_sweep` balaie une grille en threads.
-
-Limites du modèle, rappelées par `assumptions()` : le carnet rejoué est exogène (nos
-ordres ne le déplacent pas et n'y figurent pas), la file au-delà de la profondeur
-visible vaut zéro (optimiste), pas d'ordres cachés ni de stops, un seul symbole,
-aucune limite de trésorerie ni marge, latence fixe.
-
-## Recherche de paires
-
-```python
-from backtest_lib.research import PairScanConfig, scan_pairs
-from backtest_lib.strategies import PairsSpread
-
-scan = scan_pairs(data.close, PairScanConfig(train_frac=0.6, min_abs_corr=0.5))
-top = scan[scan.eligible].head(5)                       # sélection sur l'entraînement seul
-test = data.between(scan.attrs["train_end"], None)      # période jamais vue
-strategy = PairsSpread(pairs=tuple(zip(top.y, top.x)), window=60, hedge_window=360)
-result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))
-```
-
-`scan_pairs` teste la cointégration (Engle-Granger sur log-prix), corrige les tests
-multiples et garde les paires exclues avec leur raison. `backtest_lib.research`
-expose aussi `half_life`, `hurst_exponent`, `variance_ratio`, `adf_pvalue`,
-`rolling_hedge_ratio` et `kalman_hedge_ratio`.
-
-Le skill `.agents/skills/quantitative-pairs-research/` garde son propre prototype
-(`analyze_pairs.py`, snapshots avec empreintes, rapport) ; son pont
-`run_library_backtest.py` utilise encore l'ancien moteur.
-
-## Sorties d'un run
-
-`backtests/runs/<date UTC>_<nom>_<empreinte>/` (hors Git) contient :
-
-- `manifest.json` : stratégie, paramètres, hypothèses, description et empreinte des données, symboles en échec, versions, révision Git ;
-- `summary.json`, `per_asset.csv`, `equity.csv`, `trades.csv`, `coverage.csv` ;
-- `report.md` et ses graphiques (capital contre benchmark, drawdown, distribution, rendements mensuels, Sharpe glissant, vues par actif) ;
-- `sweep.csv`, `sweep_summary.json`, `walk_forward_folds.csv`, `walk_forward_summary.json` si l'expérience les demande.
-
-L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes
-n'écrivent jamais au même endroit, et un dossier existant n'est jamais réécrit. Deux
-runs identiques lancés dans la même seconde reçoivent chacun leur dossier (suffixe
-`-2`, `-3`...).
-
-Un run s'écrit dans `<dossier>.partial` et ne prend son nom qu'une fois tous ses
-fichiers écrits, balayage et walk-forward compris : un dossier sans ce suffixe est
-complet, et un `.partial` qui traîne vient d'un processus interrompu. `backtest run`
-calcule tout avant d'écrire : si le balayage ou le walk-forward échoue, aucun dossier
-ne reste. Une grille vide, ou `[walk_forward]` sans `[sweep.grid]`, est refusée à la
-lecture du fichier. Le nom d'une expérience ne garde que lettres, chiffres, `.`, `-`
-et `_` dans le nom du dossier.
+| [docs/simulation.md](docs/simulation.md) | Hypothèses de simulation, funding, noyau rapide, moteur d'ordres, capacité et impact |
+| [docs/strategies.md](docs/strategies.md) | Stratégies fournies, construction de portefeuille, indicateurs, recherche de paires |
+| [docs/validation.md](docs/validation.md) | Balayage, walk-forward, surapprentissage, bootstrap |
+| [docs/carnet-ordres.md](docs/carnet-ordres.md) | Simulation au niveau de la file d'attente |
+| [docs/runs.md](docs/runs.md) | Fichier d'expérience, commandes, contenu d'un run |
+| [docs/broker.md](docs/broker.md) | Envoi d'ordres paper ou réels (Binance, IBKR, Saxo) |
+| [docs/doc.html](docs/doc.html) | Référence d'API complète |
+| [AGENTS.md](AGENTS.md) | Conventions du projet |
 
 ## Organisation du dépôt
 
-| Chemin | Rôle |
-|---|---|
-| `backtest_lib/` | Bibliothèque : `data`, `strategy`, `strategies/`, `indicators`, `engine`, `kernel` (noyau rapide), `order_engine` (ordres explicites), `capacity`, `portfolio`, `lob` (carnet d'ordres), `threads`, `metrics`, `sweep`, `walkforward`, `validation`, `research/`, `report`, `store`, `experiment`, `cli`. |
-| `experiments/` | Fichiers d'expérience TOML. |
-| `tests/` | Suite offline (données synthétiques, aucun réseau, aucun ordre). |
-| `broker/` | Exécution d'ordres paper ou réels, non reliée au backtest. |
-| `backtest_vectorbt.py`, `backtest_analysis.py`, `strategies/` | Ancien moteur, conservé pour les scripts et le skill existants. Un actif par processus, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période : préférer `backtest_lib`. |
-| `legacy/data_manager` | Ancienne copie archivée du gestionnaire de données ; ne pas l'importer. |
-
-`AGENTS.md` décrit les conventions pour les agents ; `doc.html` est la référence d'API.
-
-## Execution live (paper / real)
-
-Le package [`broker/`](broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
-
-- **`BinanceBroker`** (spot) via `ccxt` — testnet `binance.vision` quand `paper=True`
-- **`IBKRBroker`** via `ib_insync` — TWS / IB Gateway paper (port 7497 / 4002) quand `paper=True`
-- **`SaxoBroker`** via REST OpenAPI — endpoint `gateway.saxobank.com/sim/openapi` quand `paper=True`
-
-Les ordres, positions et balances sont normalises dans des dataclasses (`Order`, `Position`, `Balance`, `Fill`) et toutes les exceptions natives sont wrappees dans `BrokerError` et ses sous-classes (`AuthError`, `InsufficientFunds`, `InvalidOrder`, `OrderNotFound`, `SymbolNotFound`, `RateLimited`, `BrokerConnectionError`).
-
-Credentials via `.env` (voir `.env.example`) :
-
-```text
-BINANCE_API_KEY=...
-BINANCE_API_SECRET=...
-IBKR_HOST=127.0.0.1
-IBKR_PORT=7497
-IBKR_CLIENT_ID=
-SAXO_ACCESS_TOKEN=...
-SAXO_ACCOUNT_KEY=
+```
+backtest/
+├── src/
+│   ├── backtest_lib/        la bibliothèque
+│   │   ├── data.py          panel de marché (MarketData), chargement, funding
+│   │   ├── strategy.py      contrat d'une stratégie : Signals, Weights, Orders
+│   │   ├── indicators.py    indicateurs compilés
+│   │   ├── portfolio.py     construction de portefeuille
+│   │   ├── strategies/      stratégies fournies
+│   │   ├── simulation/      engine (run_backtest), kernel (noyau rapide),
+│   │   │                    order_engine (ordres explicites), lob (carnet d'ordres)
+│   │   ├── evaluation/      metrics, report, sweep, walkforward, validation, capacity
+│   │   ├── research/        recherche de paires : stats, hedge, pairs
+│   │   ├── runs/            experiment (fichier TOML), store (enregistrement des runs)
+│   │   ├── cli.py           commande `backtest`
+│   │   └── threads.py       noyaux numba par colonne et balayages en threads
+│   └── broker/              exécution d'ordres paper ou réels, non reliée au backtest
+├── tests/                   suite hors ligne, rangée comme la bibliothèque
+├── experiments/             fichiers d'expérience TOML
+├── benchmarks/              scripts de mesure, résultats et rapport PDF
+├── docs/                    guides, référence d'API et présentation
+├── examples/                démonstration du broker en paper
+└── .agents/skills/          skill d'acquisition de données (lien vers data_manager)
 ```
 
-Exemple minimal (testnet Binance) :
+Tout s'importe depuis la racine du paquet, quel que soit le sous-dossier :
+`from backtest_lib import run_backtest, metrics, validation, lob`. Les chemins complets
+(`backtest_lib.simulation.engine`, `backtest_lib.evaluation.sweep`...) ne servent que
+pour les fonctions internes.
 
-```python
-from broker import BinanceBroker, OrderSide, OrderType
+`data/`, `data_repo/` et `backtests/` sont des données et des sorties locales, hors de
+Git.
 
-bro = BinanceBroker(paper=True)              # lit .env
-bro.validate("BTC/USDT")
+## Limites
 
-mkt = bro.place_order("BTC/USDT", OrderSide.BUY, 0.001, OrderType.MARKET)
-print(bro.get_position("BTC/USDT"))
-
-lmt = bro.place_order("BTC/USDT", OrderSide.SELL, 0.001, OrderType.LIMIT, price=200_000)
-bro.cancel_order(lmt.id, symbol="BTC/USDT")
-
-print(bro.get_balance())
-```
-
-Voir [`examples/live_broker_demo.py`](examples/live_broker_demo.py).
-
-### Smart entry (marches illiquides)
-
-Pour entrer en position au meilleur prix possible sans rester pendu indefiniment, chaque broker expose `smart_buy` / `smart_sell` :
-
-```python
-bro.smart_buy("AAPL", 10, max_wait_s=10, steps=3, allow_market_fallback=True)
-```
-
-- **IBKR** : utilise le type d'ordre natif `MIDPRICE` (execution au mid NBBO ou mieux), puis fallback `MARKET` au bout de `max_wait_s` si pas rempli.
-- **Binance / Saxo** : *climbing limit* — lit le quote, poste un LIMIT au mid, grimpe en `steps` paliers vers l'ask (BUY) ou le bid (SELL), avec fallback `MARKET` final.
-
-Si `allow_market_fallback=False`, leve `InvalidOrder` si la quantite restante n'est pas remplie dans le temps imparti (utile pour ne jamais payer le spread complet).
-
-**Pre-market / after-hours IBKR** : passer `outside_rth=True` au `smart_buy`/`smart_sell`. Sur IBKR, ca bypass le MIDPRICE natif (qu'IBKR refuse hors RTH) et utilise le climb LIMIT generique avec le flag `outsideRth=True` propage a chaque ordre. Le fallback final devient LIMIT cross-spread au lieu de MARKET (que IBKR refuse aussi en extended hours). Sur Binance/Saxo, le flag est ignore (crypto 24/7 / pas d'equivalent direct OpenAPI Saxo V1).
-
-## Limites actuelles
+Un résultat est une simulation historique, pas une performance attendue.
 
 - sur barres, la capacité (plafond de volume, impact de marché), le coût d'emprunt et le funding ne sont pris en compte que par le moteur d'ordres, et seulement si on les renseigne ; par défaut un ordre est servi en entier ;
 - le coefficient d'impact est une hypothèse non calibrée, et le volume est celui de la seule place dont viennent les barres ;

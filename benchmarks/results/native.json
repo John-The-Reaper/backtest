@@ -453,34 +453,5 @@
     "processus_s": 5.163726806640625
    }
   ]
- },
- "ancien_moteur": [
-  {
-   "moteur": "ancien moteur TradingSimulator (lot, ProcessPool)",
-   "froid_s": 8.0094,
-   "chaud_s": 7.8651,
-   "ok": 36
-  },
-  {
-   "moteur": "ancien moteur TradingSimulator (sequentiel)",
-   "froid_s": 4.4776,
-   "chaud_s": 3.1685,
-   "rendement_moyen": -0.292436,
-   "s00": 0.154768,
-   "cles": [
-    "annualized_return",
-    "beta_underlying",
-    "equity_curve",
-    "final_value",
-    "max_drawdown",
-    "portfolio_path",
-    "sharpe_ratio",
-    "symbol",
-    "total_profit",
-    "total_return",
-    "trade_count",
-    "win_rate"
-   ]
-  }
- ]
+ }
 }

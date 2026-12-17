@@ -15,7 +15,6 @@ dependencies = [
     "matplotlib",
     "numpy",
     "numba",
-    "rich",
     "ib-insync",
     "requests",
     "python-dotenv",
@@ -24,12 +23,9 @@ dependencies = [
 [project.scripts]
 backtest = "backtest_lib.cli:main"
 
-[tool.setuptools]
-# Modules racine historiques, conservés pour les scripts et skills existants.
-py-modules = ["backtest_vectorbt", "backtest_analysis"]
-
 [tool.setuptools.packages.find]
-include = ["backtest_lib*", "broker*", "strategies*"]
+# backtest_lib (la bibliothèque) et broker (exécution d'ordres).
+where = ["src"]
 
 [tool.uv.sources]
 market-data-manager = { path = "../data_manager", editable = true }

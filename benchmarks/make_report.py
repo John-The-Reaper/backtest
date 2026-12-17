@@ -23,9 +23,9 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 # Une couleur par moteur, la même sur toutes les pages (palette catégorielle de référence).
-LIB, VBT, MBT, OLD = "#257de0", "#f47230", "#00b894", "#8a8a8a"
+LIB, VBT, MBT = "#257de0", "#f47230", "#00b894"
 INK, MUTED, RULE, SURFACE = "#191919", "#666666", "#e3e3e3", "#ffffff"
-NAMES = {LIB: "backtest_lib", VBT: "vectorbt", MBT: "manifoldbt", OLD: "ancien moteur"}
+NAMES = {LIB: "backtest_lib", VBT: "vectorbt", MBT: "manifoldbt"}
 WIDTH, HEIGHT = 8.27, 11.69  # A4, pouces
 LEFT, RIGHT = 0.085, 0.915
 
@@ -385,9 +385,6 @@ def build(results: Path, out: Path) -> None:
     ]
     sim = native["simulation"]
     sim_factors = [row["simulation"]["facteur"] for row in sim]
-    old = {
-        ("lot" if "lot" in row["moteur"] else "séquentiel"): row for row in native["ancien_moteur"]
-    }
     sweep12 = next(row for row in native["balayage"] if row["combinaisons"] == 12)
     mbt_sweep12 = next(
         row["chaud_ms"]
@@ -410,7 +407,7 @@ def build(results: Path, out: Path) -> None:
     report.put(
         LEFT,
         report.y,
-        f"backtest_lib (noyau numba), vectorbt {versions['vectorbt']}, manifoldbt {mbt['version']} et l'ancien moteur · {date.today().strftime('%d/%m/%Y')}",
+        f"backtest_lib (noyau numba), vectorbt {versions['vectorbt']} et manifoldbt {mbt['version']} · {date.today().strftime('%d/%m/%Y')}",
         size=9.5,
         color=MUTED,
         va="top",
@@ -457,9 +454,9 @@ def build(results: Path, out: Path) -> None:
     )
     report.bullet(
         "Run complet, des prix aux métriques",
-        f"{duration(base['backtest_lib']['chaud_ms'])} pour backtest_lib, {duration(base['vectorbt']['chaud_ms'])} pour vectorbt, "
-        f"{duration(mbt_modes['signaux long']['chaud_ms'])} pour manifoldbt (dont {duration(mbt_modes['signaux long']['attente_ms'])} "
-        f"d'attente de son édition gratuite) et {duration(old['séquentiel']['chaud_s'] * 1000)} pour l'ancien moteur.",
+        f"{duration(base['backtest_lib']['chaud_ms'])} pour backtest_lib, {duration(base['vectorbt']['chaud_ms'])} pour vectorbt "
+        f"et {duration(mbt_modes['signaux long']['chaud_ms'])} pour manifoldbt (dont {duration(mbt_modes['signaux long']['attente_ms'])} "
+        f"d'attente de son édition gratuite).",
     )
     mbt_one = next(
         row
@@ -605,25 +602,6 @@ def build(results: Path, out: Path) -> None:
             for m in modes
         ],
         [0.36, 0.14, 0.12, 0.14, 0.13, 0.11],
-    )
-    report.table(
-        ["Ancien moteur (TradingSimulator), signaux long", "Temps", "Rapport à backtest_lib"],
-        [
-            [
-                "Un actif après l'autre",
-                duration(old["séquentiel"]["chaud_s"] * 1000),
-                factor(old["séquentiel"]["chaud_s"] * 1000 / base["backtest_lib"]["chaud_ms"]),
-            ],
-            [
-                "Par lot, un processus par actif",
-                duration(old["lot"]["chaud_s"] * 1000),
-                factor(old["lot"]["chaud_s"] * 1000 / base["backtest_lib"]["chaud_ms"]),
-            ],
-        ],
-        [0.52, 0.2, 0.28],
-    )
-    report.note(
-        "L'ancien moteur est mesuré sans frais, avec le même glissement : les frais ne changent pas le nombre d'ordres de cette stratégie."
     )
     report.heading("Les résultats sont-ils les mêmes ?", size=12.5)
     weights = "poids en coupe à chaque barre"

@@ -1,4 +1,4 @@
-"""Mesures du rapport de benchmark : backtest_lib, vectorbt appelé directement, ancien moteur.
+"""Mesures du rapport de benchmark : backtest_lib et vectorbt appelé directement.
 
 Pendant de `bench_full_mbt.py` : mêmes panels synthétiques (`gen_data.make`), mêmes
 règles (signal connu à la clôture, exécuté à l'ouverture suivante, frais 10 bps,
@@ -372,20 +372,6 @@ if __name__ == "__main__":
             )
         results["démarrage"][engine] = runs[1:]  # le premier lancement remplit les caches disque
         print("démarrage", engine, [round(r["processus_s"], 2) for r in runs], flush=True)
-
-    old = subprocess.run(
-        [sys.executable, os.path.join(HERE, "bench_engines.py"), parquet, "old", "3"],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=os.path.dirname(HERE),
-    )
-    results["ancien_moteur"] = [
-        json.loads(line) for line in old.stdout.splitlines() if line.startswith("{")
-    ]
-    print(
-        "ancien moteur", [(r["moteur"], r["chaud_s"]) for r in results["ancien_moteur"]], flush=True
-    )
 
     with open(out_path, "w") as handle:
         json.dump(results, handle, indent=1, ensure_ascii=False, default=str)

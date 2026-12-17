@@ -1,5 +1,0 @@
-backtest_analysis
-backtest_lib
-backtest_vectorbt
-broker
-strategies

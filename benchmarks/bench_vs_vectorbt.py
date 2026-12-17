@@ -27,7 +27,7 @@ import pandas as pd
 from gen_data import make
 
 from backtest_lib import BacktestConfig, MarketData, metrics
-from backtest_lib.engine import simulate, simulate_vectorbt
+from backtest_lib.simulation.engine import simulate, simulate_vectorbt
 from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
 from backtest_lib.strategy import Strategy, Weights
 
