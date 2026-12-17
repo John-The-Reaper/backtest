@@ -12,7 +12,7 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 
 | Paramètre | Défaut | Sens |
 |---|---|---|
-| `execution` | `next_open` | Signal connu à la clôture de `t`, exécuté à l'ouverture de `t+1`. `next_close` : clôture de `t+1`. `same_close` : même barre (optimiste, comportement de l'ancien moteur). |
+| `execution` | `next_open` | Signal connu à la clôture de `t`, exécuté à l'ouverture de `t+1`. `next_close` : clôture de `t+1`. `same_close` : même barre (optimiste). |
 | `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
 | `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
 | `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |

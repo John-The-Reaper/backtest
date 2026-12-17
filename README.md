@@ -10,7 +10,7 @@ que l'on peut retracer.
 | **Run complet** | indicateurs, simulation et métriques en 6,6 ms |
 | **Balayage** | 192 combinaisons de paramètres en 103 ms |
 | **Contenu** | 7 stratégies, 76 indicateurs compilés, moteur d'ordres, carnet d'ordres, validation |
-| **Tests** | 1 001 tests hors ligne, sans réseau ni ordre réel |
+| **Tests** | 1 000 tests hors ligne, sans réseau ni ordre réel |
 
 Mesures sur un Apple M5 Pro à 15 cœurs ; le détail et les réserves sont dans
 [Benchmarks](#benchmarks).
@@ -70,7 +70,7 @@ Mesures sur un Apple M5 Pro à 15 cœurs ; le détail et les réserves sont dans
    uv run --locked --group research pytest -q
    ```
 
-   Résultat attendu : `1001 passed, 6 skipped`. Le premier lancement compile les noyaux
+   Résultat attendu : `1000 passed, 6 skipped`. Le premier lancement compile les noyaux
    numba et prend environ quatre minutes ; les suivants, un peu plus d'une minute.
 
 Python 3.12 et `uv.lock` fixent l'environnement. Le groupe `research` ajoute statsmodels
@@ -248,8 +248,7 @@ Détail du modèle : [docs/simulation.md](docs/simulation.md#capacité-et-impact
    uv run --locked ruff check src/backtest_lib tests
    ```
 
-   `broker` et `legacy_engine` sont du code plus ancien, laissé tel quel : ne pas les
-   reformater au passage.
+   `broker` est du code plus ancien, laissé tel quel : ne pas le reformater au passage.
 
 3. Après un changement du noyau, vérifier qu'il passe toujours les mêmes ordres que vectorbt :
 
@@ -271,7 +270,7 @@ réécrits) sont dans [AGENTS.md](AGENTS.md).
 Les mesures sont enregistrées dans `benchmarks/results/` ; le rapport et le graphique
 se régénèrent à partir de ces fichiers, sans rien saisir à la main.
 
-1. Mesurer `backtest_lib`, vectorbt et l'ancien moteur (plusieurs minutes) :
+1. Mesurer `backtest_lib` et vectorbt (plusieurs minutes) :
 
    ```bash
    uv run --locked --group research python benchmarks/bench_full_native.py benchmarks/results/native.json /tmp/bench
@@ -346,7 +345,6 @@ Des prix en mémoire jusqu'aux métriques, indicateurs compris.
 - **manifoldbt** : chaque run inclut 20 ms d'attente imposée par son édition gratuite.
   Sans elle, `backtest_lib` reste 2,4 à 9 fois plus rapide selon le mode.
 - **vectorbt** : appelé directement, avec quatre métriques seulement.
-- **Ancien moteur** : 3,2 s pour le premier mode, un actif après l'autre.
 
 ### Selon la taille du panel
 
@@ -476,14 +474,13 @@ backtest/
 │   │   ├── runs/            experiment (fichier TOML), store (enregistrement des runs)
 │   │   ├── cli.py           commande `backtest`
 │   │   └── threads.py       noyaux numba par colonne et balayages en threads
-│   ├── broker/              exécution d'ordres paper ou réels, non reliée au backtest
-│   └── legacy_engine/       ancien moteur, gardé pour le skill de recherche de paires
+│   └── broker/              exécution d'ordres paper ou réels, non reliée au backtest
 ├── tests/                   suite hors ligne, rangée comme la bibliothèque
 ├── experiments/             fichiers d'expérience TOML
 ├── benchmarks/              scripts de mesure, résultats et rapport PDF
 ├── docs/                    guides, référence d'API et présentation
 ├── examples/                démonstration du broker en paper
-└── .agents/skills/          skills d'acquisition de données et de recherche de paires
+└── .agents/skills/          skill d'acquisition de données (lien vers data_manager)
 ```
 
 Tout s'importe depuis la racine du paquet, quel que soit le sous-dossier :
@@ -492,8 +489,7 @@ Tout s'importe depuis la racine du paquet, quel que soit le sous-dossier :
 pour les fonctions internes.
 
 `data/`, `data_repo/` et `backtests/` sont des données et des sorties locales, hors de
-Git. `legacy_engine` simule un actif par processus, exécute le signal sur la barre qui
-le produit, et son cache ne distingue ni paramètres ni période : préférer `backtest_lib`.
+Git.
 
 ## Limites
 

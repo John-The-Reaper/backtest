@@ -15,7 +15,6 @@ dependencies = [
     "matplotlib",
     "numpy",
     "numba",
-    "rich",
     "ib-insync",
     "requests",
     "python-dotenv",
@@ -25,8 +24,7 @@ dependencies = [
 backtest = "backtest_lib.cli:main"
 
 [tool.setuptools.packages.find]
-# backtest_lib (la bibliothèque), broker (exécution d'ordres) et legacy_engine
-# (ancien moteur, gardé pour le skill de recherche de paires).
+# backtest_lib (la bibliothèque) et broker (exécution d'ordres).
 where = ["src"]
 
 [tool.uv.sources]

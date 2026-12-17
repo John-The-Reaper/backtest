@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -91,40 +90,17 @@ def test_round_trip_accounting_with_costs(data):
     assert result.equity.iloc[-1] == pytest.approx(result.asset_equity.iloc[-1].sum())
 
 
-def test_same_close_matches_legacy_simulator(tmp_path, frames):
-    """Le nouveau moteur reproduit l'ancien `TradingSimulator` à hypothèses égales."""
-    from legacy_engine.simulator import TradingSimulator
-    from legacy_engine.strategies import ZScorePairsStrategy
-
+def test_the_lead_of_a_spread_strategy_opens_no_account(frames):
+    """Le lead sert au signal mais n'est pas négocié : pas de capital oisif qui diluerait le rendement."""
     lead = "A0/USD"
-    params = {
-        "window": 12,
-        "z_score_entry": 1.5,
-        "z_score_exit": 0.0,
-        "z_score_stop": 0.0,
-        "btc_filter_window": 24,
-        "capital_initial": 100.0,
-        "fees": 0.001,
-        "slippage_base": 0.0005,
-        "timeframe": "1h",
-    }
-    legacy = TradingSimulator(
-        config=SimpleNamespace(PORTFOLIO_DIR=str(tmp_path)), strategy=ZScorePairsStrategy(lead)
-    )
     data = MarketData.from_frames(frames, "1h")
-    config = BacktestConfig(init_cash=100.0, fees=0.001, slippage=0.0005, execution="same_close")
+    config = BacktestConfig(init_cash=100.0, fees=0.001, slippage=0.0005)
     strategy = LeadSpreadReversion(lead=lead, window=12, entry=1.5, exit=0.0, lead_filter_window=24)
     result = run_backtest(data, strategy, config)
     assert result.untraded == [lead]
-    for symbol in ["A1/USD", "A2/USD", "A3/USD"]:
-        old = legacy.run_simulation(
-            symbol, {symbol: frames[symbol], lead: frames[lead]}, params=params, reload=True
-        )["portfolio_data"]
-        assert result.asset_equity[symbol].iloc[-1] == pytest.approx(old["final_value"], rel=1e-9)
-        assert (result.trades["symbol"] == symbol).sum() == old["trade_count"]
-    # le lead n'ouvre pas de compte : pas de capital oisif qui diluerait le rendement
     assert lead not in result.asset_equity.columns and lead not in result.per_asset().index
     assert result.equity.iloc[0] == pytest.approx(300.0)
+    assert len(result.trades) > 0 and lead not in set(result.trades["symbol"])
 
 
 def test_delay_costs_something_versus_same_bar(data):

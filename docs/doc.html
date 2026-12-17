@@ -493,22 +493,9 @@
   <a href="#bl-research" class="method">research (paires)</a>
   <a href="#bl-run" class="method">Expériences &amp; CLI</a>
 
-  <div class="nav-section">TradingSimulator (historique)</div>
-  <a href="#ts">Vue d'ensemble</a>
-  <a href="#ts-init" class="method">__init__</a>
-  <a href="#ts-run" class="method">run_simulation</a>
-  <a href="#ts-batch" class="method">run_batch_simulations</a>
-  <a href="#ts-export" class="method">export_results_to_json</a>
-
-  <div class="nav-section">BacktestAnalyzer (historique)</div>
-  <a href="#ba">Vue d'ensemble</a>
-  <a href="#ba-init" class="method">__init__</a>
-  <a href="#ba-run" class="method">run</a>
-
   <div class="nav-section">Exemples</div>
   <a href="#ex-quickstart">Quickstart complet</a>
   <a href="#ex-df">Structure des DataFrames</a>
-  <a href="#ex-strategy">Écrire une stratégie</a>
 </nav>
 
 <!-- ──────────── MAIN ──────────── -->
@@ -532,8 +519,7 @@ pip install -e "/home/faucheur/code/data_manager[all]"
 
 <span class="cm"># Import dans n'importe quel script</span>
 <span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, CCXTProvider, YFinanceProvider
-<span class="kw">from</span> legacy_engine.simulator <span class="kw">import</span> TradingSimulator
-<span class="kw">from</span> legacy_engine.analysis <span class="kw">import</span> BacktestAnalyzer</code></pre>
+<span class="kw">from</span> backtest_lib <span class="kw">import</span> BacktestConfig, MarketData, run_backtest</code></pre>
 
   <div class="note">
     <strong>Mode éditable (<code>-e</code>)</strong>
@@ -1451,14 +1437,13 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
       <strong>un seul appel d'un noyau numba compilé</strong> sur des matrices larges (lignes = barres, colonnes = symboles),
       sans pool de processus ni cache de portefeuilles. Le noyau reproduit les règles de vectorbt, qui reste le moteur
       de référence des tests. Un moteur d'ordres général (limite, stop, stop suiveur, levier, funding), un simulateur sur
-      carnet d'ordres et une bibliothèque de 76 indicateurs compilés complètent le noyau. Elle remplace <a href="#ts">TradingSimulator</a> et
-      <a href="#ba">BacktestAnalyzer</a>, conservés pour les scripts existants.
+      carnet d'ordres et une bibliothèque de 76 indicateurs compilés complètent le noyau.
     </p>
   </div>
   <div class="note"><strong>Convention temporelle</strong>
   Une stratégie renvoie, à la ligne <code>t</code>, ce qui est connu à la clôture de la barre <code>t</code>, et ne décale
   jamais ses sorties. Le moteur applique seul le délai d'exécution : <code>next_open</code> (défaut, ouverture de
-  <code>t+1</code>), <code>next_close</code>, ou <code>same_close</code> (même barre, optimiste, comportement de l'ancien moteur).</div>
+  <code>t+1</code>), <code>next_close</code>, ou <code>same_close</code> (même barre, optimiste).</div>
 
   <h3 id="bl-data">MarketData</h3>
   <div class="method-card"><div class="method-body">
@@ -1789,259 +1774,33 @@ uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml        #
     Avec <code>trade_from</code>, <code>summary()</code> et <code>per_asset()</code> ne comptent que les barres à partir de cette date.</p>
   </div></div>
 
-  <!-- ══════════════════════════════════════════════ TRADING SIMULATOR -->
-  <h2 id="ts">TradingSimulator</h2>
-  <div class="class-block">
-    <div class="class-title">class TradingSimulator</div>
-    <div class="class-import">from legacy_engine.simulator import TradingSimulator</div>
-    <p class="class-desc">
-      <strong>Moteur historique</strong>, conservé pour les scripts existants ; préférer <a href="#bl">backtest_lib</a>
-      (un actif par processus ici, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période).
-      Moteur de backtest basé sur <strong>vectorbt</strong>. Encapsule la construction du portefeuille,
-      le calcul des métriques de performance (Sharpe, drawdown, beta, win rate…) et l'export des résultats.
-      Conçu pour fonctionner avec un objet <code>strategy</code> qui expose les méthodes <code>prepare_data</code>
-      et <code>generate_signals</code>.
-    </p>
-  </div>
-
-  <!-- __init__ -->
-  <h3 id="ts-init">__init__</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        <span class="fn-name">TradingSimulator</span>(<span class="param-name">config</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">strategy</span><span class="op">=</span><span class="param-default">None</span>)
-      </div>
-    </div>
-    <div class="method-body">
-      <p class="method-desc">
-        Initialise le simulateur. Les portfolios sérialisés (fichiers <code>.pkl</code>) sont stockés dans
-        <code>config.PORTFOLIO_DIR</code> (défaut : <code>backtests/portfolios/</code>).
-      </p>
-      <table>
-        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
-        <tr>
-          <td>config <span class="optional">optionnel</span></td><td>object</td>
-          <td>
-            Objet de configuration. Doit exposer :
-            <ul style="margin-top:6px">
-              <li><code>PORTFOLIO_DIR: str</code> — dossier de sauvegarde des portfolios</li>
-              <li><code>default_params: dict</code> — paramètres par défaut (voir ci-dessous)</li>
-            </ul>
-          </td>
-          <td><code>None</code></td>
-        </tr>
-        <tr>
-          <td>strategy <span class="optional">optionnel</span></td><td>object</td>
-          <td>Objet stratégie. Doit exposer <code>name</code>, <code>prepare_data()</code> et <code>generate_signals()</code>. Voir <a href="#ex-strategy">Écrire une stratégie</a>.</td>
-          <td><code>None</code></td>
-        </tr>
-      </table>
-
-      <h4>Structure de default_params</h4>
-      <pre><code>params <span class="op">=</span> {
-    <span class="str">"capital_initial"</span>: <span class="nb">10_000.0</span>,   <span class="cm"># Capital de départ en USD</span>
-    <span class="str">"fees"</span>:            <span class="nb">0.001</span>,        <span class="cm"># Frais par trade (0.1%)</span>
-    <span class="str">"slippage_base"</span>:   <span class="nb">0.0</span>,          <span class="cm"># Slippage par trade</span>
-    <span class="str">"timeframe"</span>:       <span class="str">"1h"</span>,         <span class="cm"># Utilisé pour annualiser les métriques</span>
-}</code></pre>
-    </div>
-  </div>
-
-  <!-- run_simulation -->
-  <h3 id="ts-run">run_simulation</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        ts.<span class="fn-name">run_simulation</span>(<span class="param-name">symbol</span><span class="param-type">: str</span>, <span class="param-name">data_dict</span><span class="param-type">: dict</span>, <span class="param-name">params</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">reload</span><span class="op">=</span><span class="param-default">False</span>) <span class="op">→</span> <span class="param-type">dict</span>
-      </div>
-    </div>
-    <div class="method-body">
-      <p class="method-desc">
-        Lance la simulation pour un seul symbole. Si un fichier <code>.pkl</code> existe déjà pour ce symbole/stratégie
-        et que <code>reload=False</code>, le portfolio est rechargé depuis le disque sans recalcul.
-      </p>
-      <table>
-        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
-        <tr><td>symbol <span class="required">requis</span></td><td>str</td><td>Paire de trading, ex : <code>"BTC/USDT"</code>.</td><td>—</td></tr>
-        <tr><td>data_dict <span class="required">requis</span></td><td>dict</td><td>Dictionnaire <code>{symbol: DataFrame}</code> retourné par <code>DataManager</code>.</td><td>—</td></tr>
-        <tr><td>params <span class="optional">optionnel</span></td><td>dict</td><td>Remplace <code>config.default_params</code>. Voir la structure ci-dessus.</td><td><code>None</code></td></tr>
-        <tr><td>reload <span class="optional">optionnel</span></td><td>bool</td><td>Si <code>True</code>, force le recalcul même si un <code>.pkl</code> existe.</td><td><code>False</code></td></tr>
-      </table>
-      <div class="returns">
-        <div class="returns-label">Retourne</div>
-        <code>{"symbol": str, "portfolio_data": dict}</code> où <code>portfolio_data</code> contient :
-        <ul style="margin-top:8px">
-          <li><code>final_value</code>, <code>total_profit</code>, <code>total_return</code></li>
-          <li><code>annualized_return</code>, <code>sharpe_ratio</code>, <code>beta_underlying</code></li>
-          <li><code>max_drawdown</code>, <code>win_rate</code>, <code>trade_count</code></li>
-          <li><code>equity_curve</code> : <code>pd.Series</code> de la valeur du portefeuille dans le temps</li>
-          <li><code>portfolio_path</code> : chemin du fichier <code>.pkl</code> sauvegardé</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-
-  <!-- run_batch_simulations -->
-  <h3 id="ts-batch">run_batch_simulations</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        ts.<span class="fn-name">run_batch_simulations</span>(<span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">data_dict</span><span class="param-type">: dict</span>, <span class="param-name">params</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">reload</span><span class="op">=</span><span class="param-default">False</span>) <span class="op">→</span> <span class="param-type">Tuple[dict, dict]</span>
-      </div>
-    </div>
-    <div class="method-body">
-      <p class="method-desc">
-        Lance les simulations en parallèle sur tous les symboles via <code>ProcessPoolExecutor</code> (18 workers hardcodés).
-        Les erreurs par symbole sont catchées et loggées sans interrompre le batch.
-      </p>
-      <div class="warn-box">
-        <strong>Attention — ProcessPoolExecutor</strong>
-        Le code de la stratégie et du config doit être <em>picklable</em> (pas de lambdas, pas de closures non sérialisables).
-        Ce point d'entrée est conçu pour des runs sur un grand nombre de symboles (20+).
-      </div>
-      <div class="returns">
-        <div class="returns-label">Retourne</div>
-        <code>(results, portfolios_data)</code> — deux dicts avec le symbole comme clé.
-        <code>portfolios_data</code> est directement passable à <code>export_results_to_json</code>.
-      </div>
-      <pre><code>results, portfolios_data <span class="op">=</span> ts.run_batch_simulations(
-    symbols, data_dict, params<span class="op">=</span>params, reload<span class="op">=</span><span class="nb">False</span>
-)
-ts.export_results_to_json(portfolios_data, symbols)</code></pre>
-    </div>
-  </div>
-
-  <!-- export_results_to_json -->
-  <h3 id="ts-export">export_results_to_json</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        ts.<span class="fn-name">export_results_to_json</span>(<span class="param-name">portfolios_data</span><span class="param-type">: dict</span>, <span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">output_path</span><span class="op">=</span><span class="str">"backtests/results/results.json"</span>)
-      </div>
-    </div>
-    <div class="method-body">
-      <p class="method-desc">
-        Sérialise les résultats en JSON et exporte les equity curves en CSV.
-        Le JSON généré est le fichier d'entrée attendu par <code>BacktestAnalyzer</code>.
-      </p>
-      <table>
-        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
-        <tr><td>output_path <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de sortie. Un fichier <code>*_equity_curves.csv</code> est automatiquement créé au même endroit.</td><td><code>"backtests/results/results.json"</code></td></tr>
-      </table>
-      <div class="tip">
-        <strong>Lien avec BacktestAnalyzer</strong>
-        Le JSON produit doit être passé à <code>BacktestAnalyzer(summary_path=...)</code> pour générer le rapport complet.
-      </div>
-    </div>
-  </div>
-
-  <hr />
-
-  <!-- ══════════════════════════════════════════════ BACKTEST ANALYZER -->
-  <h2 id="ba">BacktestAnalyzer</h2>
-  <div class="class-block">
-    <div class="class-title">class BacktestAnalyzer</div>
-    <div class="class-import">from legacy_engine.analysis import BacktestAnalyzer</div>
-    <p class="class-desc">
-      Analyse complète d'un backtest à partir du JSON produit par <code>TradingSimulator.export_results_to_json</code>.
-      Génère : rapport console formaté, CSV, JSON de stats globales, et 6 graphiques matplotlib (PNG).
-    </p>
-  </div>
-
-  <!-- __init__ -->
-  <h3 id="ba-init">__init__</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        <span class="fn-name">BacktestAnalyzer</span>(<span class="param-name">summary_path</span><span class="op">=</span><span class="str">"backtests/results/backtest_zscore_summary.json"</span>, <span class="param-name">graphs_dir</span><span class="op">=</span><span class="str">"backtests/results/graphs"</span>, <span class="param-name">out_csv</span><span class="op">=</span><span class="str">"backtests/results/backtest_analysis.csv"</span>, <span class="param-name">out_json</span><span class="op">=</span><span class="str">"backtests/results/backtest_analysis_global.json"</span>)
-      </div>
-    </div>
-    <div class="method-body">
-      <table>
-        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
-        <tr><td>summary_path <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de résultats bruts (produit par <code>export_results_to_json</code>). L'analyzer cherche aussi un fichier <code>*_equity_curves.csv</code> au même endroit.</td><td>voir ci-dessus</td></tr>
-        <tr><td>graphs_dir <span class="optional">optionnel</span></td><td>str</td><td>Dossier de destination des graphiques PNG.</td><td>voir ci-dessus</td></tr>
-        <tr><td>out_csv <span class="optional">optionnel</span></td><td>str</td><td>Chemin du CSV d'analyse par asset.</td><td>voir ci-dessus</td></tr>
-        <tr><td>out_json <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de statistiques globales.</td><td>voir ci-dessus</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- run -->
-  <h3 id="ba-run">run</h3>
-  <div class="method-card">
-    <div class="method-header">
-      <div class="method-sig">
-        analyzer.<span class="fn-name">run</span>() <span class="op">→</span> <span class="param-type">Dict[str, Any]</span>
-      </div>
-    </div>
-    <div class="method-body">
-      <p class="method-desc">Point d'entrée principal. Exécute dans l'ordre :</p>
-      <ol style="margin: 10px 0 14px 20px; font-size: 13.5px; color: var(--text-dim);">
-        <li>Chargement du JSON de résultats</li>
-        <li>Construction du tableau de métriques par asset</li>
-        <li>Chargement ou reconstruction des equity curves (depuis le CSV ou les fichiers <code>.pkl</code>)</li>
-        <li>Calcul des statistiques globales</li>
-        <li>Affichage du rapport console</li>
-        <li>Export CSV et JSON</li>
-        <li>Génération des 6 graphiques PNG</li>
-      </ol>
-
-      <h4>Graphiques générés</h4>
-      <table>
-        <tr><th>Fichier</th><th>Description</th></tr>
-        <tr><td>rendement_par_asset.png</td><td>Bar chart horizontal des rendements (vert/rouge)</td></tr>
-        <tr><td>sharpe_vs_drawdown.png</td><td>Scatter Sharpe ratio vs Max Drawdown, coloré par rendement</td></tr>
-        <tr><td>winrate_vs_trades.png</td><td>Scatter Win Rate vs nombre de trades</td></tr>
-        <tr><td>distribution_rendements.png</td><td>Histogramme de la distribution des rendements</td></tr>
-        <tr><td>heatmap_metriques.png</td><td>Heatmap normalisée des métriques clés par asset</td></tr>
-        <tr><td>equity_curves_individual.png</td><td>Equity curves individuelles normalisées (si disponibles)</td></tr>
-      </table>
-
-      <div class="returns">
-        <div class="returns-label">Retourne</div>
-        <code>Dict[str, Any]</code> — statistiques globales (rendement moyen, Sharpe médian, assets profitables…).
-        Retourne <code>{}</code> si aucun résultat à analyser.
-      </div>
-    </div>
-  </div>
-
   <hr />
 
   <!-- ══════════════════════════════════════════════ EXEMPLES -->
   <h2 id="ex-quickstart">Quickstart complet</h2>
 
-  <pre><code><span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, CCXTProvider
-<span class="kw">from</span> legacy_engine.simulator <span class="kw">import</span> TradingSimulator
-<span class="kw">from</span> legacy_engine.analysis <span class="kw">import</span> BacktestAnalyzer
+  <pre><code>from data_manager import CCXTProvider, DataManager
+from backtest_lib import BacktestConfig, MarketData, run_backtest, save_run
+from backtest_lib.strategies import LeadSpreadReversion
 
-<span class="cm"># 1. Télécharger les données</span>
-dm <span class="op">=</span> DataManager(CCXTProvider(<span class="str">"binance"</span>), data_dir<span class="op">=</span><span class="str">"./data"</span>)
-symbols <span class="op">=</span> [<span class="str">"BTC/USDT"</span>, <span class="str">"ETH/USDT"</span>, <span class="str">"SOL/USDT"</span>]
-data_dict <span class="op">=</span> dm.get_many(symbols, <span class="str">"1h"</span>, <span class="str">"3mois"</span>, max_workers<span class="op">=</span><span class="nb">3</span>)
+# 1. Charger le panel (réseau requis)
+manager = DataManager(CCXTProvider("binance"), data_dir="data")
+data = MarketData.from_manager(
+    manager, ["BTC/USDT", "ETH/USDT", "SOL/USDT"], "1h", "2022-03-28", "2024-12-31"
+)
+print(data.failures)      # symboles en échec, jamais passés sous silence
+print(data.coverage())    # trous, doublons, volumes nuls, rendements extrêmes
 
-<span class="cm"># 2. Configurer la simulation</span>
-<span class="kw">class</span> <span class="cls">Config</span>:
-    PORTFOLIO_DIR <span class="op">=</span> <span class="str">"backtests/portfolios"</span>
-    default_params <span class="op">=</span> {
-        <span class="str">"capital_initial"</span>: <span class="nb">10_000</span>,
-        <span class="str">"fees"</span>: <span class="nb">0.001</span>,
-        <span class="str">"slippage_base"</span>: <span class="nb">0.0</span>,
-        <span class="str">"timeframe"</span>: <span class="str">"1h"</span>,
-    }
+# 2. Simuler, avec des hypothèses explicites
+strategy = LeadSpreadReversion(lead="BTC/USDT", window=12, entry=2.0, stop=4.0)
+config = BacktestConfig(init_cash=100.0, fees=0.001, slippage=0.0005, execution="next_open")
+result = run_backtest(data, strategy, config)
 
-ts <span class="op">=</span> TradingSimulator(config<span class="op">=</span>Config(), strategy<span class="op">=</span>my_strategy)
-
-<span class="cm"># 3. Lancer le backtest</span>
-results, portfolios_data <span class="op">=</span> ts.run_batch_simulations(symbols, data_dict)
-
-<span class="cm"># 4. Exporter les résultats</span>
-output <span class="op">=</span> <span class="str">"backtests/results/results.json"</span>
-ts.export_results_to_json(portfolios_data, symbols, output_path<span class="op">=</span>output)
-
-<span class="cm"># 5. Analyser et générer les graphiques</span>
-analyzer <span class="op">=</span> BacktestAnalyzer(summary_path<span class="op">=</span>output)
-stats <span class="op">=</span> analyzer.run()</code></pre>
+# 3. Lire et enregistrer
+print(result.summary())
+print(result.per_asset())
+print(result.assumptions())
+save_run(result)          # backtests/runs/&lt;date&gt;_&lt;stratégie&gt;_&lt;empreinte&gt;/</code></pre>
 
   <!-- ══ Structure DataFrame ══ -->
   <h2 id="ex-df">Structure des DataFrames OHLCV</h2>
@@ -2090,67 +1849,6 @@ df_2024 <span class="op">=</span> df[<span class="str">"2024-01-01"</span>:<span
 
 <span class="cm"># Vérifier le timezone</span>
 <span class="nb">print</span>(df.index.tz)  <span class="cm"># UTC</span></code></pre>
-
-  <!-- ══ Écrire une stratégie ══ -->
-  <h2 id="ex-strategy">Écrire une stratégie compatible</h2>
-
-  <p>
-    <code>TradingSimulator</code> délègue la préparation des données et la génération des signaux à
-    un objet <code>strategy</code>. Celui-ci doit implémenter deux méthodes :
-  </p>
-
-  <h3>Interface attendue</h3>
-  <pre><code><span class="kw">class</span> <span class="cls">MyStrategy</span>:
-    name <span class="op">=</span> <span class="str">"MyStrategy"</span>  <span class="cm"># Utilisé pour nommer les fichiers .pkl</span>
-
-    <span class="kw">def</span> <span class="fn">prepare_data</span>(<span class="cls">self</span>, data_dict: <span class="nb">dict</span>, symbol: <span class="nb">str</span>):
-        <span class="str">"""
-        Prépare et enrichit le DataFrame pour un symbole donné.
-
-        Paramètres :
-          data_dict : dict {symbol: DataFrame} retourné par DataManager
-          symbol    : paire courante ex "BTC/USDT"
-
-        Doit retourner : (data, asset_name)
-          data       : pd.DataFrame avec au moins une colonne nommée asset_name
-          asset_name : str, nom de la colonne prix (ex "BTC")
-        """</span>
-        df <span class="op">=</span> data_dict[symbol].copy()
-        asset_name <span class="op">=</span> symbol.split(<span class="str">"/"</span>)[<span class="nb">0</span>]
-        df[asset_name] <span class="op">=</span> df[<span class="str">"close"</span>]
-        <span class="kw">return</span> df, asset_name
-
-    <span class="kw">def</span> <span class="fn">generate_signals</span>(<span class="cls">self</span>, data: pd.DataFrame, asset_name: <span class="nb">str</span>, params: <span class="nb">dict</span>):
-        <span class="str">"""
-        Génère les signaux d'entrée/sortie.
-
-        Doit retourner un tuple de 3 ou 5 éléments :
-          (data, entries, exits)                              — long only
-          (data, entries, exits, short_entries, short_exits)  — long + short
-
-        entries / exits : pd.Series ou pd.DataFrame de booléens,
-                          indexés comme data.
-        """</span>
-        close <span class="op">=</span> data[asset_name]
-        sma20 <span class="op">=</span> close.rolling(<span class="nb">20</span>).mean()
-        sma50 <span class="op">=</span> close.rolling(<span class="nb">50</span>).mean()
-
-        entries <span class="op">=</span> (sma20 <span class="op">&gt;</span> sma50) <span class="op">&</span> (sma20.shift(<span class="nb">1</span>) <span class="op">&lt;=</span> sma50.shift(<span class="nb">1</span>))
-        exits   <span class="op">=</span> (sma20 <span class="op">&lt;</span> sma50) <span class="op">&</span> (sma20.shift(<span class="nb">1</span>) <span class="op">&gt;=</span> sma50.shift(<span class="nb">1</span>))
-
-        <span class="kw">return</span> data, entries, exits</code></pre>
-
-  <div class="note">
-    <strong>Convention de nommage des colonnes</strong>
-    Le simulateur cherche une colonne dont le nom est <code>asset_name</code> (ex : <code>"BTC"</code>) dans le DataFrame.
-    Si elle est absente, il replie sur <code>"close"</code>. Assure-toi que <code>prepare_data</code> crée cette colonne.
-  </div>
-
-  <div class="note">
-    <strong>Signaux booléens</strong>
-    <code>entries</code> et <code>exits</code> peuvent être des <code>pd.Series</code>, <code>pd.DataFrame</code> ou des arrays numpy.
-    La méthode interne <code>_to_bool_frame</code> les normalise automatiquement.
-  </div>
 
 </main>
 </body>

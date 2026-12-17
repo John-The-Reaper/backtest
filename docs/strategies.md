@@ -133,7 +133,3 @@ result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))
 multiples et garde les paires exclues avec leur raison. `backtest_lib.research`
 expose aussi `half_life`, `hurst_exponent`, `variance_ratio`, `adf_pvalue`,
 `rolling_hedge_ratio` et `kalman_hedge_ratio`.
-
-Le skill `.agents/skills/quantitative-pairs-research/` garde son propre prototype
-(`analyze_pairs.py`, snapshots avec empreintes, rapport) ; son pont
-`run_library_backtest.py` utilise encore l'ancien moteur.

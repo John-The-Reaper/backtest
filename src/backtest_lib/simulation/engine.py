@@ -2,14 +2,13 @@
 
 Deux modes de portefeuille :
 
-- `independent` : un compte séparé par actif, doté chacun de `init_cash`. C'est
-  l'équivalent de l'ancien `TradingSimulator`, sans pool de processus.
+- `independent` : un compte séparé par actif, doté chacun de `init_cash`.
 - `shared` : un seul compte, cash partagé entre les actifs. Obligatoire pour les
   stratégies à poids cibles (paires deux jambes, long/short, cross-section).
 
 Le délai d'exécution est appliqué ici et nulle part ailleurs : un signal connu à la
 clôture de `t` est exécuté à l'ouverture ou à la clôture de `t+1`, sauf en
-`same_close` (hypothèse optimiste, conservée pour comparer avec l'historique).
+`same_close` (hypothèse optimiste : le signal est exécuté sur la barre qui le produit).
 
 Deux moteurs produisent les mêmes ordres (`tests/simulation/test_kernel.py`) : `native`, le
 noyau numba de `backtest_lib.simulation.kernel` (défaut), et `vectorbt`, la référence, à
