@@ -14,7 +14,7 @@ from data_manager.providers.base import Provider
 from run_library_backtest import NextCloseStrategy, replay
 from test_research import config
 
-from strategies.zscore_simple import ZScoreSimpleStrategy
+from legacy_engine.strategies.zscore_simple import ZScoreSimpleStrategy
 
 
 class OfflineProvider(Provider):

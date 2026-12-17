@@ -24,12 +24,10 @@ dependencies = [
 [project.scripts]
 backtest = "backtest_lib.cli:main"
 
-[tool.setuptools]
-# Modules racine historiques, conservés pour les scripts et skills existants.
-py-modules = ["backtest_vectorbt", "backtest_analysis"]
-
 [tool.setuptools.packages.find]
-include = ["backtest_lib*", "broker*", "strategies*"]
+# backtest_lib (la bibliothèque), broker (exécution d'ordres) et legacy_engine
+# (ancien moteur, gardé pour le skill de recherche de paires).
+where = ["src"]
 
 [tool.uv.sources]
 market-data-manager = { path = "../data_manager", editable = true }

@@ -35,7 +35,7 @@ from bench_full_native import CASH, FEES, SLIPPAGE, grid, native_modes, panel
 from backtest_lib import BacktestConfig, lob, run_backtest, run_sweep, threads
 from backtest_lib import indicators as ind
 from backtest_lib import order_engine as oe
-from backtest_lib.engine import simulate
+from backtest_lib.simulation.engine import simulate
 from backtest_lib.strategies import CrossSectionalMomentum
 from backtest_lib.strategy import OrderRule, Orders, Strategy
 

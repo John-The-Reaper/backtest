@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 
 from backtest_lib import BacktestConfig, MarketData, Strategy, Weights, run_backtest, run_sweep
-from backtest_lib.experiment import Experiment, run_experiment
+from backtest_lib.evaluation.sweep import sweep_workers
+from backtest_lib.evaluation.walkforward import walk_forward
 from backtest_lib.portfolio import (
     PortfolioStrategy,
     asset_betas,
@@ -28,9 +29,8 @@ from backtest_lib.portfolio import (
     smooth_weights,
     target_volatility,
 )
+from backtest_lib.runs.experiment import Experiment, run_experiment
 from backtest_lib.strategies import CrossSectionalMomentum, LeadSpreadReversion, ZScoreReversion
-from backtest_lib.sweep import sweep_workers
-from backtest_lib.walkforward import walk_forward
 
 PPY = 24 * 365.0
 LATE = "A5/USD"

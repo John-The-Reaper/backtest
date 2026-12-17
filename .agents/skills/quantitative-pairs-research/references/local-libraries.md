@@ -6,7 +6,7 @@ Local : `~/code/data_manager` et `~/code/backtest`. VPS : mêmes chemins relatif
 sous le home de `debian`. Le nom de distribution est `market-data-manager`,
 l'import est `data_manager`. Backtest le référence en editable via uv.
 Les deux skills sont accessibles depuis les deux projets par liens symboliques.
-Le code source des données est data_manager ; ne pas importer `legacy/`.
+Le code source des données est data_manager.
 
 Depuis backtest :
 
@@ -36,7 +36,7 @@ l'acquisition commune. Aucune connexion broker n'est nécessaire au smoke test.
 
 ## Simulation avec le moteur existant
 
-Les quatre classes existantes sont dans `strategies/`. Le wrapper prend un
+Les quatre classes existantes sont dans `src/legacy_engine/strategies/`. Le wrapper prend un
 snapshot produit par `acquire_prices.py` et une configuration JSON explicite :
 
 ```json

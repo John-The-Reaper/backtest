@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from backtest_vectorbt import TradingSimulator
-from strategies import (
+from legacy_engine.simulator import TradingSimulator
+from legacy_engine.strategies import (
     MovingAverageStrategy,
     PairsTradingStrategy,
     ZScorePairsStrategy,

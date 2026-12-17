@@ -131,8 +131,8 @@ if __name__ == "__main__":
         report("nouveau moteur - balayage 12 combinaisons", t)
 
     elif which == "old":
-        from backtest_vectorbt import TradingSimulator
-        from strategies.zscore_simple import ZScoreSimpleStrategy
+        from legacy_engine.simulator import TradingSimulator
+        from legacy_engine.strategies.zscore_simple import ZScoreSimpleStrategy
 
         params = {
             "window": W,

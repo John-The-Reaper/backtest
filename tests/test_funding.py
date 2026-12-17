@@ -14,7 +14,7 @@ from data_manager.providers.base import Provider
 
 from backtest_lib import BacktestConfig, MarketData, run_backtest
 from backtest_lib.data import funding_per_bar
-from backtest_lib.experiment import Experiment
+from backtest_lib.runs.experiment import Experiment
 from backtest_lib.strategy import Orders, Strategy
 
 HOUR = pd.Timedelta("1h")

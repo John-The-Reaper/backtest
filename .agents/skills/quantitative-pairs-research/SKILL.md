@@ -129,7 +129,7 @@ Inspecter tout remplissage de valeurs dans l'analyseur avant usage décisionnel.
 
 - Inspecter `git status` avant de modifier ; préserver les changements concurrents.
 - Garder acquisition et normalisation dans data_manager ; recherche/stratégies
-  dans backtest. Ne pas importer la copie sous `legacy/`.
+  dans backtest.
 - Rapporter coverage, prix ajustés, fuseau, trous, split train/test, coûts, timing,
   benchmark adapté, limites et reproductibilité. Ne pas inventer de résultats.
 - Ne pas sélectionner sur des informations futures, remplir silencieusement des

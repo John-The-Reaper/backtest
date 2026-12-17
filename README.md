@@ -25,7 +25,7 @@ uv run --locked --group research pytest -q
 
 Python 3.12 et `uv.lock` fixent l'environnement. `market-data-manager` est installé
 en editable depuis `../data_manager` : le chemin affiché doit pointer dans ce dossier
-voisin, jamais dans `legacy/`. Le groupe `research` ajoute statsmodels (tests de
+voisin. Le groupe `research` ajoute statsmodels (tests de
 cointégration) ; sans lui, `uv sync --locked` suffit pour simuler.
 
 ## Démarrage rapide
@@ -65,8 +65,7 @@ uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml
 uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
 ```
 
-`python backtest_zscore_crypto.py` lance cette même expérience (réseau requis pour
-télécharger les données manquantes).
+Cette expérience télécharge les données manquantes : réseau requis.
 
 ## Hypothèses de simulation
 
@@ -81,7 +80,7 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 | `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
 | `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
 | `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. Avec le moteur d'ordres, la règle change : voir plus bas. |
-| `engine` | `native` | Noyau numba de `backtest_lib/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
+| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
 | `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
 
 Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
@@ -132,7 +131,7 @@ panel sont ceux du spot : la base entre les deux n'est pas modélisée.
 Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
 reproduit les règles de vectorbt : entrée avec tout le cash, sortie de toute la
 position, retournement sur signal opposé, poids cibles sur un compte à cash partagé
-avec les ventes avant les achats. `tests/test_kernel.py` vérifie que les ordres, le
+avec les ventes avant les achats. `tests/simulation/test_kernel.py` vérifie que les ordres, le
 capital, les trades et les métriques sont ceux de vectorbt pour chaque stratégie du
 registre, avec ou sans cotations manquantes, stops compris. vectorbt n'est plus importé au
 démarrage ; `result.portfolio` le charge à la demande et rejoue la simulation pour
@@ -141,7 +140,7 @@ un audit.
 Les matrices sont rangées colonne par colonne en mémoire (ordre Fortran, celui de
 pandas) : chaque noyau parcourt un actif à la fois sur une plage contiguë. Chaque
 noyau parallèle existe aussi en variante série sans verrou de l'interpréteur
-(`backtest_lib/threads.py`), que les balayages utilisent pour répartir les
+(`src/backtest_lib/threads.py`), que les balayages utilisent pour répartir les
 combinaisons, et non plus les actifs, sur les cœurs.
 
 `result.orders`, `result.asset_value` et `result.sim` (tableaux numpy : positions,
@@ -239,7 +238,7 @@ une simulation historique, pas une performance attendue.
 ### Moteur d'ordres
 
 Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un
-signal, et viser un poids. `backtest_lib/order_engine.py` simule des ordres explicites,
+signal, et viser un poids. `src/backtest_lib/simulation/order_engine.py` simule des ordres explicites,
 un ordre en attente par actif (un nouvel ordre remplace le précédent) :
 
 | | |
@@ -303,7 +302,7 @@ dans `result.assumptions()` :
   pour retrouver ce comportement. Les hypothèses d'un run en compte partagé sur le
   noyau rapide le disent : `levier maximal : non plafonné`.
 
-`tests/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
+`tests/simulation/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
 que le noyau rapide (donc que vectorbt) sur les stratégies à signaux, et en compte
 partagé quand le levier ne rogne rien ; chaque règle a son scénario calculé à la main.
 
@@ -315,7 +314,7 @@ le résultat dépendant de la taille ; en fixer une sélectionne le moteur d'ord
 
 ```python
 from backtest_lib import BacktestConfig, run_backtest
-from backtest_lib.capacity import capacity_curve, participation
+from backtest_lib.evaluation.capacity import capacity_curve, participation
 
 result = run_backtest(data, strategy, config)
 print(participation(result))   # part du volume des barres prise par les ordres, par actif
@@ -393,7 +392,7 @@ class Breakout(Strategy):
 
 ## Construction de portefeuille
 
-`backtest_lib/portfolio.py` sépare le signal du dimensionnement. `PortfolioStrategy`
+`src/backtest_lib/portfolio.py` sépare le signal du dimensionnement. `PortfolioStrategy`
 enveloppe une stratégie à signaux ou à poids et applique, dans cet ordre : poids tenus
 de la base, pondération en inverse de la volatilité, neutralité (dollar ou bêta),
 ciblage de volatilité, lissage, plafonds (par actif, net, brut).
@@ -486,7 +485,7 @@ donne la probabilité que ce Sharpe soit réel compte tenu du nombre d'essais. S
 walk-forward (paramètres choisis sur le passé, appliqués à la suite) mesure une
 performance hors échantillon.
 
-`backtest_lib/validation.py` mesure ce que vaut le meilleur d'un balayage, à partir
+`src/backtest_lib/evaluation/validation.py` mesure ce que vaut le meilleur d'un balayage, à partir
 des rendements par barre que le balayage conserve :
 
 ```python
@@ -523,7 +522,7 @@ rien gagner.
 
 ## Carnet d'ordres
 
-`backtest_lib.lob` rejoue un carnet à profondeur fixe (instantanés L2) et le flux
+`backtest_lib.simulation.lob` rejoue un carnet à profondeur fixe (instantanés L2) et le flux
 des transactions d'un symbole, et simule des ordres au niveau de la file d'attente.
 Les données sont à fournir (`BookData.from_frames`, `from_parquet`) : le
 `data_manager` ne télécharge pas d'historique de carnet. `synthetic_book` en
@@ -606,20 +605,46 @@ et `_` dans le nom du dossier.
 
 ## Organisation du dépôt
 
-| Chemin | Rôle |
-|---|---|
-| `backtest_lib/` | Bibliothèque : `data`, `strategy`, `strategies/`, `indicators`, `engine`, `kernel` (noyau rapide), `order_engine` (ordres explicites), `capacity`, `portfolio`, `lob` (carnet d'ordres), `threads`, `metrics`, `sweep`, `walkforward`, `validation`, `research/`, `report`, `store`, `experiment`, `cli`. |
-| `experiments/` | Fichiers d'expérience TOML. |
-| `tests/` | Suite offline (données synthétiques, aucun réseau, aucun ordre). |
-| `broker/` | Exécution d'ordres paper ou réels, non reliée au backtest. |
-| `backtest_vectorbt.py`, `backtest_analysis.py`, `strategies/` | Ancien moteur, conservé pour les scripts et le skill existants. Un actif par processus, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période : préférer `backtest_lib`. |
-| `legacy/data_manager` | Ancienne copie archivée du gestionnaire de données ; ne pas l'importer. |
+```
+backtest/
+├── src/
+│   ├── backtest_lib/        la bibliothèque
+│   │   ├── data.py          panel de marché (MarketData), chargement, funding
+│   │   ├── strategy.py      contrat d'une stratégie : Signals, Weights, Orders
+│   │   ├── indicators.py    indicateurs compilés
+│   │   ├── portfolio.py     construction de portefeuille
+│   │   ├── strategies/      stratégies fournies
+│   │   ├── simulation/      engine (run_backtest), kernel (noyau rapide),
+│   │   │                    order_engine (ordres explicites), lob (carnet d'ordres)
+│   │   ├── evaluation/      metrics, report, sweep, walkforward, validation, capacity
+│   │   ├── research/        recherche de paires : stats, hedge, pairs
+│   │   ├── runs/            experiment (fichier TOML), store (enregistrement des runs)
+│   │   ├── cli.py           commande `backtest`
+│   │   └── threads.py       noyaux numba par colonne et balayages en threads
+│   ├── broker/              exécution d'ordres paper ou réels, non reliée au backtest
+│   └── legacy_engine/       ancien moteur, gardé pour le skill de recherche de paires
+├── tests/                   suite offline, rangée comme la bibliothèque
+├── experiments/             fichiers d'expérience TOML
+├── benchmarks/              scripts de mesure, résultats et rapport PDF
+├── docs/                    référence d'API (doc.html) et présentation
+├── examples/                démonstration du broker en paper
+└── .agents/skills/          skills d'acquisition de données et de recherche de paires
+```
 
-`AGENTS.md` décrit les conventions pour les agents ; `doc.html` est la référence d'API.
+Tout s'importe depuis la racine du paquet, quel que soit le sous-dossier :
+`from backtest_lib import run_backtest, metrics, validation, lob`. Les chemins complets
+(`backtest_lib.simulation.engine`, `backtest_lib.evaluation.sweep`...) ne servent que
+pour les fonctions internes.
+
+`data/`, `data_repo/` et `backtests/` sont des données et des sorties locales, hors de
+Git. `legacy_engine` simule un actif par processus, exécute le signal sur la barre qui
+le produit et son cache ne distingue ni paramètres ni période : préférer `backtest_lib`.
+
+`AGENTS.md` décrit les conventions pour les agents ; [docs/doc.html](docs/doc.html) est la référence d'API.
 
 ## Execution live (paper / real)
 
-Le package [`broker/`](broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
+Le package [`broker`](src/broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
 
 - **`BinanceBroker`** (spot) via `ccxt` — testnet `binance.vision` quand `paper=True`
 - **`IBKRBroker`** via `ib_insync` — TWS / IB Gateway paper (port 7497 / 4002) quand `paper=True`

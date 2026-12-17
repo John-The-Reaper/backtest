@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>backtest-lib — Documentation</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #222639;
+      --border: #2e3250;
+      --accent: #5b8af5;
+      --accent2: #7dd3b0;
+      --warn: #f5c842;
+      --danger: #e06c75;
+      --text: #cdd6f4;
+      --text-muted: #6c7086;
+      --text-dim: #9399b2;
+      --code-bg: #181825;
+      --radius: 8px;
+      --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      display: flex;
+    }
+
+    /* ── Sidebar ── */
+    nav {
+      width: 260px;
+      min-height: 100vh;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 28px 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    nav .logo {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 0 20px 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      font-family: var(--font-mono);
+    }
+
+    nav .logo span { color: var(--text-muted); font-weight: 400; font-size: 12px; display: block; margin-top: 2px; }
+
+    nav .nav-section {
+      padding: 4px 20px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-top: 12px;
+    }
+
+    nav a {
+      display: block;
+      padding: 5px 20px 5px 28px;
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 13.5px;
+      border-left: 2px solid transparent;
+      transition: all 0.15s;
+    }
+
+    nav a:hover {
+      color: var(--text);
+      background: var(--surface2);
+      border-left-color: var(--accent);
+    }
+
+    nav a.method {
+      padding-left: 40px;
+      font-size: 12.5px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    nav a.method:hover { color: var(--accent2); }
+
+    /* ── Main ── */
+    main {
+      flex: 1;
+      padding: 48px 56px;
+      max-width: 960px;
+    }
+
+    h1 {
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    h1 .version {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin-left: 10px;
+    }
+
+    .subtitle {
+      color: var(--text-dim);
+      font-size: 15px;
+      margin-bottom: 36px;
+    }
+
+    h2 {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin: 48px 0 20px;
+    }
+
+    h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 28px 0 10px;
+    }
+
+    h4 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-dim);
+      margin: 20px 0 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    p { margin-bottom: 12px; color: var(--text-dim); }
+
+    /* ── Class blocks ── */
+    .class-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      margin-bottom: 36px;
+    }
+
+    .class-title {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent2);
+      margin-bottom: 6px;
+    }
+
+    .class-import {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--code-bg);
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+    }
+
+    .class-desc { color: var(--text-dim); font-size: 14px; }
+
+    /* ── Method cards ── */
+    .method-card {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 18px 0;
+      overflow: hidden;
+    }
+
+    .method-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface2);
+    }
+
+    .method-sig {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .method-sig .fn-name { color: var(--accent); font-weight: 700; }
+    .method-sig .param-name { color: var(--accent2); }
+    .method-sig .param-type { color: var(--warn); font-size: 12px; }
+    .method-sig .param-default { color: var(--text-muted); font-size: 12px; }
+
+    .method-body { padding: 14px 18px; }
+
+    .method-desc { color: var(--text-dim); font-size: 13.5px; margin-bottom: 14px; }
+
+    /* ── Param table ── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    th {
+      text-align: left;
+      color: var(--text-muted);
+      font-weight: 600;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #1e2133;
+      vertical-align: top;
+      line-height: 1.5;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    td:first-child {
+      font-family: var(--font-mono);
+      color: var(--accent2);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+
+    td:nth-child(2) {
+      font-family: var(--font-mono);
+      color: var(--warn);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    td:nth-child(3) { color: var(--text-dim); }
+    td:nth-child(4) {
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .required {
+      font-size: 10px;
+      background: #3d2a2a;
+      color: var(--danger);
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    .optional {
+      font-size: 10px;
+      background: #1e2d24;
+      color: var(--accent2);
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    /* ── Code blocks ── */
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    p code, li code {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 12.5px;
+      color: var(--accent2);
+    }
+
+    /* ── Syntax highlighting ── */
+    .kw { color: #c792ea; }
+    .fn { color: #82aaff; }
+    .str { color: #c3e88d; }
+    .cm { color: #546e7a; font-style: italic; }
+    .nb { color: #f78c6c; }
+    .cls { color: #ffcb6b; }
+    .op { color: var(--text-muted); }
+
+    /* ── Notes / alerts ── */
+    .note, .warn-box, .tip {
+      border-left: 3px solid;
+      padding: 10px 16px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+
+    .note { border-color: var(--accent); background: #1a2040; color: var(--text-dim); }
+    .warn-box { border-color: var(--warn); background: #2a2210; color: #d4b84a; }
+    .tip { border-color: var(--accent2); background: #152a22; color: #7dd3b0; }
+
+    .note strong, .warn-box strong, .tip strong { display: block; margin-bottom: 4px; }
+
+    /* ── Returns ── */
+    .returns {
+      background: #151a2e;
+      border: 1px solid #2a3060;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    .returns-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .returns code { color: var(--warn); }
+
+    /* ── Tags ── */
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 12px;
+      font-weight: 600;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .tag-static { background: #2a1e40; color: #c792ea; }
+    .tag-async { background: #1a2e2a; color: var(--accent2); }
+
+    /* ── Duration table ── */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0;
+    }
+
+    .grid-item {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+    }
+
+    .grid-item .grid-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .grid-item code { display: block; margin: 2px 0; background: none; border: none; padding: 0; }
+
+    ul, ol { padding-left: 20px; margin-bottom: 12px; color: var(--text-dim); font-size: 14px; }
+    li { margin-bottom: 4px; }
+
+    hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+
+    .df-schema {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin: 12px 0;
+    }
+
+    .df-col {
+      display: flex;
+      gap: 16px;
+      padding: 4px 0;
+      border-bottom: 1px solid #1e2133;
+      font-size: 13px;
+    }
+
+    .df-col:last-child { border-bottom: none; }
+    .df-col .col-name { font-family: var(--font-mono); color: var(--accent2); width: 100px; flex-shrink: 0; }
+    .df-col .col-type { font-family: var(--font-mono); color: var(--warn); width: 80px; flex-shrink: 0; }
+    .df-col .col-desc { color: var(--text-muted); }
+    /* Tables de référence des clients data_manager. */
+    .dm-reference { table-layout: fixed; }
+    .dm-reference td,
+    .dm-reference td:first-child,
+    .dm-reference td:nth-child(2) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+    .dm-reference th:first-child { width: 30%; }
+    .dm-reference code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+
+<!-- ──────────── SIDEBAR ──────────── -->
+<nav>
+  <div class="logo">
+    backtest-lib
+    <span>v0.2.0 — documentation</span>
+  </div>
+
+  <div class="nav-section">Installation</div>
+  <a href="#install">Mise en place</a>
+
+  <div class="nav-section">DataManager</div>
+  <a href="#dm">Vue d'ensemble</a>
+  <a href="#dm-init" class="method">__init__</a>
+  <a href="#dm-get" class="method">get</a>
+  <a href="#dm-get-many" class="method">get_many</a>
+  <a href="#dm-limits">Limites &amp; comportements</a>
+
+  <a href="#dm-catalog">Autres données disponibles</a>
+
+  <div class="nav-section">Providers OHLCV</div>
+  <a href="#prov">Vue d'ensemble</a>
+  <a href="#prov-base" class="method">Provider (base)</a>
+  <a href="#prov-ccxt" class="method">CCXTProvider</a>
+  <a href="#prov-yfinance" class="method">YFinanceProvider</a>
+  <a href="#prov-ibkr" class="method">IBKRProvider</a>
+  <a href="#prov-alpaca" class="method">AlpacaProvider</a>
+  <a href="#prov-etoro" class="method">EToroProvider</a>
+  <a href="#prov-massive" class="method">MassiveProvider</a>
+  <a href="#dm-etoro-coinbase" class="method">Écarts eToro / Coinbase</a>
+
+  <div class="nav-section">Options &amp; données enrichies</div>
+  <a href="#dm-options">Options IBKR</a>
+  <a href="#dm-option-fallbacks" class="method">Compléments Yahoo / Alpaca</a>
+  <a href="#dm-option-standalone" class="method">Options sans IBKR</a>
+  <a href="#dm-greeks" class="method">Greeks &amp; GEX</a>
+  <a href="#dm-market">Cotations &amp; flux</a>
+  <a href="#dm-fundamentals">Fondamentaux &amp; analystes</a>
+  <a href="#dm-ownership">Détention &amp; ventes à découvert</a>
+  <a href="#dm-news">Actualités &amp; dépôts SEC</a>
+  <a href="#dm-macro">Macro, ETF &amp; dérivés</a>
+
+  <div class="nav-section">Brokers</div>
+  <a href="#bro">Vue d'ensemble</a>
+  <a href="#bro-base" class="method">Broker (base)</a>
+  <a href="#bro-binance" class="method">BinanceBroker</a>
+  <a href="#bro-ibkr" class="method">IBKRBroker</a>
+  <a href="#bro-saxo" class="method">SaxoBroker</a>
+  <a href="#bro-smart" class="method">smart_buy / smart_sell</a>
+
+  <div class="nav-section">backtest_lib</div>
+  <a href="#bl">Vue d'ensemble</a>
+  <a href="#bl-data" class="method">MarketData</a>
+  <a href="#bl-strategy" class="method">Strategy</a>
+  <a href="#bl-indicators" class="method">indicators</a>
+  <a href="#bl-engine" class="method">run_backtest</a>
+  <a href="#bl-orders" class="method">Orders / OrderRule</a>
+  <a href="#bl-capacity" class="method">capacity (capacité)</a>
+  <a href="#bl-portfolio" class="method">portfolio (construction)</a>
+  <a href="#bl-validate" class="method">run_sweep / walk_forward</a>
+  <a href="#bl-validation" class="method">validation (surapprentissage)</a>
+  <a href="#bl-lob" class="method">lob (carnet d'ordres)</a>
+  <a href="#bl-research" class="method">research (paires)</a>
+  <a href="#bl-run" class="method">Expériences &amp; CLI</a>
+
+  <div class="nav-section">TradingSimulator (historique)</div>
+  <a href="#ts">Vue d'ensemble</a>
+  <a href="#ts-init" class="method">__init__</a>
+  <a href="#ts-run" class="method">run_simulation</a>
+  <a href="#ts-batch" class="method">run_batch_simulations</a>
+  <a href="#ts-export" class="method">export_results_to_json</a>
+
+  <div class="nav-section">BacktestAnalyzer (historique)</div>
+  <a href="#ba">Vue d'ensemble</a>
+  <a href="#ba-init" class="method">__init__</a>
+  <a href="#ba-run" class="method">run</a>
+
+  <div class="nav-section">Exemples</div>
+  <a href="#ex-quickstart">Quickstart complet</a>
+  <a href="#ex-df">Structure des DataFrames</a>
+  <a href="#ex-strategy">Écrire une stratégie</a>
+</nav>
+
+<!-- ──────────── MAIN ──────────── -->
+<main>
+
+  <h1>backtest-lib <span class="version">v0.2.0</span></h1>
+  <p class="subtitle">
+    Librairie locale pour le téléchargement de données de marché (crypto via ccxt, actions via yfinance/IBKR/Alpaca)
+    avec cache Feather, backtest vectorisé (vectorbt) et analyse des résultats.
+  </p>
+
+  <!-- ══════════════════════════════════════════════ INSTALL -->
+  <h2 id="install">Installation</h2>
+
+  <p>La librairie est installée en mode éditable depuis le répertoire source.
+     Toute modification dans les fichiers source est immédiatement disponible sans réinstallation.</p>
+
+  <pre><code><span class="cm"># Depuis le dossier du projet</span>
+pip install -e /home/faucheur/code/backtest
+pip install -e "/home/faucheur/code/data_manager[all]"
+
+<span class="cm"># Import dans n'importe quel script</span>
+<span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, CCXTProvider, YFinanceProvider
+<span class="kw">from</span> legacy_engine.simulator <span class="kw">import</span> TradingSimulator
+<span class="kw">from</span> legacy_engine.analysis <span class="kw">import</span> BacktestAnalyzer</code></pre>
+
+  <div class="note">
+    <strong>Mode éditable (<code>-e</code>)</strong>
+    pip pointe directement vers le dossier source. Pas besoin de réinstaller après chaque modification.
+  </div>
+
+  <hr />
+
+  <!-- ══════════════════════════════════════════════ DATA MANAGER -->
+  <h2 id="dm">DataManager</h2>
+  <p class="subtitle">Référence du paquet <code>market-data-manager</code> — mise à jour le 13 octobre 2026 à partir du code local.</p>
+  <p>Python 3.11+ ; dépendances communes : pandas, PyArrow, Pydantic et Rich.
+  Les extras <code>ccxt</code>, <code>yfinance</code>, <code>ibkr</code>, <code>alpaca</code> et <code>coinbase</code>
+  installent les intégrations optionnelles ; <code>all</code> les regroupe et <code>dev</code> ajoute les outils de développement.
+  Pour une installation ciblée : <code>pip install -e "/home/faucheur/code/data_manager[yfinance,ibkr]"</code>.
+  Les classes de providers sont importées à la demande.</p>
+  <div class="note"><strong>Vérifier le paquet importé</strong>
+  Depuis le 13 octobre 2026, backtest dépend du paquet voisin <code>../data_manager</code> en editable via uv.
+  Depuis backtest : <code>uv sync --locked</code>, puis
+  <code>uv run --locked python -c "import data_manager; print(data_manager.__file__)"</code>.
+  Le chemin doit pointer dans <code>/home/faucheur/code/data_manager</code>.
+  Python 3.12 et <code>uv.lock</code> fixent l’environnement backtest ; les deux dossiers doivent rester voisins.
+  Les conventions Codex sont dans les fichiers <code>AGENTS.md</code> des deux projets ;
+  le skill d’acquisition est partagé sous <code>.agents/skills/data-manager</code>.</div>
+  <div class="class-block">
+    <div class="class-title">class DataManager</div>
+    <div class="class-import">from data_manager import DataManager</div>
+    <p class="class-desc">
+      Façade OHLCV au-dessus de plusieurs sources (ccxt, yfinance, IBKR, Alpaca).
+      Délègue le téléchargement à un <a href="#prov">Provider</a> et persiste les résultats dans un cache local Feather.
+      Récupération incrémentale : les intervalles manquants aux bords du cache sont demandés au provider, ainsi que les trous internes d'une source cotée en continu ; une barre non close n'est jamais écrite dans le cache. Les autres clients du paquet (options, news, fondamentaux, flux) s’utilisent directement et ne passent pas par cette façade ni par son cache Feather.
+    </p>
+  </div>
+
+  <!-- __init__ -->
+  <h3 id="dm-init">__init__</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">DataManager</span>(<span class="param-name">provider</span><span class="param-type">: Provider</span>, <span class="param-name">data_dir</span><span class="param-type">: str</span> <span class="param-default">= "data"</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Construit le gestionnaire à partir d'un provider de données et d'un répertoire de cache.</p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr>
+          <td>provider <span class="required">requis</span></td><td>Provider</td>
+          <td>Instance d'un provider concret : <a href="#prov-ccxt">CCXTProvider</a>, <a href="#prov-yfinance">YFinanceProvider</a>, <a href="#prov-ibkr">IBKRProvider</a>, <a href="#prov-alpaca">AlpacaProvider</a>, ou un provider custom (voir <a href="#prov-base">Provider</a>).</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td>data_dir <span class="optional">optionnel</span></td><td>str</td>
+          <td>Répertoire de cache Feather. Créé s'il n'existe pas. Nommage : <code>&lt;symbol&gt;_&lt;timeframe&gt;_&lt;source&gt;.feather</code>.</td>
+          <td><code>"data"</code></td>
+        </tr>
+      </table>
+      <pre><code>dm <span class="op">=</span> DataManager(CCXTProvider(<span class="str">"binance"</span>))                <span class="cm"># crypto explicite</span>
+dm <span class="op">=</span> DataManager(CCXTProvider(), data_dir<span class="op">=</span><span class="str">"./data"</span>)       <span class="cm"># crypto fallback auto</span>
+dm <span class="op">=</span> DataManager(YFinanceProvider())                       <span class="cm"># actions / ETF</span></code></pre>
+    </div>
+  </div>
+
+  <!-- get -->
+  <h3 id="dm-get">get</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        dm.<span class="fn-name">get</span>(<span class="param-name">symbol</span><span class="param-type">: str</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span><span class="param-type">: str|int|float|datetime</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">fill_gaps</span><span class="op">=</span><span class="param-default">None</span>) <span class="op">→</span> <span class="param-type">DataFrame</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Charge les bougies OHLCV pour un symbole sur une plage donnée. Si <code>end</code> est omis,
+        <code>start</code> est interprété comme une durée glissante (ex : <code>"3mois"</code>) et la plage devient <code>[now − duration, now]</code>.
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>symbol <span class="required">requis</span></td><td>str</td><td>Identifiant accepté par le provider. Ex : <code>"BTC/USDT"</code> (ccxt), <code>"MSTR"</code> (yfinance), <code>"AAPL"</code> (ibkr). Le cache du manager attend un symbole texte.</td><td>—</td></tr>
+        <tr><td>timeframe <span class="required">requis</span></td><td>str</td><td>Résolution des bougies. Format propre à chaque provider — voir leurs sections respectives.</td><td>—</td></tr>
+        <tr>
+          <td>start <span class="required">requis</span></td><td>str | int | float | datetime</td>
+          <td>
+            Soit une date (ISO <code>"2024-01-01"</code>, timestamp secondes/ms, ou <code>datetime</code>),
+            soit — quand <code>end=None</code> — une durée glissante : <code>"30d"</code>, <code>"3mois"</code>, <code>"1y"</code>, <code>"6h"</code>, etc.
+          </td>
+          <td>—</td>
+        </tr>
+        <tr><td>end <span class="optional">optionnel</span></td><td>str | int | float | datetime</td><td>Date de fin. Si omis, <code>start</code> est traité comme une durée et <code>end = now</code>.</td><td><code>None</code></td></tr>
+        <tr><td>validate <span class="optional">optionnel</span></td><td>bool</td><td>Appelle <code>provider.validate(symbol)</code> avant le fetch (peut faire un appel réseau). Mettre à <code>False</code> si déjà validé en amont.</td><td><code>True</code></td></tr>
+        <tr><td>fill_gaps <span class="optional">optionnel</span></td><td>bool | None</td><td>Redemande une fois les trous internes du cache. <code>None</code> suit <code>provider.continuous</code> (vrai pour ccxt), <code>True</code> l'impose, <code>False</code> le désactive. Même paramètre sur <code>get_many</code>.</td><td><code>None</code></td></tr>
+      </table>
+      <div class="returns">
+        <div class="returns-label">Retourne</div>
+        <code>pd.DataFrame</code> indexé par DatetimeIndex UTC, colonnes <code>open, high, low, close, volume</code>. La dernière barre peut être en formation ; elle n'est pas mise en cache.
+      </div>
+      <pre><code><span class="cm"># Plage explicite</span>
+df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span class="str">"1h"</span>, <span class="str">"2024-01-01"</span>, <span class="str">"2024-06-01"</span>)
+
+<span class="cm"># Durée glissante</span>
+df <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span class="str">"1h"</span>, <span class="str">"3mois"</span>)</code></pre>
+      <div class="tip">
+        <strong>Formats de durée acceptés</strong>
+        <code>"30min"</code>, <code>"6h"</code>, <code>"7j"</code> / <code>"14d"</code>, <code>"2w"</code>, <code>"3mois"</code>, <code>"1an"</code> / <code>"2y"</code>. Espaces tolérés.
+        1 mois = 30 jours, 1 an = 365 jours (pas de calcul calendaire).
+      </div>
+    </div>
+  </div>
+
+  <!-- get_many -->
+  <h3 id="dm-get-many">get_many</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        dm.<span class="fn-name">get_many</span>(<span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">timeframe</span><span class="param-type">: str</span>, <span class="param-name">start</span>, <span class="param-name">end</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">max_workers</span><span class="op">=</span><span class="nb">1</span>, <span class="param-name">validate</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">fill_gaps</span><span class="op">=</span><span class="param-default">None</span>) <span class="op">→</span> <span class="param-type">Dict[str, DataFrame]</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Version multi-symboles de <code>get</code>. Si le provider expose <code>fetch_many</code> (Alpaca), les symboles ayant les mêmes plages manquantes sont regroupés en lots de <code>provider.batch_size</code> (25 pour Alpaca). Avec <code>max_workers &gt; 1</code>, les téléchargements sont parallélisés via <code>ThreadPoolExecutor</code> ;
+        chaque tâche parallèle reçoit une <code>deepcopy</code> du provider pour ne pas partager l'état interne (sessions HTTP, cache markets ccxt, etc.).
+        Une barre de progression <code>rich</code> est affichée pendant l'exécution.
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>symbols <span class="required">requis</span></td><td>List[str]</td><td>Liste de symboles, même format que pour <code>get</code>.</td><td>—</td></tr>
+        <tr><td>timeframe <span class="required">requis</span></td><td>str</td><td>Timeframe commun à tous les symboles.</td><td>—</td></tr>
+        <tr><td>start <span class="required">requis</span></td><td>str | int | float | datetime</td><td>Date ou durée glissante (cf. <a href="#dm-get">get</a>).</td><td>—</td></tr>
+        <tr><td>end <span class="optional">optionnel</span></td><td>str | int | float | datetime</td><td>Date de fin, ou <code>None</code> pour utiliser <code>start</code> comme durée.</td><td><code>None</code></td></tr>
+        <tr><td>max_workers <span class="optional">optionnel</span></td><td>int</td><td>Threads parallèles. <code>1</code> = séquentiel. À adapter au provider ; conserver <code>1</code> pour les gros téléchargements IBKR, dont le pacing est partagé par compte.</td><td><code>1</code></td></tr>
+        <tr><td>validate <span class="optional">optionnel</span></td><td>bool</td><td>Valide chaque symbole avant le batch.</td><td><code>True</code></td></tr>
+      </table>
+      <div class="returns">
+        <div class="returns-label">Retourne</div>
+        <code>Dict[str, pd.DataFrame]</code> — clé = symbole, valeur = DataFrame OHLCV. L'ordre des clés respecte celui de la liste <code>symbols</code>.
+      </div>
+      <pre><code>symbols <span class="op">=</span> [<span class="str">"BTC/USDT"</span>, <span class="str">"ETH/USDT"</span>, <span class="str">"SOL/USDT"</span>]
+data <span class="op">=</span> dm.get_many(symbols, <span class="str">"1h"</span>, <span class="str">"2024-01-01"</span>, <span class="str">"2024-12-31"</span>, max_workers<span class="op">=</span><span class="nb">4</span>)
+btc_df <span class="op">=</span> data[<span class="str">"BTC/USDT"</span>]</code></pre>
+    </div>
+  </div>
+
+  <!-- Limitations DataManager -->
+  <h3 id="dm-limits">Limites et comportements à connaître</h3>
+  <div class="method-card">
+    <div class="method-body">
+      <table class="dm-reference">
+        <tr><th>Sujet</th><th>Comportement</th></tr>
+        <tr>
+          <td><strong>Cache incrémental</strong></td>
+          <td>Le cache vérifie si la plage demandée est déjà couverte. Si oui, aucune requête de bougies ; <code>validate=True</code> peut néanmoins déclencher un appel réseau avant la lecture du cache. Sinon, les intervalles manquants <em>aux bords</em> (avant <code>min</code>, après <code>max</code> du cache) sont demandés au provider ; la plage de fin repart de la dernière barre du cache, incluse, et la version la plus récente d'une barre l'emporte. Le fichier est écrit de façon atomique et n'est pas réécrit quand rien n'a changé.</td>
+        </tr>
+        <tr>
+          <td><strong>Barre non close</strong></td>
+          <td>Une barre dont la clôture (<code>timestamp</code> + durée du timeframe) est postérieure à l'instant présent est retournée à l'appelant mais jamais écrite dans le cache : elle est redemandée à l'appel suivant. Une barre figée au milieu d'un cache créé par une ancienne version n'est pas détectable : retélécharger dans un dossier neuf en cas de doute.</td>
+        </tr>
+        <tr>
+          <td><strong>Trous internes</strong></td>
+          <td>Pour une source cotée en continu (<code>provider.continuous</code>, vrai pour <code>CCXTProvider</code>), deux barres espacées de plus d'un timeframe déclenchent une nouvelle demande de l'intervalle, une seule fois : les intervalles vérifiés sont consignés dans <code>&lt;cache&gt;.feather.meta.json</code>, et un trou que la source ne comble pas reste visible. <code>fill_gaps=True</code> étend la règle aux marchés à séances, <code>fill_gaps=False</code> la désactive. Au-delà de 16 trous, une seule requête les englobe.</td>
+        </tr>
+        <tr>
+          <td><strong>Cache partagé par (symbol, timeframe, source)</strong></td>
+          <td>Un fichier <code>&lt;symbol&gt;_&lt;timeframe&gt;_&lt;source&gt;.feather</code> par triplet. Le <code>source</code> vient de <code>provider.name</code> (ex : <code>binance</code>, <code>yfinance</code>, <code>ibkr</code>), donc les caches restent séparés si on change de provider pour un même symbole.</td>
+        </tr>
+        <tr>
+          <td><strong>Tolérance bougie en cours</strong></td>
+          <td>Le dernier intervalle est considéré couvert si le cache se termine à moins d'un timeframe de l'instant présent — évite de retélécharger une bougie en formation. Calculé via <code>parse_timeframe</code> pour ccxt. Pour la source <code>yfinance</code> non ajustée : 1d, 5d, 1w/1wk, 1mo (31 jours) et 3mo (93 jours). Tolérance nulle pour les autres cas, y compris <code>yfinance_adjusted</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Durées glissantes</strong></td>
+          <td>Quand <code>end=None</code>, <code>start</code> est parsé comme une durée. Formats acceptés : <code>"30min"</code>, <code>"6h"</code>, <code>"7j"</code> / <code>"14d"</code>, <code>"2w"</code>, <code>"3mois"</code>, <code>"1an"</code> / <code>"2y"</code>. Espaces tolérés. 1 mois = 30 jours fixes, 1 an = 365 jours fixes.</td>
+        </tr>
+        <tr>
+          <td><strong>Erreurs dans get_many</strong></td>
+          <td>Les erreurs de téléchargement sont regroupées, en séquentiel comme en parallèle ; une erreur de validation préalable peut interrompre immédiatement l’appel. Si au moins un échoue, un <code>RuntimeError</code> est levé à la fin avec la liste des symboles en échec ; les résultats partiels ne sont pas retournés.</td>
+        </tr>
+        <tr>
+          <td><strong>Timeframes</strong></td>
+          <td>Validation déléguée au provider. Voir les sections <a href="#prov-ccxt">CCXTProvider</a>, <a href="#prov-yfinance">YFinanceProvider</a>, <a href="#prov-ibkr">IBKRProvider</a> pour les valeurs supportées.</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <hr />
+
+
+  <h3 id="dm-catalog">Choisir le bon point d’entrée</h3>
+  <p><code>DataManager.get()</code> et <code>get_many()</code> renvoient des DataFrames OHLCV.
+  Les modules spécialisés ci-dessous renvoient des modèles normalisés, des listes/tuples ou des flux asynchrones.
+  Ils n’ajoutent pas de colonnes au DataFrame du backtest et n’héritent pas automatiquement du cache Feather.</p>
+<table class="dm-reference"><tr><th>Besoin</th><th>Point d’entrée</th></tr>
+<tr><td>Bougies historiques et cache</td><td><a href="#prov">DataManager + Provider</a></td></tr>
+<tr><td>Chaînes d’options, compléments, Greeks et GEX</td><td><a href="#dm-options">data_manager.ibkr</a> / <a href="#dm-option-fallbacks">data_manager.options</a></td></tr>
+<tr><td>Trades, bid/ask, carnets et comptes Coinbase</td><td><a href="#dm-market">data_manager.alpaca / coinbase / quotes</a></td></tr>
+<tr><td>Résultats, états financiers, estimations et consensus</td><td><a href="#dm-fundamentals">data_manager.sec / fmp / finnhub / fundamentals</a></td></tr>
+<tr><td>Détention, insiders, short interest, disponibilité à l’emprunt</td><td><a href="#dm-ownership">data_manager.ownership / sec / finra / alpaca</a></td></tr>
+<tr><td>Actualités et dépôts réglementaires</td><td><a href="#dm-news">data_manager.news / alpaca</a></td></tr>
+<tr><td>Séries macro, flux ETF et contrats perpétuels</td><td><a href="#dm-macro">data_manager.fred / etf / derivatives</a></td></tr>
+</table>
+
+  <!-- ══════════════════════════════════════════════ PROVIDERS -->
+  <h2 id="prov">Providers</h2>
+  <div class="class-block">
+    <div class="class-title">module data_manager.providers</div>
+    <div class="class-import">from data_manager import CCXTProvider, YFinanceProvider, IBKRProvider, AlpacaProvider</div>
+    <p class="class-desc">
+      Chaque provider encapsule l'accès à une source de données et expose une interface uniforme
+      (<code>name</code>, <code>fetch</code>, <code>validate</code>) consommée par <a href="#dm">DataManager</a>.
+      Ajouter un nouveau provider revient à sous-classer <a href="#prov-base">Provider</a> et implémenter <code>fetch</code>.
+    </p>
+  </div>
+
+  <!-- Provider base -->
+  <h3 id="prov-base">Provider (classe de base)</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">class Provider</span>(<span class="param-type">ABC</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Interface minimale qu'une source de données doit implémenter pour être utilisable par <code>DataManager</code>.</p>
+      <table>
+        <tr><th>Membre</th><th>Type</th><th>Description</th></tr>
+        <tr><td><code>name</code></td><td>str</td><td>Identifiant court (ex : <code>"binance"</code>, <code>"yfinance"</code>, <code>"ibkr"</code>). Utilisé dans le nom de fichier cache.</td></tr>
+        <tr><td><code>fetch(symbol, timeframe, start_ms, end_ms)</code></td><td>abstract</td><td>Doit retourner un DataFrame avec colonnes <code>timestamp (int64 ms UTC), open, high, low, close, volume</code>, trié par <code>timestamp</code> croissant, sans doublons. DataFrame vide accepté si pas de données.</td></tr>
+        <tr><td><code>validate(symbol)</code></td><td>no-op par défaut</td><td>Vérifie que le symbole est exploitable. Lève une exception sinon. Les providers concrets peuvent override.</td></tr>
+      </table>
+      <pre><code><span class="kw">from</span> data_manager <span class="kw">import</span> Provider
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+
+<span class="kw">class</span> <span class="cls">MyProvider</span>(Provider):
+    name <span class="op">=</span> <span class="str">"mysource"</span>
+
+    <span class="kw">def</span> <span class="fn-name">fetch</span>(<span class="kw">self</span>, symbol, timeframe, start_ms, end_ms):
+        <span class="cm"># ... retourner pd.DataFrame avec colonnes timestamp/o/h/l/c/v</span>
+        <span class="kw">return</span> pd.DataFrame(columns<span class="op">=</span>[<span class="str">"timestamp"</span>, <span class="str">"open"</span>, <span class="str">"high"</span>, <span class="str">"low"</span>, <span class="str">"close"</span>, <span class="str">"volume"</span>])</code></pre>
+    </div>
+  </div>
+
+  <!-- CCXTProvider -->
+  <h3 id="prov-ccxt">CCXTProvider</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">CCXTProvider</span>(<span class="param-name">exchange</span><span class="param-type">: Optional[str]</span> <span class="op">=</span> <span class="param-default">None</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Provider crypto basé sur <code>ccxt</code>. Deux modes :</p>
+      <ul style="margin-left: 22px; margin-bottom: 12px;">
+        <li><strong>Explicite</strong> : <code>CCXTProvider("binance")</code> — utilise un exchange donné.</li>
+        <li><strong>Auto</strong> : <code>CCXTProvider()</code> — essaie les exchanges de <code>FALLBACK_EXCHANGES</code> dans l'ordre et prend le premier qui supporte le symbole. L'exchange est résolu lazy au premier <code>validate</code>/<code>fetch</code>, puis figé pour la session.</li>
+      </ul>
+      <table>
+        <tr><th>Champ</th><th>Type</th><th>Description</th></tr>
+        <tr><td><code>FALLBACK_EXCHANGES</code></td><td>List[str]</td><td>Ordre par défaut : <code>["binance", "bybit", "kraken", "okx", "coinbase", "kucoin"]</code>.</td></tr>
+        <tr><td><code>name</code></td><td>str</td><td>En mode explicite, l'<code>id</code> ccxt. En mode auto avant résolution : <code>"ccxt_auto"</code> ; après résolution : l'<code>id</code> de l'exchange retenu.</td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Timeframes</strong> : délégués à ccxt (<code>"1m"</code>, <code>"5m"</code>, <code>"1h"</code>, <code>"4h"</code>, <code>"1d"</code>, etc.). Voir <code>exchange.timeframes</code> pour le détail par exchange.
+      </p>
+      <p class="method-desc">
+        <strong>Retry</strong> : les erreurs <code>NetworkError</code>, <code>RequestTimeout</code>, <code>RateLimitExceeded</code>, <code>ExchangeNotAvailable</code>
+        sont réessayées (backoff exponentiel, max 5 tentatives).
+      </p>
+      <pre><code><span class="cm"># Explicite</span>
+prov <span class="op">=</span> CCXTProvider(<span class="str">"kraken"</span>)
+dm <span class="op">=</span> DataManager(prov)
+
+<span class="cm"># Auto fallback</span>
+dm <span class="op">=</span> DataManager(CCXTProvider())
+btc <span class="op">=</span> dm.get(<span class="str">"BTC/USDT"</span>, <span class="str">"1h"</span>, <span class="str">"30d"</span>)  <span class="cm"># résout binance au premier appel</span></code></pre>
+      <div class="warn-box">
+        <strong>Spot uniquement</strong>
+        La validation rejette les marchés futures/perpetual/swap. Utiliser <code>"BTC/USDT"</code> et pas <code>"BTC/USDT:USDT"</code>.
+      </div>
+    </div>
+  </div>
+
+  <!-- YFinanceProvider -->
+  <h3 id="prov-yfinance">YFinanceProvider</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">YFinanceProvider</span>(*, adjusted=False)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Provider actions / ETF / indices via <code>yfinance</code>. Requiert <code>pip install yfinance</code>.</p>
+      <table>
+        <tr><th>Champ</th><th>Type</th><th>Description</th></tr>
+        <tr><td><code>name</code></td><td>str</td><td><code>"yfinance"</code> par défaut, <code>"yfinance_adjusted"</code> avec <code>adjusted=True</code> : les caches sont séparés.</td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Timeframes supportés</strong> :
+        <code>"1m"</code>, <code>"2m"</code>, <code>"5m"</code>, <code>"15m"</code>, <code>"30m"</code>, <code>"1h"</code> / <code>"60m"</code>, <code>"90m"</code>,
+        <code>"1d"</code>, <code>"5d"</code>, <code>"1w"</code> / <code>"1wk"</code>, <code>"1mo"</code>, <code>"3mo"</code>.
+      </p>
+      <pre><code>dm <span class="op">=</span> DataManager(YFinanceProvider())
+df <span class="op">=</span> dm.get(<span class="str">"MSTR"</span>, <span class="str">"1d"</span>, <span class="str">"2023-01-01"</span>, <span class="str">"2024-12-31"</span>)</code></pre>
+      <div class="warn-box">
+        <strong>Prix ajustés et limites yfinance</strong>
+        <ul style="margin-left: 18px; margin-top: 6px;">
+          <li><code>adjusted=False</code> conserve <code>auto_adjust=False</code> ; <code>True</code> active l’ajustement yfinance. Les bornes quotidiennes et supérieures sont normalisées avant téléchargement, puis filtrées sur la plage demandée.</li>
+          <li>La profondeur intraday dépend de l’intervalle et de Yahoo ; une longue plage ne garantit pas un historique complet.</li>
+          <li>Le volume peut être <code>0</code> pour les indices.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- IBKRProvider -->
+  <h3 id="prov-ibkr">IBKRProvider</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">IBKRProvider</span>(<span class="param-name">host</span><span class="op">=</span><span class="str">"127.0.0.1"</span>, <span class="param-name">port</span><span class="op">=</span><span class="nb">4002</span>, <span class="param-name">client_id</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">what_to_show</span><span class="op">=</span><span class="str">"TRADES"</span>, <span class="param-name">use_rth</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">timeout</span><span class="op">=</span><span class="nb">15.0</span>, min_request_interval<span class="op">=</span><span class="nb">10.0</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Provider Interactive Brokers via <code>ib_async</code>. Requiert TWS ou IB Gateway lancé et logué, avec API socket activée.</p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>host</td><td>str</td><td>Hôte du socket TWS/Gateway.</td><td><code>"127.0.0.1"</code></td></tr>
+        <tr><td>port</td><td>int</td><td>4002 = IB Gateway paper, 4001 = Gateway live, 7497 = TWS paper, 7496 = TWS live.</td><td><code>4002</code></td></tr>
+        <tr><td>client_id</td><td>int</td><td>Si <code>None</code>, un ID aléatoire (1000–9999) est tiré pour éviter les collisions.</td><td><code>None</code></td></tr>
+        <tr><td>what_to_show</td><td>str</td><td>Type de barre : <code>"TRADES"</code>, <code>"MIDPOINT"</code>, <code>"BID"</code>, <code>"ASK"</code>…</td><td><code>"TRADES"</code></td></tr>
+        <tr><td>use_rth</td><td>bool</td><td><code>True</code> = heures de marché régulières uniquement.</td><td><code>True</code></td></tr>
+        <tr><td>timeout</td><td>float</td><td>Timeout connexion socket (secondes).</td><td><code>15.0</code></td></tr>
+        <tr><td>min_request_interval</td><td>float</td><td>Espacement des requêtes historiques par instance, en secondes. Le pacing du compte reste partagé entre workers.</td><td><code>10.0</code></td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Timeframes supportés</strong> :
+        <code>"1m"</code>, <code>"2m"</code>, <code>"3m"</code>, <code>"5m"</code>, <code>"10m"</code>, <code>"15m"</code>, <code>"20m"</code>, <code>"30m"</code>,
+        <code>"1h"</code>, <code>"2h"</code>, <code>"3h"</code>, <code>"4h"</code>, <code>"8h"</code>,
+        <code>"1d"</code>, <code>"1w"</code>, <code>"1mo"</code>.
+      </p>
+      <p class="method-desc">
+        <strong>Symboles</strong> : par défaut, le symbole est résolu en <code>Stock(symbol, "SMART", "USD")</code>. Pour futures / forex / options,
+        <code>IBKRProvider.fetch</code> accepte directement un objet <code>ib_async.Contract</code>. Cette possibilité ne s’étend pas à <code>DataManager.get</code>, dont la clé de cache attend une chaîne de caractères.
+      </p>
+      <pre><code><span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, IBKRProvider
+
+prov <span class="op">=</span> IBKRProvider(port<span class="op">=</span><span class="nb">4002</span>)  <span class="cm"># Gateway paper</span>
+dm <span class="op">=</span> DataManager(prov)
+df <span class="op">=</span> dm.get(<span class="str">"AAPL"</span>, <span class="str">"1h"</span>, <span class="str">"30d"</span>)</code></pre>
+      <div class="note">
+        <strong>Connexion persistante</strong>
+        Les grandes plages sont découpées par timeframe et leur début est borné au premier historique disponible du contrat. <code>disconnect()</code> ferme explicitement la connexion. Une seule connexion socket est réutilisée entre les <code>fetch</code>. En mode parallèle (<code>get_many</code>),
+        chaque worker reçoit un provider via <code>deepcopy</code> qui crée une nouvelle instance non connectée avec un <code>client_id</code> différent.
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+
+<h3 id="prov-alpaca">AlpacaProvider</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">AlpacaProvider(api_key=None, secret_key=None, feed="sip", adjustment="split")</div></div><div class="method-body">
+<p>Provider OHLCV actions US. Extra <code>alpaca</code>. Les clés peuvent être passées au constructeur ou lues dans
+<code>APCA_API_KEY_ID</code> / <code>APCA_API_SECRET_KEY</code> (aliases <code>ALPACA_API_KEY</code> / <code>ALPACA_SECRET_KEY</code>).</p>
+<table class="dm-reference"><tr><th>Réglage</th><th>Comportement du code</th></tr>
+<tr><td>Timeframes</td><td><code>1m</code> à <code>59m</code>, <code>1h</code> à <code>23h</code>, <code>1d</code>, <code>1w</code>, <code>1mo</code> à <code>12mo</code>.</td></tr>
+<tr><td>Batch</td><td><code>fetch_many(symbols, timeframe, start_ms, end_ms)</code> est utilisé automatiquement par le manager ; lots de 25 symboles.</td></tr>
+<tr><td>Feed</td><td><code>sip</code> par défaut ; le provider borne systématiquement la fin à maintenant − 16 minutes. <code>iex</code> peut être demandé explicitement. L’accès effectif aux feeds dépend du compte.</td></tr>
+<tr><td>Ajustement et cache</td><td><code>split</code> par défaut. La source de cache reste <code>alpaca</code> : feed et adjustment ne font pas partie de la clé. Utiliser des répertoires distincts et reconstruire les données affectées après un split.</td></tr>
+<tr><td>Séances</td><td>Les données intraday peuvent inclure les séances étendues ; filtrer si le backtest attend uniquement la séance régulière.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">from</span> data_manager <span class="kw">import</span> AlpacaProvider, DataManager
+
+dm <span class="op">=</span> DataManager(AlpacaProvider(), data_dir<span class="op">=</span><span class="str">&quot;</span><span class="str">data/alpaca_sip_split</span><span class="str">&quot;</span>)
+bars <span class="op">=</span> dm<span class="op">.</span>get_many([<span class="str">&quot;</span><span class="str">AAPL</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">MSFT</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>], <span class="str">&quot;</span><span class="str">1d</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">1an</span><span class="str">&quot;</span>)</code></pre>
+</div></div>
+<hr />
+<h3 id="prov-massive">MassiveProvider</h3>
+<p>Provider OHLCV actions US du package canonique <code>../data_manager</code>.
+Clé <code>MASSIVE_API_KEY</code>, pagination bornée, provenance et cache séparés
+selon le mode split-adjusted/unadjusted. Le quota est partagé dans un processus,
+pas entre machines. Basic fournit un historique EOD, pas un flux temps réel.</p>
+<pre><code>from data_manager import MassiveProvider
+provider = MassiveProvider(adjusted=False)
+bars = provider.fetch("AAPL", "15m", 1792108800000, 1792195199999)</code></pre>
+<p>Timestamp source en ms UTC ; daily : début du jour Eastern, à normaliser en
+date de marché si nécessaire. Pour les 4h, utiliser une agrégation ancrée sur la
+séance. Vérifier droits et limites sur la documentation officielle Massive.</p>
+
+<h3 id="prov-etoro">EToroProvider</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">EToroProvider(api_key=None, user_key=None, *, side="bid", timeout=15.0, page_size=2000, min_request_interval=0.6, max_retries=3, max_pages=10000)</div></div>
+<div class="method-body"><p>Provider OHLCV de l’API publique eToro, ajouté le 10 octobre 2026. Aucun SDK supplémentaire.
+Résout le symbole exact en identifiant d’instrument, suit les curseurs, puis trie et déduplique les bougies.
+Intervalles : <code>1m</code>, <code>5m</code>, <code>10m</code>, <code>15m</code>, <code>30m</code>, <code>1h</code>, <code>4h</code>, <code>1d</code>, <code>1w</code>.</p>
+<table class="dm-reference"><tr><th>Configuration</th><th>Comportement</th></tr>
+<tr><td>Authentification</td><td><code>ETORO_API_KEY</code> (application) + <code>ETORO_USER_KEY</code> (utilisateur).
+Autres conventions acceptées : <code>ETORO_PUBLIC_KEY</code> (application) + <code>ETORO_PRIVATE_KEY</code> (token utilisateur), ou <code>ETORO_PUBLIC_KEY</code> + <code>ETORO_API_KEY</code> (utilisateur).
+La clé publique est prioritaire côté application. Côté utilisateur : <code>ETORO_USER_KEY</code>, puis <code>ETORO_PRIVATE_KEY</code>, puis <code>ETORO_API_KEY</code> si la clé publique existe. Les paramètres explicites priment sur l’environnement. Charger ou exporter les variables avant de lancer Python ; aucun chargement automatique de .zshrc/.env.</td></tr>
+<tr><td>Prix et cache</td><td><code>bid</code> ou <code>ask</code> ; sources distinctes <code>etoro_bid</code> et <code>etoro_ask</code>.
+Le côté <code>both</code> est exclu de cette interface à une seule série OHLCV. Les volumes absents restent NaN.</td></tr>
+<tr><td>Pagination et erreurs</td><td>Jusqu’à 2 000 bougies par page, pacing partagé entre les copies de get_many,
+backoff sur 429 et certains 5xx avec prise en compte de Retry-After. Un curseur bloqué, une réponse incohérente ou max_pages atteint lève
+<code>data_manager.providers.etoro_provider.EToroDataError</code> avant sauvegarde d’un historique incomplet.</td></tr>
+<tr><td>Disponibilité</td><td>La profondeur de l’historique et l’accès dépendent de l’instrument et des permissions des clés.
+<code>provider.get_coverage(symbol)</code> expose les bornes, le nombre de bougies et la date de chargement par intervalle ; une plage récente peut être vide si le chargement eToro est ancien. La plage demandée n’est pas décalée.
+Les bougies reflètent les prix eToro du côté choisi.</td></tr></table>
+<pre><code data-language="python">from data_manager import DataManager, EToroProvider
+
+provider = EToroProvider(side=&quot;bid&quot;)
+coverage = provider.get_coverage(&quot;AAPL&quot;)
+print(coverage[&quot;intervals&quot;])  # firstCandle, lastCandle, candles, loadedAt
+manager = DataManager(provider)
+bars = manager.get(&quot;AAPL&quot;, &quot;1d&quot;, &quot;30d&quot;)</code></pre>
+<p>Depuis <code>/home/faucheur/code/data_manager</code>, lancer l’exemple avec l’environnement du projet :
+<code>uv run python examples/etoro_ohlcv.py AAPL --coverage</code>, puis
+<code>uv run python examples/etoro_ohlcv.py AAPL --period 30d</code>.
+Depuis backtest, utiliser son environnement uv ; la copie historique est désormais archivée hors du chemin d’import.</p>
+<p><strong>Validation réelle du 10 octobre 2026 :</strong> clés <code>ETORO_PUBLIC_KEY</code> + <code>ETORO_PRIVATE_KEY</code>,
+AAPL résolu en instrument 1001, 12 bougies journalières sur les 30 derniers jours,
+relecture identique du cache Feather et pagination ask avec deux bougies par page.
+À cette date, la dernière bougie journalière AAPL disponible était le <strong>27 septembre 2026 à 21:00 UTC</strong>,
+chargement au 29 septembre. Ce constat est propre à cet instrument et cet intervalle ; consulter la couverture avant toute analyse récente.</p>
+<p><strong>Périmètre :</strong> historique, couverture et snapshots REST bid/ask via <code>get_rates(("BTC", "ETH"))</code>.
+Les rates retournent les valeurs brutes et le timestamp source, sans profondeur négociable ni cache OHLCV.
+Le provider ne propose pas encore de flux WebSocket eToro ni d’envoi d’ordres.
+Des bougies bid/ask historiques ne démontrent pas qu’un arbitrage était exécutable.</p>
+<p>Références : <a href="https://api-portal.etoro.com/api-reference/data/get-price-candles-for-an-instrument">bougies</a>,
+<a href="https://api-portal.etoro.com/core/getting-started/authentication">authentification</a>.</p></div></div>
+<h3 id="dm-etoro-coinbase">Étudier un écart de prix eToro / Coinbase</h3>
+<p>Comparer, pour un même actif et une même devise, le prix ask d’achat sur une plateforme au prix bid de vente sur l’autre,
+avec des cotations fraîches et une quantité réellement négociable. Le spread est déjà inclus dans cette comparaison bid/ask.</p>
+<pre><code>Résultat estimé = quantité × (bid de vente − ask d’achat)
+                 − commissions des deux opérations
+                 − glissement, change et coût de rééquilibrage</code></pre>
+<p>Le client Coinbase du paquet dispose d’un flux de données public et de <code>fetch_product_book(product_id)</code> (asynchrone).
+Le flux WebSocket eToro reste à implémenter ; les snapshots REST des deux plateformes peuvent déjà être comparés en parallèle.
+Aucun moteur d’exécution eToro / Coinbase n’est fourni. Les deux ordres ne sont pas atomiques :
+un échec ou une exécution partielle laisse une exposition au marché.</p>
+<pre><code>cd /home/faucheur/code/data_manager
+uv run python examples/etoro_coinbase_quotes.py --samples 12 --interval 3
+# Frais par opération : remplacer ces valeurs illustratives par les frais du compte.
+uv run python examples/etoro_coinbase_quotes.py --samples 12 --interval 3 \
+  --etoro-fee-bps 100 --coinbase-fee-bps 60 --buffer-bps 10 \
+  --output reports/ma-comparaison.jsonl</code></pre>
+<p><code>data_manager.quote_comparison.sample_quotes</code> compare BTC/USD et ETH/USD.
+Les frais absents donnent un gain net inconnu. Les prix anciens (plus de 5 s), futurs (tolérance 1 s),
+ou dont les timestamps source diffèrent de plus de 2 s sont exclus du résumé valide ; ces seuils sont configurables.
+Le JSONL conserve les erreurs, les timestamps source/réception et les quantités Coinbase au meilleur prix.
+Les résultats restent indicatifs : aucune quantité négociable eToro n’est connue et aucune exécution n’est testée.</p>
+<p><strong>Observation du 10 octobre 2026, 10:05:42–10:06:17 UTC :</strong> 12 mesures par actif,
+24 comparaisons fraîches sur environ 35 s. Meilleurs écarts bruts Coinbase → eToro :
+0,563 bps (BTC) et 0,913 bps (ETH), soit respectivement 0,00563 % et 0,00913 %.
+Aucun écart brut positif dans l’autre sens. Le scénario illustratif 100/60/10 bps ne donne aucune estimation nette positive ;
+les frais réels restent inconnus. Traces dans <code>data_manager/reports/etoro-coinbase-quotes-2026-10-10.jsonl</code>.
+Cette fenêtre courte ne permet pas de conclure sur toutes les conditions de marché.</p>
+<p>Une étude avec des fonds et des actifs déjà présents sur les deux plateformes évite un transfert à chaque opération,
+mais doit compter le rééquilibrage des stocks. Acheter, transférer puis vendre ne verrouille pas l’écart de prix :
+eToro annonce jusqu’à cinq jours ouvrés de traitement vers son wallet, avec des frais de 2 % (minimum 1 $, maximum 100 $),
+auxquels s’ajoutent les frais blockchain. Les CFD ne représentent pas des cryptos transférables.</p>
+<p>Les frais de trading dépendent du compte et des barèmes en vigueur.
+Les conditions de l’API eToro, partie V §1.2, interdisent notamment le scalping et l’exploitation de la latence ou du timing.
+Cela ne démontre pas que tout arbitrage est interdit, mais ne permet pas de supposer qu’un robot exploitant ces écarts soit autorisé.</p>
+<p>Sources consultées le 10 octobre 2026 :
+<a href="https://builders.etoro.com/products/market-data-realtime">cotations eToro</a>,
+<a href="https://www.etoro.com/trading/fees/">frais eToro</a>,
+<a href="https://help.coinbase.com/en/coinbase/trading-and-funding/advanced-trade/advanced-trade-fees">frais Coinbase Advanced</a>,
+<a href="https://www.etoro.com/crypto/coin-transfer/">transferts eToro</a>,
+<a href="https://www.etoro.com/wp-content/uploads/2026/03/Master_eToro_Builders_Economy_Terms_17-Feb-2026-clean_R.pdf">conditions API eToro</a>.</p>
+<h2 id="dm-crypto-options">Options crypto — POC public Deribit</h2>
+<p><code>from data_manager.options import DeribitOptionsClient</code>.
+<code>client.discover("BTC")</code> ou <code>"ETH"</code> retourne des
+<code>CryptoOptionContract</code> inverses actifs ;
+<code>client.snapshot(contract)</code> retourne un <code>CryptoOptionSnapshot</code>.
+Client REST synchrone, 1 requête/s/client maximum, timeout 15 s, pas de retry/fallback.
+Les erreurs lèvent <code>CryptoOptionsError</code> ; aucune collecte à l’import.</p>
+<p>Prime/règlement en coin, strike/index/forward en USD ; OI/volume en coin,
+taille lue par contrat, IV en fraction. Greeks natifs conservés sans calcul GEX.
+Horodatages marché/réception distincts, qualité et fraîcheur explicites.
+Exemple borné : <code>../data_manager/examples/crypto_options_poc.py --execute</code>
+(sans ce flag : aucun réseau). Pas de DB, UI, daemon ou historique reconstitué.
+Les modèles actions et leurs multiplicateurs ne sont pas réutilisés.
+<code>DeribitOptionsStream().ticks(contracts)</code> (extra <code>crypto-options</code>)
+est un générateur async de <code>CryptoOptionTick(snapshot, raw)</code> : session
+publique agg2, ACK/heartbeat, batches de 200, plafond 2 000 contrats, un actif.
+Reconnexion et invalidation du cache relèvent de l’appelant ; les événements
+de cycle de vie terminent la session pour redécouverte. Aucun ordre ou stockage.
+<a href="https://docs.deribit.com/articles/options-data-collection-best-practices">Guide officiel</a>.</p>
+
+<h2 id="dm-options">Chaînes d’options IBKR</h2>
+<p><code>IBKRDataClient</code> est un client asynchrone distinct du provider OHLCV. Il utilise <code>ib_async</code>
+et une session TWS/IB Gateway. Le contexte <code>async with</code> ouvre puis ferme la connexion.</p>
+<div class="method-card"><div class="method-header"><div class="method-sig">from data_manager.ibkr import IBKRDataClient, IBKRSettings, OptionChainSelection</div></div><div class="method-body"><table class="dm-reference"><tr><th>Appel / modèle</th><th>Utilisation</th></tr>
+<tr><td><code>IBKRSettings.from_env()</code></td><td>Lit les suffixes <code>HOST</code>, <code>PORT</code>, <code>CLIENT_ID</code>, <code>ACCOUNT</code>, <code>READONLY</code>, <code>MARKET_DATA_TYPE</code>, <code>CONNECT_TIMEOUT</code>, <code>SNAPSHOT_WAIT</code>, <code>BATCH_SIZE</code> et <code>QUALIFICATION_BATCH_SIZE</code>, tous préfixés par <code>IBKR_</code>.</td></tr>
+<tr><td>Valeurs par défaut</td><td>Hôte <code>127.0.0.1</code>, port <code>4002</code>, client ID <code>31</code>, lecture seule, données <code>live</code>, attente de snapshot 2 s, lots de 40 snapshots et 100 qualifications.</td></tr>
+<tr><td><code>await collect_option_chain(symbol, selection=...)</code></td><td>Résout le sous-jacent, sélectionne et qualifie les contrats, puis collecte un <code>OptionChainSnapshot</code>.</td></tr>
+<tr><td><code>OptionChainSelection</code></td><td><code>max_expiries=6</code>, <code>min_days_to_expiry=0</code>, <code>strike_range_pct=0.25</code>, calls et puts, exchange <code>SMART</code>. <code>target_event_date</code> ajoute l’échéance disponible juste avant et jusqu’à deux après l’événement : le total peut dépasser <code>max_expiries</code>.</td></tr>
+<tr><td>Autres méthodes async</td><td><code>resolve_stock</code>, <code>resolve_isin</code>, <code>get_historical_bars</code>, <code>get_underlying_quote</code>, <code>snapshot_underlyings</code>, <code>discover_option_chain</code>, <code>get_option_chain</code>, <code>snapshot_options</code>.</td></tr>
+<tr><td>Qualité et sérialisation</td><td><code>chain.completeness</code> donne les taux de présence par champ ; <code>option.missing_fields</code> liste les absences. Les modèles Pydantic gelés exposent <code>model_dump(mode="json")</code> et <code>model_dump_json()</code>.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.ibkr <span class="kw">import</span> (
+    IBKRDataClient, IBKRSettings, MarketDataType, OptionChainSelection,
+)
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    settings <span class="op">=</span> IBKRSettings<span class="op">.</span>from_env()<span class="op">.</span>model_copy(
+        update<span class="op">=</span>{<span class="str">&quot;</span><span class="str">market_data_type</span><span class="str">&quot;</span>: MarketDataType<span class="op">.</span>DELAYED}
+    )
+    selection <span class="op">=</span> OptionChainSelection(
+        max_expiries<span class="op">=</span><span class="nb">1</span>, min_days_to_expiry<span class="op">=</span><span class="nb">1</span>, strike_range_pct<span class="op">=</span><span class="nb">0.05</span>,
+    )
+    <span class="kw">async</span> <span class="kw">with</span> IBKRDataClient(settings) <span class="kw">as</span> client:
+        chain <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>collect_option_chain(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, selection<span class="op">=</span>selection)
+    print(chain<span class="op">.</span>completeness)
+    <span class="kw">return</span> chain
+
+chain <span class="op">=</span> asyncio<span class="op">.</span>run(main())</code></pre>
+<p>Dans un notebook ayant déjà une boucle événementielle, utiliser <code>chain = await main()</code> à la place de <code>asyncio.run</code>.
+Les champs peuvent rester absents selon la disponibilité et les abonnements ; le type demandé ne garantit pas des données complètes.</p></div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Diagnostic en ligne de commande</div></div><div class="method-body"><pre><code data-language="shell">data-manager-ibkr NVDA --market-data-type delayed \
+  --yfinance-fallback --calculate-greeks \
+  --min-days-to-expiry 1 --max-expiries 1 --strike-range-pct 0.05 \
+  --risk-free-rate 0.04 --dividend-yield 0.0</code></pre>
+<p>La CLI affiche les cotations, la complétude et, avec <code>--calculate-greeks</code>, le GEX.
+Ses valeurs par défaut sont une échéance et ±5 % autour du spot, différentes de celles de <code>OptionChainSelection</code>.
+Le complément Alpaca est accessible par l’API Python ; cette CLI n’a pas de flag Alpaca.</p></div></div>
+
+<h3 id="dm-option-fallbacks">Compléter une chaîne : Yahoo et Alpaca</h3>
+<p>Les fusions retournent une nouvelle chaîne et remplissent uniquement les champs à <code>None</code>.
+Elles ne remplacent pas une valeur existante et n’ajoutent pas de contrats à la chaîne primaire.</p><table class="dm-reference"><tr><th>API dans data_manager.options</th><th>Données et règles</th></tr>
+<tr><td><code>YFinanceOptionsProvider().snapshot(symbol, *, expirations=None, max_expiries=1)</code></td><td>Appel synchrone ; renvoie <code>ExternalOptionChainSnapshot</code> avec <code>quotes</code>, <code>fetched_at</code> et <code>errors</code>. Sélection des échéances demandées parmi celles disponibles.</td></tr>
+<tr><td><code>fill_missing_from_external(primary, fallback)</code></td><td>Complète bid, ask, last, volume, open interest et IV, en faisant correspondre échéance, strike et sens. Le provider Yahoo nettoie les quotes 0/0 et écarte certaines IV inutilisables ; les résultats restent différés et best-effort.</td></tr>
+<tr><td><code>AlpacaOptionsProvider(api_key, secret_key).snapshot(symbol, *, expirations, strike_min, strike_max)</code></td><td>Appel synchrone ; feed <code>indicative</code>, contrats paper/live, filtrage des racines OCC, échéances et strikes. Pagination bornée par <code>max_pages_per_expiry=10</code>. Retour <code>AlpacaOptionChain</code>, incluant ses erreurs partielles.</td></tr>
+<tr><td><code>fill_missing_from_alpaca(primary, supplement, *, max_quote_age_seconds=1800, max_oi_age_days=5)</code></td><td>Complète uniquement l’IV et l’OI. IV issue d’une quote bilatérale dont l’âge absolu est ≤ 30 min par rapport au snapshot primaire ; OI daté de 0 à 5 jours avant celui-ci. Contrôle du multiplicateur lorsqu’il est fourni. Les quotes et Greeks indicatifs ne sont pas copiés.</td></tr>
+</table>
+<div class="method-card"><div class="method-header"><div class="method-sig">Complément Yahoo — à exécuter après la collecte de chain</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> YFinanceOptionsProvider, fill_missing_from_external
+
+expirations <span class="op">=</span> {option<span class="op">.</span>contract<span class="op">.</span>expiry <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options}
+external <span class="op">=</span> YFinanceOptionsProvider()<span class="op">.</span>snapshot(
+    chain<span class="op">.</span>symbol, expirations<span class="op">=</span>expirations, max_expiries<span class="op">=</span>len(expirations),
+)
+chain <span class="op">=</span> fill_missing_from_external(chain, external)
+print(external<span class="op">.</span>errors)</code></pre>
+</div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Complément Alpaca — alternative ou complément à Yahoo</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">import</span> os
+<span class="kw">from</span> data_manager.options <span class="kw">import</span> AlpacaOptionsProvider, fill_missing_from_alpaca
+
+provider <span class="op">=</span> AlpacaOptionsProvider(
+    os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_KEY_ID</span><span class="str">&quot;</span>], os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_SECRET_KEY</span><span class="str">&quot;</span>],
+)
+strikes <span class="op">=</span> [option<span class="op">.</span>contract<span class="op">.</span>strike <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options]
+<span class="kw">if</span> strikes:
+    supplement <span class="op">=</span> provider<span class="op">.</span>snapshot(
+        chain<span class="op">.</span>symbol,
+        expirations<span class="op">=</span>{option<span class="op">.</span>contract<span class="op">.</span>expiry <span class="kw">for</span> option <span class="op">in</span> chain<span class="op">.</span>options},
+        strike_min<span class="op">=</span>min(strikes), strike_max<span class="op">=</span>max(strikes),
+    )
+    chain <span class="op">=</span> fill_missing_from_alpaca(chain, supplement)
+    print(supplement<span class="op">.</span>errors)</code></pre>
+<p>Ces deux providers <code>snapshot</code> sont synchrones : dans une coroutine, les appeler via <code>await asyncio.to_thread(...)</code>.
+Les constructeurs des clients Alpaca spécialisés exigent les clés explicitement ; la lecture automatique de l’environnement appartient au provider OHLCV.</p></div></div>
+<div class="method-card"><div class="method-header"><div class="method-sig">Provenance et fraîcheur par champ</div></div><div class="method-body"><table class="dm-reference"><tr><th>Champ OptionSnapshot</th><th>Signification</th></tr>
+<tr><td><code>field_sources</code></td><td>Source par valeur : <code>ibkr</code>, <code>yfinance</code>, <code>alpaca_indicative</code> ou <code>calculated</code>.</td></tr>
+<tr><td><code>field_observed_at</code></td><td>Horodatages de marché disponibles par champ. Yahoo fournit notamment la date du dernier trade, pas celle de chaque bid/ask ou de l’OI.</td></tr>
+<tr><td><code>field_as_of_dates</code></td><td>Dates de référence, notamment celle de l’open interest Alpaca. Une date « as-of » n’est pas un horodatage de cotation.</td></tr>
+<tr><td><code>observed_at</code> / <code>fetched_at</code></td><td>Le temps de collecte ne prouve pas la fraîcheur de chacun des champs. Conserver les métadonnées spécifiques lors de l’analyse.</td></tr>
+</table>
+</div></div>
+
+<h3 id="dm-option-standalone">Chaîne Yahoo sans connexion IBKR</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">standalone_yfinance_chain(source, *, strike_range_pct)</div></div><div class="method-body"><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> (
+    YFinanceOptionsProvider, standalone_yfinance_chain,
+    fill_missing_greeks, calculate_gex,
+)
+
+external <span class="op">=</span> YFinanceOptionsProvider()<span class="op">.</span>snapshot(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, max_expiries<span class="op">=</span><span class="nb">1</span>)
+chain <span class="op">=</span> standalone_yfinance_chain(external, strike_range_pct<span class="op">=</span><span class="nb">0.10</span>)
+chain <span class="op">=</span> fill_missing_greeks(chain)
+gex <span class="op">=</span> calculate_gex(chain)
+print(gex<span class="op">.</span>net_gex, gex<span class="op">.</span>coverage)</code></pre>
+<p>Produit le même modèle <code>OptionChainSnapshot</code> à partir d’une source Yahoo et d’un spot positif.
+Filtre les contrats standards USD et la plage de strikes ; lève <code>ValueError</code> sans spot exploitable ou sans options retenues.
+Les identifiants sont des substituts locaux négatifs, l’exchange vaut <code>YAHOO</code> et le type est étiqueté <code>delayed_frozen</code> : ce ne sont pas des conIds IBKR utilisables pour des ordres.</p></div></div>
+
+<h3 id="dm-greeks">Greeks locaux et estimation du GEX</h3>
+<div class="method-card"><div class="method-header"><div class="method-sig">fill_missing_greeks(chain, settings=None, *, calculated_at=None)</div></div><div class="method-body"><p>Black-Scholes-Merton complète l’IV, delta, gamma, theta, vega et le prix de modèle manquants.
+L’IV est recherchée par dichotomie, au plus 100 itérations avec tolérance de prix <code>1e-6</code>, dans les bornes de volatilité configurées.
+Une quote bid/ask exploitable est privilégiée ; un dernier prix Yahoo est refusé sans date ou s’il est futur / âgé de plus de 1 800 secondes.
+Les valeurs calculées sont marquées <code>calculated</code>, sans écraser les valeurs fournisseur.</p><pre><code data-language="python"><span class="kw">from</span> data_manager.options <span class="kw">import</span> GreekCalculationSettings, fill_missing_greeks, calculate_gex
+
+chain <span class="op">=</span> fill_missing_greeks(chain, GreekCalculationSettings(
+    risk_free_rate<span class="op">=</span><span class="nb">0.04</span>, dividend_yield<span class="op">=</span><span class="nb">0.0</span>,
+))
+gex <span class="op">=</span> calculate_gex(chain)
+print(gex<span class="op">.</span>net_gex, gex<span class="op">.</span>call_wall, gex<span class="op">.</span>put_wall, gex<span class="op">.</span>coverage)</code></pre>
+<table class="dm-reference"><tr><th>Paramètre / sortie</th><th>Convention</th></tr>
+<tr><td><code>GreekCalculationSettings</code></td><td>Taux 0.04, dividende 0.0, expiration à 16 h <code>America/New_York</code>, année de 365 jours ; volatilité minimale 0.0001 et maximale 5.0 par défaut.</td></tr>
+<tr><td>Unités</td><td>Volatilité et taux en fractions (<code>0.20</code> = 20 %) ; theta par jour, vega par point de volatilité.</td></tr>
+<tr><td><code>calculate_gex(chain)</code></td><td>GEX par contrat = gamma × OI × multiplicateur × spot² × 0.01, signe positif pour calls et négatif pour puts ; les contrats sans spot, gamma ou OI sont exclus.</td></tr>
+<tr><td><code>GEXSummary</code></td><td><code>total_call_gex</code>, <code>total_put_gex</code>, <code>net_gex</code>, <code>call_wall</code>, <code>put_wall</code>, <code>by_contract</code>, <code>by_strike</code>, <code>contracts_used</code>, <code>contracts_total</code>, <code>coverage</code>.</td></tr>
+</table>
+<div class="note"><strong>Interprétation</strong>Le signe call/put est une convention de positionnement, pas une observation de l’inventaire des dealers.
+La couverture mesure la proportion de contrats utilisés ; un GEX nul avec une couverture nulle indique un manque de données.</div></div></div>
+<hr /><h2 id="dm-market">Cotations, transactions et flux</h2>
+<p>Ces clients s’utilisent directement. Leurs méthodes de collecte sont asynchrones ; les méthodes <code>stream</code> produisent des événements avec <code>async for</code>.</p><table class="dm-reference"><tr><th>Import / client</th><th>Méthodes principales</th><th>Sorties / prérequis</th></tr>
+<tr><td><code>data_manager.quotes.YahooGlobalQuoteClient</code></td><td><code>await fetch(symbol)</code> ; <code>await fetch_many(symbols, concurrency=4)</code></td><td><code>GlobalEquityQuote</code> ou <code>None</code> ; tuple pour le batch. Bid/ask positifs non croisés ; timestamp fondé sur <code>regularMarketTime</code>, pas garanti comme heure du tick bid/ask. Extra yfinance ; erreurs individuelles ignorées dans le batch.</td></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient(api_key, secret_key)</code></td><td><code>await fetch_trades(symbol, start, end, feed="sip", limit=100000)</code> ; <code>await fetch_quotes(...)</code> ; <code>stream(symbols, feed="delayed_sip")</code></td><td><code>EquityTrade</code> / <code>EquityQuote</code>, historiques ou streaming reconnectable. Extra alpaca ; les feeds nécessitent les droits correspondants.</td></tr>
+<tr><td><code>data_manager.coinbase.CoinbaseMarketDataClient()</code></td><td><code>await fetch_daily_candles(product_id, start, end)</code> ; <code>stream(product_ids, channels=("ticker", "market_trades", "candles", "level2"))</code></td><td>Bougies quotidiennes REST et flux public reconnectable : <code>CryptoTicker</code>, <code>CryptoTrade</code>, <code>CryptoCandle</code>, <code>CryptoOrderBookUpdate</code>. Extra coinbase pour les dépendances de streaming.</td></tr>
+<tr><td><code>data_manager.coinbase.CoinbaseAccountClient(api_key_name, private_key)</code></td><td><code>await list_accounts()</code> ; <code>await permissions()</code></td><td>Lecture des comptes et permissions avec clés Coinbase. Ce client n’expose pas d’exécution d’ordres.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.quotes <span class="kw">import</span> YahooGlobalQuoteClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    quotes <span class="op">=</span> <span class="kw">await</span> YahooGlobalQuoteClient()<span class="op">.</span>fetch_many([<span class="str">&quot;</span><span class="str">AAPL</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">AIR.PA</span><span class="str">&quot;</span>])
+    <span class="kw">for</span> quote <span class="op">in</span> quotes:
+        print(quote<span class="op">.</span>symbol, quote<span class="op">.</span>bid, quote<span class="op">.</span>ask, quote<span class="op">.</span>observed_at)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<hr /><h2 id="dm-fundamentals">Fondamentaux, résultats et analystes</h2>
+<p>Chaque client est importé depuis son sous-module. Les méthodes suivantes sont asynchrones et retournent des modèles normalisés ; elles ne nécessitent pas un <code>DataManager</code>.</p><table class="dm-reference"><tr><th>Client</th><th>Méthodes / données</th><th>Configuration</th></tr>
+<tr><td><code>data_manager.sec.SecFundamentalsClient(user_agent=...)</code></td><td><code>fetch_income_statements(symbols, limit=5)</code>, <code>fetch_cash_flow_statements</code>, <code>fetch_balance_sheet_statements</code> : comptes publiés SEC, listes de modèles <code>Sec*</code>.</td><td>Définir un User-Agent avec un vrai contact. Pas de clé API dans ce client.</td></tr>
+<tr><td><code>data_manager.fmp.FMPClient(api_key)</code></td><td><code>fetch_earnings(symbol)</code> ; états financiers via <code>fetch_income_statements</code>, <code>fetch_cash_flow_statements</code>, <code>fetch_balance_sheet_statements</code>. <code>fetch_company_data(symbols, statement_limit=5)</code> retourne les quatre listes.</td><td>Clé FMP explicite ; disponibilité des endpoints selon les droits de la clé.</td></tr>
+<tr><td>Recherche FMP</td><td><code>fetch_analyst_consensus(symbol)</code>, <code>fetch_analyst_grades(symbol, limit=100)</code>, <code>fetch_price_target_consensus(symbol)</code>, <code>fetch_analyst_research(symbols, grade_limit=100)</code>.</td><td>Consensus et objectif éventuellement <code>None</code> ; grades sous forme de liste.</td></tr>
+<tr><td><code>data_manager.finnhub.FinnhubClient(api_key)</code></td><td><code>fetch_earnings</code>, <code>fetch_analyst_consensus</code>, <code>fetch_earnings_for_symbols</code>, <code>fetch_consensus_for_symbols</code>.</td><td>Clé Finnhub explicite ; modèles communs <code>FMPEarningsEvent</code> et <code>FMPAnalystConsensus</code>.</td></tr>
+<tr><td><code>data_manager.fundamentals.YahooFundamentalsClient()</code></td><td><code>fetch_company_statements(symbol, limit=5, reported_currency=None)</code>, <code>fetch_statements_for_symbols</code>, <code>fetch_earnings</code>, <code>fetch_earnings_for_symbols</code>, <code>fetch_company_research</code>, <code>fetch_estimate_snapshots(symbols)</code>.</td><td>Extra yfinance. États, consensus, objectifs et estimations analystes en best-effort ; les modèles peuvent contenir des champs absents.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">import</span> os
+<span class="kw">from</span> data_manager.fmp <span class="kw">import</span> FMPClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    client <span class="op">=</span> FMPClient(os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">FMP_API_KEY</span><span class="str">&quot;</span>])
+    earnings, income, cashflow, balance <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>fetch_company_data(
+        [<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>, <span class="str">&quot;</span><span class="str">MSFT</span><span class="str">&quot;</span>], statement_limit<span class="op">=</span><span class="nb">5</span>,
+    )
+    print(len(earnings), len(income), len(cashflow), len(balance))
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<div class="note"><strong>Utilisation en backtest</strong>La date de période comptable et la date à laquelle une donnée était disponible sont différentes.
+Ces collectes ne constituent pas automatiquement une base point-in-time : aligner les signaux sur les dates de publication disponibles et conserver source, devise et date de collecte.</div><h2 id="dm-ownership">Détention, insiders et ventes à découvert</h2><table class="dm-reference"><tr><th>Client</th><th>Appel async</th><th>Retour / portée</th></tr>
+<tr><td><code>data_manager.ownership.YahooOwnershipClient()</code></td><td><code>fetch(symbols)</code></td><td>Tuple de trois listes : <code>OwnershipSnapshot</code>, <code>InstitutionalHolding</code>, <code>ShortInterestSnapshot</code> ; extra yfinance.</td></tr>
+<tr><td><code>data_manager.sec.SecOwnershipClient(user_agent=...)</code></td><td><code>fetch_insider_transactions(symbols, filing_limit=16)</code></td><td>Liste d’<code>InsiderTransaction</code> issue des formulaires SEC, avec transaction, dépôt, détenteur et source.</td></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient(api_key, secret_key)</code></td><td><code>fetch_borrow_availability(symbols)</code></td><td>Tuple de <code>BorrowAvailability</code> : shortable, easy-to-borrow, marginable, tradable et date de référence.</td></tr>
+<tr><td><code>data_manager.finra.FinraShortVolumeClient(concurrency=6)</code></td><td><code>fetch_day(trade_date, symbols=None)</code> ; <code>fetch_range(start, end, symbols=None)</code></td><td>Listes de <code>ShortSaleVolume</code> : volume short quotidien NMS, short exempt, volume total, marchés et source. Dates de type <code>date</code>.</td></tr>
+</table>
+<p>Le volume de ventes à découvert FINRA est un flux quotidien ; le short interest est un stock de positions à une date de référence.
+La disponibilité à l’emprunt est encore une autre mesure. Ces champs ne sont pas interchangeables.</p><hr /><h2 id="dm-news">Actualités et dépôts réglementaires</h2>
+<p>Les trois sources renvoient des tuples de <code>data_manager.news.NewsArticle</code> : identifiant, titre, résumé, auteur,
+URL, contenu optionnel, symboles normalisés, source et timestamps UTC <code>created_at</code> / <code>updated_at</code>.</p><table class="dm-reference"><tr><th>Client</th><th>Signature async</th><th>Détails</th></tr>
+<tr><td><code>data_manager.alpaca.AlpacaMarketDataClient</code></td><td><code>fetch_news(start, end, symbols=(), limit=250, include_content=False)</code></td><td>Clés Alpaca explicites ; actions et crypto ; pagination suivie dans la limite demandée.</td></tr>
+<tr><td><code>data_manager.news.YahooFinanceNewsClient()</code></td><td><code>fetch_news(symbols, limit_per_symbol=10)</code></td><td>Actualités récentes par symbole ; extra yfinance. Pas de paramètres start/end pour ce client.</td></tr>
+<tr><td><code>data_manager.news.SecFilingsClient(user_agent=...)</code></td><td><code>fetch_filings(symbols, start, end, forms=(...))</code></td><td>Dépôts SEC normalisés en articles ; formulaires par défaut : 8-K, 10-Q, 10-K, 6-K, 20-F, 40-F.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">import</span> os
+<span class="kw">from</span> datetime <span class="kw">import</span> UTC, datetime, timedelta
+<span class="kw">from</span> data_manager.alpaca <span class="kw">import</span> AlpacaMarketDataClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    client <span class="op">=</span> AlpacaMarketDataClient(
+        os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_KEY_ID</span><span class="str">&quot;</span>], os<span class="op">.</span>environ[<span class="str">&quot;</span><span class="str">APCA_API_SECRET_KEY</span><span class="str">&quot;</span>],
+    )
+    end <span class="op">=</span> datetime<span class="op">.</span>now(UTC)
+    articles <span class="op">=</span> <span class="kw">await</span> client<span class="op">.</span>fetch_news(
+        end <span class="op">-</span> timedelta(days<span class="op">=</span><span class="nb">7</span>), end, symbols<span class="op">=</span>(<span class="str">&quot;</span><span class="str">NVDA</span><span class="str">&quot;</span>,), limit<span class="op">=</span><span class="nb">50</span>,
+    )
+    <span class="kw">for</span> article <span class="op">in</span> articles:
+        print(article<span class="op">.</span>created_at, article<span class="op">.</span>source, article<span class="op">.</span>headline)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<hr /><h2 id="dm-macro">Macroéconomie, flux ETF et dérivés crypto</h2><table class="dm-reference"><tr><th>Client</th><th>Appel async</th><th>Données normalisées</th></tr>
+<tr><td><code>data_manager.fred.FredClient(api_key)</code></td><td><code>fetch_series(series_id, observation_start=None, observation_end=None)</code> ; <code>fetch_many(series_ids, ...)</code></td><td>Listes de <code>FredObservation</code> ; bornes de type <code>date</code>, clé explicite. Le batch renvoie une liste d’observations, pas un dictionnaire de DataFrames.</td></tr>
+<tr><td><code>data_manager.etf.FarsideETFFlowClient()</code></td><td><code>fetch_bitcoin_flows()</code></td><td>Tuple de <code>ETFFlowDay</code>, flux par fonds et total en <strong>millions de dollars</strong>, valeurs <code>Decimal</code>, date et URL source. Collecte HTML best-effort.</td></tr>
+<tr><td><code>data_manager.derivatives.PerpetualMarketDataClient(timeout=10.0)</code></td><td><code>fetch(asset)</code>, par exemple <code>"BTC"</code></td><td>Snapshot des perpétuels USDT Binance, Bybit, OKX : OI en USD, funding normalisé sur 8 h, moyenne pondérée par OI, détail par venue et <code>unavailable_exchanges</code>. Les échecs partiels sont conservés dans ce dernier champ.</td></tr>
+<tr><td><code>data_manager.derivatives.FundingManager(CCXTFundingProvider("binance"), data_dir="data")</code></td><td><code>get(symbol, start, end=None)</code> ; <code>get_many(symbols, start, end=None, max_workers=1)</code></td><td>Historique des règlements de funding d'un contrat perpétuel : DataFrame indexé par l'heure de règlement (UTC), colonne <code>funding_rate</code>. <code>BTC/USDT</code> désigne le perpétuel <code>BTC/USDT:USDT</code>. Cache Feather par symbole et source ; la dernière heure est toujours redemandée. Aucun intervalle n'est supposé : seuls les règlements publiés sont conservés. Testé hors ligne seulement.</td></tr>
+</table>
+<pre><code data-language="python"><span class="kw">import</span> asyncio
+<span class="kw">from</span> data_manager.derivatives <span class="kw">import</span> PerpetualMarketDataClient
+
+<span class="kw">async</span> <span class="kw">def</span> main():
+    snapshot <span class="op">=</span> <span class="kw">await</span> PerpetualMarketDataClient()<span class="op">.</span>fetch(<span class="str">&quot;</span><span class="str">BTC</span><span class="str">&quot;</span>)
+    print(snapshot<span class="op">.</span>total_open_interest_usd)
+    print(snapshot<span class="op">.</span>weighted_funding_rate_8h)
+    print(snapshot<span class="op">.</span>unavailable_exchanges)
+
+asyncio<span class="op">.</span>run(main())</code></pre>
+<p>Le client de perpétuels complète l’acquisition spot de <code>CCXTProvider</code> ; ce dernier continue de rejeter les marchés futures/swap.
+Un total d’OI nul avec toutes les venues indisponibles n’est pas une observation de marché exploitable.</p>
+<hr />
+
+  <!-- ══════════════════════════════════════════════ BROKERS -->
+  <h2 id="bro">Brokers</h2>
+  <div class="class-block">
+    <div class="class-title">module broker</div>
+    <div class="class-import">from broker import BinanceBroker, IBKRBroker, SaxoBroker, OrderSide, OrderType</div>
+    <p class="class-desc">
+      Couche d'exécution d'ordres réels ou paper, totalement découplée du backtest. Chaque broker implémente l'interface <a href="#bro-base">Broker</a>
+      (<code>place_order</code>, <code>cancel_order</code>, <code>get_open_orders</code>, <code>get_position</code>, <code>get_balance</code>).
+      Les ordres, positions et soldes sont normalisés dans les dataclasses <code>Order</code>, <code>Position</code>, <code>Balance</code>, <code>Fill</code>,
+      et toutes les exceptions natives (ccxt, ib_insync, requests) sont wrappées dans <code>BrokerError</code> et ses sous-classes
+      (<code>AuthError</code>, <code>InsufficientFunds</code>, <code>InvalidOrder</code>, <code>OrderNotFound</code>, <code>SymbolNotFound</code>, <code>RateLimited</code>, <code>BrokerConnectionError</code>).
+    </p>
+    <p class="class-desc">
+      <strong>Credentials</strong> : lus depuis l'environnement (et <code>.env</code> via <code>python-dotenv</code>) si non passés au constructeur.
+      Voir <code>.env.example</code> à la racine du projet pour la liste complète des variables.
+    </p>
+  </div>
+
+  <!-- Broker base -->
+  <h3 id="bro-base">Broker (classe de base)</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">class Broker</span>(<span class="param-type">ABC</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Interface unique partagée par tous les brokers d'exécution.</p>
+      <table>
+        <tr><th>Membre</th><th>Type</th><th>Description</th></tr>
+        <tr><td><code>name</code></td><td>str</td><td>Identifiant court : <code>"binance"</code>, <code>"ibkr"</code>, <code>"saxo"</code>.</td></tr>
+        <tr><td><code>paper</code></td><td>bool</td><td><code>True</code> = endpoints testnet/sim, <code>False</code> = comptes réels.</td></tr>
+        <tr><td><code>place_order(symbol, side, quantity, order_type, price=None, client_order_id=None, outside_rth=False)</code></td><td>abstract</td><td>Place un ordre. Pour <code>OrderType.LIMIT</code>, <code>price</code> est requis. <code>outside_rth=True</code> autorise l'exécution en pre/after-market (IBKR uniquement — Binance crypto 24/7 et Saxo l'ignorent). Retourne <code>Order</code>.</td></tr>
+        <tr><td><code>cancel_order(order_id, symbol=None)</code></td><td>abstract</td><td>Annule un ordre par id. Le <code>symbol</code> peut être requis (Binance). Retourne <code>Order</code> (statut <code>CANCELED</code>).</td></tr>
+        <tr><td><code>get_order(order_id, symbol=None)</code></td><td>abstract</td><td>État courant d'un ordre par id. Lève <code>OrderNotFound</code> si absent.</td></tr>
+        <tr><td><code>get_open_orders(symbol=None)</code></td><td>abstract</td><td>Liste les ordres ouverts, filtrés optionnellement par symbole.</td></tr>
+        <tr><td><code>get_position(symbol)</code></td><td>abstract</td><td>Position courante. <code>quantity = 0</code> si absente.</td></tr>
+        <tr><td><code>get_balance()</code></td><td>abstract</td><td>Liste des soldes par devise (<code>currency</code>, <code>free</code>, <code>used</code>, <code>total</code>).</td></tr>
+        <tr><td><code>get_quote(symbol)</code></td><td>abstract</td><td>Snapshot bid/ask. Retourne <code>Quote(symbol, bid, ask, timestamp)</code> avec propriétés <code>mid</code> et <code>spread</code>. Nécessaire pour <code>smart_buy</code>/<code>smart_sell</code>.</td></tr>
+        <tr><td><code>smart_buy(symbol, qty, max_wait_s, steps, allow_market_fallback, poll_interval_s, outside_rth=False)</code></td><td>concret</td><td>Entrée long au meilleur prix possible. <code>outside_rth=True</code> force le climb LIMIT (même sur IBKR, qui bypass alors son override MIDPRICE natif). Voir <a href="#bro-smart">smart_buy / smart_sell</a>.</td></tr>
+        <tr><td><code>smart_sell(...)</code></td><td>concret</td><td>Symétrique pour la sortie / short.</td></tr>
+        <tr><td><code>validate(symbol)</code></td><td>no-op par défaut</td><td>Vérifie que le symbole est tradable. Lève <code>SymbolNotFound</code> sinon.</td></tr>
+        <tr><td><code>disconnect()</code></td><td>no-op par défaut</td><td>Libère les ressources (socket TWS, session HTTP).</td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Types d'ordre V1</strong> : <code>OrderType.MARKET</code>, <code>OrderType.LIMIT</code>, <code>OrderType.MIDPRICE</code> (IBKR uniquement — les autres lèvent <code>InvalidOrder</code>). <code>STOP</code> ajoutable broker par broker en V2.
+      </p>
+      <p class="method-desc">
+        <strong>Extended hours (IBKR)</strong> : <code>MARKET</code> et <code>MIDPRICE</code> sont <strong>refusés par IBKR hors RTH</strong>. <code>place_order</code> lève <code>InvalidOrder</code> de manière proactive si appelé avec <code>outside_rth=True</code> + <code>MARKET</code>/<code>MIDPRICE</code>. Utiliser <code>LIMIT</code> avec <code>outside_rth=True</code> ou <code>smart_buy(..., outside_rth=True)</code> qui bascule automatiquement sur un climb LIMIT.
+      </p>
+    </div>
+  </div>
+
+  <!-- BinanceBroker -->
+  <h3 id="bro-binance">BinanceBroker</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">BinanceBroker</span>(<span class="param-name">api_key</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">api_secret</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">paper</span><span class="op">=</span><span class="param-default">True</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Broker Binance via <code>ccxt</code>. Spot uniquement pour le V1.</p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>api_key</td><td>str</td><td>Si <code>None</code>, lu depuis <code>BINANCE_API_KEY</code>.</td><td><code>None</code></td></tr>
+        <tr><td>api_secret</td><td>str</td><td>Si <code>None</code>, lu depuis <code>BINANCE_API_SECRET</code>.</td><td><code>None</code></td></tr>
+        <tr><td>paper</td><td>bool</td><td><code>True</code> → testnet (<code>testnet.binance.vision</code>, clés dédiées à créer), <code>False</code> → réel.</td><td><code>True</code></td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Mapping ccxt</strong> : <code>place_order</code> → <code>create_order</code> ; <code>cancel_order</code> → <code>cancel_order</code> ;
+        <code>get_open_orders</code> → <code>fetch_open_orders</code> ; <code>get_position("BTC/USDT")</code> → solde de la base asset via <code>fetch_balance</code> ;
+        <code>get_balance</code> → <code>fetch_balance</code>.
+      </p>
+      <pre><code><span class="kw">from</span> broker <span class="kw">import</span> BinanceBroker, OrderSide, OrderType
+
+bro <span class="op">=</span> BinanceBroker(paper<span class="op">=</span><span class="param-default">True</span>)              <span class="cm"># lit .env</span>
+bro.validate(<span class="str">"BTC/USDT"</span>)
+
+mkt <span class="op">=</span> bro.place_order(<span class="str">"BTC/USDT"</span>, OrderSide.BUY, <span class="nb">0.001</span>, OrderType.MARKET)
+lmt <span class="op">=</span> bro.place_order(<span class="str">"BTC/USDT"</span>, OrderSide.SELL, <span class="nb">0.001</span>, OrderType.LIMIT, price<span class="op">=</span><span class="nb">200_000</span>)
+bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/USDT"</span>)</code></pre>
+      <div class="warn-box">
+        <strong>Spot only</strong>
+        <code>Position.avg_entry_price</code> est toujours <code>None</code> sur spot — Binance ne le calcule pas. Pour un suivi PnL fin, agréger les <code>Fill</code> côté client.
+      </div>
+    </div>
+  </div>
+
+  <!-- IBKRBroker -->
+  <h3 id="bro-ibkr">IBKRBroker</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">IBKRBroker</span>(<span class="param-name">host</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">port</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">client_id</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">paper</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">timeout</span><span class="op">=</span><span class="nb">15.0</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Broker Interactive Brokers via <code>ib_insync</code>. Requiert TWS ou IB Gateway lancé, logué, avec API socket activée.</p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>host</td><td>str</td><td>Si <code>None</code>, <code>IBKR_HOST</code> ou <code>127.0.0.1</code>.</td><td><code>None</code></td></tr>
+        <tr><td>port</td><td>int</td><td>Si <code>None</code>, <code>IBKR_PORT</code> ou <code>7497</code> (paper TWS) / <code>7496</code> (live TWS). IB Gateway : <code>4002</code> / <code>4001</code>.</td><td><code>None</code></td></tr>
+        <tr><td>client_id</td><td>int</td><td>Si <code>None</code>, <code>IBKR_CLIENT_ID</code> ou un ID aléatoire (1000–9999) — évite la collision avec un <code>IBKRProvider</code> connecté en parallèle.</td><td><code>None</code></td></tr>
+        <tr><td>paper</td><td>bool</td><td>Influence le port par défaut quand <code>port=None</code>.</td><td><code>True</code></td></tr>
+        <tr><td>timeout</td><td>float</td><td>Timeout connexion socket (secondes).</td><td><code>15.0</code></td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Symboles</strong> : par défaut résolus en <code>Stock(symbol, "SMART", "USD")</code>. Pour futures / forex / options, passer un <code>ib_insync.Contract</code> directement.
+      </p>
+      <p class="method-desc">
+        <strong>Mapping ib_insync</strong> : <code>place_order</code> → <code>placeOrder</code> (<code>MarketOrder</code> ou <code>LimitOrder</code>) ;
+        <code>cancel_order</code> → <code>cancelOrder</code> via cache interne <code>_orders: dict[str, Trade]</code> ;
+        <code>get_open_orders</code> → <code>reqAllOpenOrders</code> + <code>openTrades()</code> ;
+        <code>get_position</code> → <code>positions()</code> filtré ;
+        <code>get_balance</code> → <code>accountSummary()</code> agrégé sur <code>TotalCashValue</code> et <code>AvailableFunds</code> par devise.
+      </p>
+      <div class="note">
+        <strong>Connexion persistante &amp; deepcopy</strong>
+        Une socket unique est réutilisée entre les appels. Le override <code>__deepcopy__</code> rend une instance neuve non connectée avec un nouveau <code>client_id</code>,
+        ce qui permet à un <code>IBKRBroker</code> et un <code>IBKRProvider</code> de coexister sans collision.
+      </div>
+      <div class="warn-box">
+        <strong>Extended hours (pre/after-market)</strong>
+        IBKR <strong>refuse les ordres MARKET et MIDPRICE hors RTH</strong> (la doc TWS impose des ordres LIMIT en pre/after-market). <code>place_order</code> lève <code>InvalidOrder</code> de manière proactive si tu combines <code>outside_rth=True</code> avec ces deux types — pour éviter le rejet silencieux côté API. Sur <code>LIMIT</code>, le flag est passé tel quel à <code>ib_insync.LimitOrder(outsideRth=True)</code>. Pour entrer en pre-market sans casse, utiliser <code>smart_buy(..., outside_rth=True)</code> qui bypass le MIDPRICE override et utilise un climbing LIMIT.
+      </div>
+    </div>
+  </div>
+
+  <!-- SaxoBroker -->
+  <h3 id="bro-saxo">SaxoBroker</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">SaxoBroker</span>(<span class="param-name">access_token</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">account_key</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">paper</span><span class="op">=</span><span class="param-default">True</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Broker Saxo Banque via REST OpenAPI (<code>requests</code>).</p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>access_token</td><td>str</td><td>Token Bearer (24h en démo). Si <code>None</code>, <code>SAXO_ACCESS_TOKEN</code>.</td><td><code>None</code></td></tr>
+        <tr><td>account_key</td><td>str</td><td>Si <code>None</code>, <code>SAXO_ACCOUNT_KEY</code> sinon auto-résolu via <code>/port/v1/accounts/me</code> au premier besoin.</td><td><code>None</code></td></tr>
+        <tr><td>paper</td><td>bool</td><td><code>True</code> → <code>gateway.saxobank.com/sim/openapi</code> ; <code>False</code> → <code>gateway.saxobank.com/openapi</code>.</td><td><code>True</code></td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Résolution Uic</strong> : Saxo identifie les instruments par <code>Uic</code> (entier interne), pas par ticker.
+        <code>SaxoBroker</code> maintient un cache <code>symbol → Uic</code> alimenté par <code>GET /ref/v1/instruments?Keywords=…</code>.
+        AssetType par défaut : <code>Stock</code> (pour FxSpot, surcharger via injection manuelle dans le cache).
+      </p>
+      <p class="method-desc">
+        <strong>Mapping endpoints</strong> :
+        <code>place_order</code> → <code>POST /trade/v2/orders</code> ;
+        <code>cancel_order</code> → <code>DELETE /trade/v2/orders/{id}</code> ;
+        <code>get_open_orders</code> → <code>GET /port/v1/orders/me/</code> ;
+        <code>get_position</code> → <code>GET /port/v1/netpositions/me/</code> filtré sur <code>Uic</code> ;
+        <code>get_balance</code> → <code>GET /port/v1/balances/?AccountKey=…</code>.
+      </p>
+      <div class="warn-box">
+        <strong>Token démo 24h</strong>
+        Un <code>401</code> est wrappé en <code>AuthError</code> avec un message explicite invitant à régénérer le token sur <code>developer.saxo</code>.
+        L'OAuth refresh flow complet est hors-scope V1.
+      </div>
+    </div>
+  </div>
+
+  <!-- smart_buy / smart_sell -->
+  <h3 id="bro-smart">smart_buy / smart_sell</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">smart_buy</span>(<span class="param-name">symbol</span>, <span class="param-name">quantity</span>, <span class="param-name">max_wait_s</span><span class="op">=</span><span class="nb">10.0</span>, <span class="param-name">steps</span><span class="op">=</span><span class="nb">3</span>, <span class="param-name">allow_market_fallback</span><span class="op">=</span><span class="param-default">True</span>, <span class="param-name">poll_interval_s</span><span class="op">=</span><span class="nb">0.5</span>, <span class="param-name">outside_rth</span><span class="op">=</span><span class="param-default">False</span>) <span class="op">-&gt;</span> <span class="cls">Order</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Entre en position au meilleur prix possible en <code>max_wait_s</code> secondes maximum. Conçu pour les marchés illiquides : ne paie pas systématiquement le spread complet d'un MARKET tout en garantissant un fill via fallback.
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td><code>quantity</code></td><td>Quantité en base asset (BTC pour BTC/USDT, shares pour AAPL).</td><td>—</td></tr>
+        <tr><td><code>max_wait_s</code></td><td>Budget temps total avant fallback market.</td><td><code>10.0</code></td></tr>
+        <tr><td><code>steps</code></td><td>Nombre de paliers de prix entre mid et ask (BUY) / mid et bid (SELL). Ignoré par <code>IBKRBroker</code> qui utilise MIDPRICE natif.</td><td><code>3</code></td></tr>
+        <tr><td><code>allow_market_fallback</code></td><td>Si <code>True</code>, bascule en MARKET sur la quantité restante au timeout. Si <code>False</code>, lève <code>InvalidOrder</code> sur fill partiel.</td><td><code>True</code></td></tr>
+        <tr><td><code>poll_interval_s</code></td><td>Fréquence de polling du statut de l'ordre.</td><td><code>0.5</code></td></tr>
+        <tr><td><code>outside_rth</code></td><td>Autorise l'exécution hors RTH (pre/after-market). Sur IBKR, bascule automatiquement sur le climb LIMIT générique (car MIDPRICE et MARKET sont refusés par IBKR hors RTH). Ignoré par Binance (24/7) et Saxo.</td><td><code>False</code></td></tr>
+      </table>
+      <p class="method-desc" style="margin-top: 12px;">
+        <strong>Stratégie par broker :</strong>
+      </p>
+      <ul style="margin-left: 22px; margin-bottom: 12px;">
+        <li><strong>IBKR en RTH</strong> (<code>outside_rth=False</code>) : ordre <code>MIDPRICE</code> natif (s'exécute au mid NBBO ou mieux, jamais pire), poll, cancel + <code>MARKET</code> au timeout.</li>
+        <li><strong>IBKR hors RTH</strong> (<code>outside_rth=True</code>) : bascule sur le climb LIMIT générique avec <code>outsideRth=True</code> sur chaque ordre. Fallback final = LIMIT cross-spread (ask×1.005 BUY / bid×0.995 SELL) au lieu de MARKET.</li>
+        <li><strong>Binance / Saxo</strong> : <em>climbing limit</em> — lit le quote, poste un <code>LIMIT @ mid</code>, puis grimpe en <code>steps</code> paliers vers ask (BUY) ou bid (SELL). Suit la quantité restante entre chaque palier (fills partiels gérés).</li>
+      </ul>
+      <pre><code><span class="cm"># Achat AAPL avec 10s de patience, jamais market</span>
+order <span class="op">=</span> bro.smart_buy(<span class="str">"AAPL"</span>, <span class="nb">10</span>, max_wait_s<span class="op">=</span><span class="nb">10</span>, allow_market_fallback<span class="op">=</span><span class="param-default">False</span>)
+
+<span class="cm"># Sortie rapide : 5 paliers en 5s + market fallback</span>
+order <span class="op">=</span> bro.smart_sell(<span class="str">"BTC/USDT"</span>, <span class="nb">0.01</span>, max_wait_s<span class="op">=</span><span class="nb">5</span>, steps<span class="op">=</span><span class="nb">5</span>)
+
+<span class="cm"># Achat IBKR en pre-market (climb LIMIT au lieu de MIDPRICE natif)</span>
+order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, <span class="nb">10</span>, max_wait_s<span class="op">=</span><span class="nb">30</span>, outside_rth<span class="op">=</span><span class="param-default">True</span>)</code></pre>
+      <div class="note">
+        <strong>Retour</strong>
+        Renvoie le dernier <code>Order</code> placé (climb final, market fallback ou ordre rempli avant timeout). Pour le suivi des fills partiels intermédiaires, agréger côté client via les ids d'ordres loggés.
+      </div>
+      <div class="warn-box">
+        <strong>Requiert <code>get_quote</code></strong>
+        Sur Binance et Saxo, le climb utilise <code>get_quote(symbol)</code> pour calculer le mid. Si le bid/ask n'est pas disponible (marché fermé sur Saxo, paire suspendue sur Binance), lève <code>BrokerError</code>.
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+
+  <!-- ══════════════════════════════════════════════ BACKTEST_LIB -->
+  <h2 id="bl">backtest_lib</h2>
+  <div class="class-block">
+    <div class="class-title">package backtest_lib</div>
+    <div class="class-import">from backtest_lib import MarketData, BacktestConfig, run_backtest, run_sweep, walk_forward, save_run, indicators, Orders, OrderRule, run_book</div>
+    <p class="class-desc">
+      Bibliothèque de recherche et de simulation quantitatives multi-actifs. Tout l'univers est simulé en
+      <strong>un seul appel d'un noyau numba compilé</strong> sur des matrices larges (lignes = barres, colonnes = symboles),
+      sans pool de processus ni cache de portefeuilles. Le noyau reproduit les règles de vectorbt, qui reste le moteur
+      de référence des tests. Un moteur d'ordres général (limite, stop, stop suiveur, levier, funding), un simulateur sur
+      carnet d'ordres et une bibliothèque de 76 indicateurs compilés complètent le noyau. Elle remplace <a href="#ts">TradingSimulator</a> et
+      <a href="#ba">BacktestAnalyzer</a>, conservés pour les scripts existants.
+    </p>
+  </div>
+  <div class="note"><strong>Convention temporelle</strong>
+  Une stratégie renvoie, à la ligne <code>t</code>, ce qui est connu à la clôture de la barre <code>t</code>, et ne décale
+  jamais ses sorties. Le moteur applique seul le délai d'exécution : <code>next_open</code> (défaut, ouverture de
+  <code>t+1</code>), <code>next_close</code>, ou <code>same_close</code> (même barre, optimiste, comportement de l'ancien moteur).</div>
+
+  <h3 id="bl-data">MarketData</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Panel OHLCV aligné sur un index UTC commun : une matrice par champ
+    (<code>open</code>, <code>high</code>, <code>low</code>, <code>close</code>, <code>volume</code>). Rien n'est rempli : une barre absente reste NaN.</p>
+    <table class="dm-reference">
+      <tr><th>Membre</th><th>Rôle</th></tr>
+      <tr><td><code>MarketData.from_manager(manager, symbols, timeframe, start, end, max_workers=1, drop_unclosed=True)</code></td><td>Charge via <a href="#dm">DataManager</a>. Un symbole en échec n'emporte pas les autres : il est consigné dans <code>failures</code>. La barre en cours (non close) est retirée.</td></tr>
+      <tr><td><code>MarketData.from_frames(frames, timeframe)</code></td><td>Construit le panel depuis un <code>dict[symbole, DataFrame]</code> (sortie de <code>get_many</code>, fichiers locaux lus par <code>read_ohlcv_file</code>).</td></tr>
+      <tr><td><code>coverage()</code></td><td>Rapport par symbole : première et dernière barre, barres manquantes, trous, doublons retirés, volumes nuls, OHLC incohérents, rendements extrêmes. À lire avant d'interpréter une performance.</td></tr>
+      <tr><td><code>select</code>, <code>between</code>, <code>bars</code>, <code>resample</code></td><td>Sous-univers, sous-période (bornes UTC incluses), tranche par positions, agrégation vers un timeframe plus long.</td></tr>
+      <tr><td><code>with_funding(taux)</code></td><td>Ajoute une matrice de taux de funding par barre (positif : les longs paient les shorts). Sa présence fait passer la simulation par le moteur d'ordres ; <code>resample</code> reporte chaque taux sur la première barre agrégée ouverte à son heure ou après.</td></tr>
+      <tr><td><code>with_funding_events(règlements)</code>, <code>from_manager(..., funding=FundingManager)</code></td><td>Historique réel : un règlement survenu à <code>T</code> est posé sur la première barre qui s'ouvre à <code>T</code> ou après (tolérance d'horodatage d'une minute) et s'applique à la position d'ouverture de cette barre. Exact quand les règlements tombent sur des ouvertures de barres. Un symbole dont le funding échoue reste dans le panel, compté à zéro, et figure dans <code>funding_failures</code> et dans les hypothèses du run. En TOML : <code>funding = true</code> dans <code>[data]</code>, avec <code>provider = "ccxt"</code> et un <code>exchange</code> explicite. Le funding est celui du perpétuel, les prix ceux du spot.</td></tr>
+      <tr><td><code>fingerprint()</code></td><td>SHA-256 du contenu, écrit dans le manifeste de chaque run.</td></tr>
+    </table>
+  </div></div>
+
+  <h3 id="bl-strategy">Strategy</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Une stratégie est une dataclass dont les champs sont les paramètres. <code>generate(data)</code> renvoie
+    des <code>Signals</code> (entrées/sorties booléennes, long et short), des <code>Weights</code> (poids cibles en fraction
+    du capital, négatif = vente à découvert, NaN = pas de consigne), ou des ordres explicites : <a href="#bl-orders"><code>Orders</code> / <code>OrderRule</code></a>.
+    Un balayage appelle <code>generate</code> dans plusieurs threads : une stratégie qui utilise ses propres noyaux numba
+    <code>parallel=True</code> déclare <code>thread_safe = False</code>.</p>
+    <table>
+      <tr><th>Stratégie fournie</th><th>Sortie</th><th>Description</th></tr>
+      <tr><td><code>ZScoreReversion</code></td><td>Signals</td><td>Z-score du prix, long et short optionnel, stop en z-score. Le long sort à <code>exit</code>, le short à <code>-exit</code> : <code>allow_short</code> ne change pas la jambe longue.</td></tr>
+      <tr><td><code>LeadSpreadReversion</code></td><td>Signals</td><td>Z-score du spread log(suiveur / lead), une seule jambe négociée (ancienne <code>ZScorePairsStrategy</code>).</td></tr>
+      <tr><td><code>MovingAverageCross</code></td><td>Signals</td><td>Croisement de moyennes mobiles.</td></tr>
+      <tr><td><code>BollingerRocReversion</code></td><td>Signals</td><td>Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short (ancienne stratégie RMF).</td></tr>
+      <tr><td><code>PairsSpread</code></td><td>Weights</td><td>Pairs trading deux jambes sur <code>log(y) - beta·log(x)</code> ; hedge ratio glissant, Kalman ou statique, figé à l'entrée.</td></tr>
+      <tr><td><code>CrossSectionalMomentum</code></td><td>Weights</td><td>Momentum en coupe transversale long/short, rééquilibré périodiquement.</td></tr>
+    </table>
+<pre><code>from dataclasses import dataclass
+from backtest_lib import MarketData, Signals, Strategy, indicators as ind
+
+@dataclass(frozen=True)
+class Breakout(Strategy):
+    window: int = 48
+
+    @property
+    def warmup(self) -&gt; int:          # barres d'historique avant le premier signal
+        return self.window + 1
+
+    def generate(self, data: MarketData) -&gt; Signals:
+        canal = ind.donchian(data.high, data.low, self.window)
+        # canal de la barre précédente : la barre courante ne se compare pas à elle-même
+        return Signals(entries=data.close &gt; canal.upper.shift(1),
+                       exits=data.close &lt; canal.lower.shift(1))</code></pre>
+  </div></div>
+
+  <h3 id="bl-indicators">indicators</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.indicators</code> : 76 indicateurs compilés (numba). Chacun prend des <code>Series</code> ou des
+    <code>DataFrame</code> (lignes = barres, colonnes = symboles) et renvoie le même format ; les indicateurs à plusieurs sorties renvoient
+    un tuple nommé (<code>bollinger(close).upper</code>). Le registre <code>indicators.INDICATORS</code> les liste tous.</p>
+    <table class="dm-reference">
+      <tr><th>Famille</th><th>Fonctions</th></tr>
+      <tr><td>Moyennes</td><td><code>sma</code>, <code>ema</code>, <code>rma</code>, <code>wma</code>, <code>dema</code>, <code>tema</code>, <code>hma</code>, <code>kama</code>, <code>vwma</code>, <code>rolling_median</code></td></tr>
+      <tr><td>Dispersion et canaux</td><td><code>rolling_std</code>, <code>rolling_var</code>, <code>zscore</code>, <code>bollinger</code>, <code>keltner</code>, <code>donchian</code>, <code>true_range</code>, <code>atr</code>, <code>natr</code>, <code>ulcer_index</code></td></tr>
+      <tr><td>Momentum et oscillateurs</td><td><code>roc</code>, <code>momentum</code>, <code>rsi</code>, <code>stochastic</code>, <code>stoch_rsi</code>, <code>macd</code>, <code>ppo</code>, <code>cci</code>, <code>williams_r</code>, <code>adx</code>, <code>aroon</code>, <code>trix</code>, <code>tsi</code>, <code>cmo</code>, <code>ultimate_oscillator</code>, <code>efficiency_ratio</code></td></tr>
+      <tr><td>Volume</td><td><code>obv</code>, <code>rolling_vwap</code>, <code>mfi</code>, <code>cmf</code>, <code>ad_line</code>, <code>chaikin_oscillator</code>, <code>force_index</code></td></tr>
+      <tr><td>Volatilité</td><td><code>realized_vol</code>, <code>parkinson</code>, <code>garman_klass</code>, <code>rogers_satchell</code>, <code>yang_zhang</code></td></tr>
+      <tr><td>Statistiques glissantes</td><td><code>rolling_sum</code>, <code>rolling_mean</code>, <code>rolling_min</code>, <code>rolling_max</code>, <code>rolling_argmax</code>, <code>rolling_argmin</code>, <code>rolling_corr</code>, <code>rolling_cov</code>, <code>rolling_beta</code>, <code>rolling_skew</code>, <code>rolling_kurt</code>, <code>rolling_rank</code>, <code>rolling_quantile</code>, <code>rolling_mad</code>, <code>rolling_slope</code>, <code>rolling_r2</code>, <code>ewm_std</code>, <code>returns</code>, <code>log_returns</code>, <code>drawdown</code></td></tr>
+      <tr><td>Coupe transversale</td><td><code>cs_rank</code>, <code>cs_zscore</code>, <code>cs_demean</code>, <code>cs_scale</code>, <code>cs_winsorize</code></td></tr>
+      <tr><td>Signaux</td><td><code>crossover</code>, <code>crossunder</code>, <code>bars_since</code></td></tr>
+    </table>
+    <p class="method-desc"><strong>Conventions.</strong> La valeur à la ligne <code>t</code> n'utilise que les barres jusqu'à <code>t</code> et rien n'est décalé
+    (vérifié sur tout le registre par <code>tests/test_indicators.py</code>). Une fenêtre vaut NaN tant qu'elle n'est pas pleine et dès qu'elle contient un NaN.
+    Les moyennes exponentielles (<code>ema</code>, <code>rma</code>, donc MACD, RSI, ATR, ADX) démarrent à la première observation, comme pandas avec
+    <code>adjust=False</code> et non comme TA-Lib. Un rapport dont le dénominateur est une dispersion nulle (z-score, %B, corrélation, stochastique)
+    vaut NaN. <code>roc</code> est en pourcentage.</p>
+  </div></div>
+
+  <h3 id="bl-engine">run_backtest</h3>
+  <div class="method-card">
+    <div class="method-header"><div class="method-sig">
+      <span class="fn-name">run_backtest</span>(<span class="param-name">data</span>, <span class="param-name">strategy</span>, <span class="param-name">config</span><span class="op">=</span><span class="param-default">None</span>, <span class="op">*</span>, <span class="param-name">trade_from</span><span class="op">=</span><span class="param-default">None</span>) → BacktestResult
+    </div></div>
+    <div class="method-body">
+    <table>
+      <tr><th>BacktestConfig</th><th>Défaut</th><th>Description</th></tr>
+      <tr><td><code>init_cash</code></td><td>10 000</td><td>Capital initial (par actif en mode <code>independent</code>, total en mode <code>shared</code>).</td></tr>
+      <tr><td><code>fees</code>, <code>fixed_fees</code>, <code>slippage</code></td><td>0.001, 0, 0.0005</td><td>Frais proportionnels et fixes par ordre, glissement défavorable sur le prix d'exécution.</td></tr>
+      <tr><td><code>execution</code></td><td><code>next_open</code></td><td><code>next_open</code>, <code>next_close</code> ou <code>same_close</code>.</td></tr>
+      <tr><td><code>portfolio</code></td><td><code>independent</code></td><td><code>independent</code> : un compte par actif. <code>shared</code> : un seul compte à cash partagé, obligatoire pour les <code>Weights</code>.</td></tr>
+      <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position ; écart de poids minimal déclenchant un ordre.</td></tr>
+      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stops en fraction de la clôture de la barre d'entrée (mode <code>independent</code>). Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés.</td></tr>
+      <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>src/backtest_lib/simulation/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats. <code>orders</code> : <a href="#bl-orders">moteur d'ordres</a>, pris d'office dès qu'une stratégie ou une des hypothèses ci-dessous le demande.</td></tr>
+      <tr><td><code>maker_fees</code></td><td><code>fees</code></td><td>Moteur d'ordres : frais des exécutions passives (ordres limite, take-profit).</td></tr>
+      <tr><td><code>asset_fees</code>, <code>asset_slippage</code></td><td>None</td><td>Moteur d'ordres : frais et glissement propres à certains symboles, <code>{symbole: valeur}</code>.</td></tr>
+      <tr><td><code>leverage</code>, <code>allow_short</code></td><td>1.0, True</td><td>Moteur d'ordres : exposition brute maximale en multiple du capital (un ordre qui la dépasse est rogné) ; vente à découvert autorisée ou non. En compte partagé, le noyau rapide ne plafonne pas l'exposition brute : ses hypothèses affichent <code>levier maximal : non plafonné</code>.</td></tr>
+      <tr><td><code>limit_fill</code></td><td><code>touch</code></td><td>Moteur d'ordres : un ordre limite est servi dès que la barre touche son prix (optimiste) ; <code>through</code> : seulement si elle le traverse.</td></tr>
+      <tr><td><code>borrow_rate</code>, <code>trail_stop</code></td><td>0, None</td><td>Moteur d'ordres : coût annuel d'emprunt du notionnel vendu à découvert ; stop suiveur en fraction du meilleur prix depuis l'entrée.</td></tr>
+      <tr><td><code>max_participation</code>, <code>unfilled</code></td><td>None, <code>carry</code></td><td>Moteur d'ordres : part maximale du volume d'une barre que nos exécutions prennent sur un actif (sans elle, tout ordre est servi en entier). Le reste attend les barres suivantes (<code>carry</code>) ou est abandonné (<code>cancel</code>).</td></tr>
+      <tr><td><code>market_impact</code>, <code>impact_window</code></td><td>0, None</td><td>Moteur d'ordres : impact des exécutions agressives, loi en racine carrée, <code>m = market_impact × √(quantité / volume de la barre)</code>, multiplié par la volatilité par barre sur <code>impact_window</code> barres si elle est donnée. Achat à <code>prix × (1 + m)</code>, vente à <code>prix / (1 + m)</code>.</td></tr>
+      <tr><td><code>calendar</code>, <code>risk_free</code>, <code>benchmark</code></td><td><code>crypto</code>, 0, <code>equal_weight</code></td><td>Annualisation (<code>crypto</code> 365 j/24 h ou <code>equity</code> 252 j/6,5 h), taux sans risque annuel, benchmark (univers équipondéré, un symbole, ou None). Un actif y compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise.</td></tr>
+    </table>
+    <p class="method-desc"><code>BacktestResult</code> expose <code>equity</code>, <code>returns</code>, <code>trades</code>, <code>exposure</code>,
+    <code>summary()</code> (Sharpe, Sortino, Calmar, drawdown et sa durée, VaR/CVaR, Sharpe probabiliste, alpha/bêta/ratio d'information contre le benchmark,
+    statistiques de trades, rotation, frais), <code>per_asset()</code> et <code>assumptions()</code>. Le détail est dans <code>orders</code>
+    (un ordre par ligne), <code>asset_value</code> (valeur des positions par actif) et <code>sim</code> (tableaux numpy du noyau).
+    <code>portfolio</code> rejoue la simulation avec vectorbt à la demande, pour un audit.</p>
+    <p class="method-desc"><code>tests/simulation/test_kernel.py</code> vérifie que le noyau donne les ordres, le capital, les trades et les métriques de vectorbt
+    pour chaque stratégie du registre. <code>run_sweep</code> utilise <code>simulate_returns</code>, voie allégée qui ne garde que la courbe de capital.
+    Le z-score de <code>research.stats.zscore</code> vaut NaN sur une fenêtre constante.</p>
+    <p class="method-desc"><strong>Contre vectorbt</strong> (<code>benchmarks/bench_vs_vectorbt.py</code>, 36 symboles × 24 000 barres 1 h, à chaud,
+    des signaux ou des poids jusqu'aux ordres exécutés) : signaux en comptes indépendants 0,9 ms contre 29 ms, long/short avec stops 1,3 ms contre 30 ms,
+    signaux en compte partagé 6,8 ms contre 66 ms, poids cibles rééquilibrés périodiquement 2,2 ms contre 64 ms, un ordre par actif à chaque barre
+    (sans frais) 25 ms contre 72 ms. Sur un seul cœur, l'avance va de ×3 à ×26 (×4 à ×6 pour les signaux en comptes indépendants). Un balayage de 192 combinaisons prend 103 ms contre 27 s.
+    <strong>Autres modules</strong> (<code>benchmarks/bench_general.py</code>) : le moteur d'ordres passe les mêmes signaux en 1,6 à 2,7 ms
+    (noyau rapide : 1,0 à 1,5 ms) et un compte partagé en 65 ms ; les indicateurs sont de 2 à 32 fois plus rapides que pandas, sauf
+    <code>cs_rank</code> (×0,8) ; le carnet rejoue 1 000 000 d'instantanés et 2 000 000 de transactions en 0,74 s avec un teneur de marché.
+    Le rapport complet, avec manifoldbt, est dans <code>benchmarks/rapport_benchmark.pdf</code>. Un ordre de moins de 1e-8 unité est rejeté. La première exécution après une modification de <code>kernel.py</code> compile le noyau
+    (une dizaine de secondes), puis le cache sert.</p>
+    <div class="warn-box"><strong>Limites du modèle</strong> Par défaut, sur barres, un ordre est servi en entier et ne déplace pas le prix.
+    La capacité (plafond de volume, impact de marché), le coût d'emprunt des ventes à découvert et le funding des perpétuels ne sont pris en compte
+    que par le moteur d'ordres, s'ils sont renseignés. Le coefficient d'impact est une hypothèse à calibrer, pas une mesure.</div>
+  </div></div>
+
+  <h3 id="bl-orders">Orders / OrderRule</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un signal, et viser un poids.
+    <code>src/backtest_lib/simulation/order_engine.py</code> simule des ordres explicites, un ordre en attente par actif (un nouvel ordre remplace le précédent).</p>
+    <table class="dm-reference">
+      <tr><th>Élément</th><th>Couverture</th></tr>
+      <tr><td>Types d'ordres</td><td>Au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (<code>valid_for</code>).</td></tr>
+      <tr><td>Tailles (<code>size_type</code>)</td><td><code>units</code>, <code>value</code>, <code>percent</code> du capital, ou cibles <code>target_units</code>, <code>target_value</code>, <code>target_percent</code>.</td></tr>
+      <tr><td>Sorties attachées</td><td><code>sl_stop</code>, <code>tp_stop</code>, <code>trail_stop</code>, par ordre ou par défaut depuis <code>BacktestConfig</code>.</td></tr>
+      <tr><td>Comptes</td><td>Un par actif (<code>independent</code>) ou un seul (<code>shared</code>) : les ordres qui réduisent une position passent avant ceux qui l'augmentent.</td></tr>
+      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, liquidation quand le capital d'un compte tombe à zéro.</td></tr>
+      <tr><td>Capacité</td><td>Plafond de participation au volume de la barre, exécution partielle avec reste reporté ou abandonné, impact de marché en racine carrée (<code>max_participation</code>, <code>unfilled</code>, <code>market_impact</code>, <code>impact_window</code>).</td></tr>
+    </table>
+    <p class="method-desc"><code>Orders(size, size_type="units", limit=None, stop=None, cancel=None, valid_for=0, sl_stop=None, tp_stop=None, trail_stop=None)</code>
+    décrit les ordres par des matrices alignées sur le panel (NaN = aucun ordre). <code>OrderRule(rule, args)</code> passe une fonction
+    <code>@njit</code> appelée à la clôture de chaque barre pour chaque actif, avec l'état de sa position :
+    <code>rule(i, col, position, cash, equity, entry, held, open_, high, low, close, *args)</code>. Elle renvoie
+    <code>no_order()</code>, <code>market(size, size_type)</code>, <code>limit(size, price, ...)</code>, <code>stop(size, trigger, ...)</code>,
+    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+<pre><code>from numba import njit
+from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+
+@njit
+def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, low, close, z):
+    if position == 0.0:
+        return oe.market(1.0, oe.TARGET_PERCENT) if z[i, col] &lt; -2.0 else oe.no_order()
+    if held &gt;= 24 or z[i, col] &gt;= 0.0:            # held : barres depuis l'entrée
+        return oe.close_position()
+    return oe.no_order()
+
+# dans la stratégie :
+def generate(self, data):
+    return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))</code></pre>
+    <div class="note"><strong>Règles d'exécution</strong>
+    Un ordre au marché émis à la clôture de <code>t</code> s'exécute selon <code>execution</code>. Un ordre limite ou stop est actif à partir de
+    <code>t+1</code>, testé sur l'ouverture, le haut et le bas ; une barre qui ouvre au-delà du prix le sert à l'ouverture. Les stops attachés se
+    calculent sur le <strong>prix d'exécution de l'entrée</strong> (le noyau rapide part de la clôture de la barre d'entrée) ; le stop-loss paie le
+    glissement et les frais taker, le take-profit les frais maker ; si une barre touche les deux, le stop-loss est retenu.
+    En compte partagé à levier 1, l'exposition brute ne dépasse pas le capital : un portefeuille long/short y est rogné, alors que le noyau rapide
+    finance les achats par le produit des ventes à découvert.</div>
+    <p class="method-desc"><code>tests/simulation/test_order_engine.py</code> vérifie que ce moteur passe exactement les ordres du noyau rapide (donc de vectorbt)
+    sur les stratégies à signaux, et en compte partagé quand le levier ne rogne rien.</p>
+  </div></div>
+
+  <h3 id="bl-capacity">capacity (capacité et impact)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Par défaut un ordre est servi en entier : un backtest donne le même rendement à 1 000 ou à 100 millions de capital.
+    <code>max_participation</code> et <code>market_impact</code> (<a href="#bl-engine">BacktestConfig</a>) rendent le résultat dépendant de la taille ;
+    <code>backtest_lib.evaluation.capacity</code> mesure ce qu'ils changent.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Rôle</th></tr>
+      <tr><td><code>participation(result, levels=(0.01, 0.1))</code></td><td>Part du volume des barres prise par les ordres d'un run, par actif et au total : moyenne, médiane, 95<sup>e</sup> centile, maximum, part des ordres au-dessus de chaque niveau. Se lit sur n'importe quel run, même sans plafond.</td></tr>
+      <tr><td><code>order_participation(result)</code></td><td>La même part, ordre par ordre (NaN sur une barre sans volume).</td></tr>
+      <tr><td><code>capacity_curve(data, strategy, config, capitals)</code></td><td>Rejoue la stratégie à chaque capital (<code>init_cash</code>, donc par actif en comptes séparés) : rendement, Sharpe, drawdown, exposition moyenne, rotation, participation. <code>config</code> doit fixer <code>max_participation</code> ou <code>market_impact</code>.</td></tr>
+    </table>
+<pre><code>from backtest_lib.evaluation.capacity import capacity_curve, participation
+
+print(participation(run_backtest(data, strategy, config)))
+sized = BacktestConfig(init_cash=10_000, max_participation=0.05, market_impact=1.0, impact_window=168)
+print(capacity_curve(data, strategy, sized, [1e3, 1e4, 1e5, 1e6]))</code></pre>
+    <div class="note"><strong>Règles</strong>
+    Les exécutions d'un actif sur une barre ne dépassent pas <code>max_participation</code> × son volume ; une barre sans volume ne sert aucun ordre.
+    Le reste reporté garde sa cible ou devient une quantité restante ; un ordre au marché reste au marché. Un stop-loss déclenché mais servi en partie
+    laisse un ordre au marché pour le reste ; un take-profit attend que son niveau soit de nouveau touché. L'impact s'ajoute au glissement des ordres
+    au marché, des stops et des stop-loss ; avec <code>impact_window</code> il est multiplié par la volatilité connue à la barre précédente
+    (loi <code>Y × σ × √(Q / V)</code>). Ordres limite et take-profits ne paient pas d'impact mais comptent dans le plafond.
+    La liquidation d'un compte épuisé échappe aux deux.</div>
+    <div class="warn-box"><strong>À savoir</strong> Avec un plafond, un gros capital n'arrive plus à s'investir : son rendement tend vers zéro,
+    ce qui se lit dans <code>mean_gross_exposure</code> et n'est pas une amélioration. Le volume est celui de la place dont viennent les barres.</div>
+  </div></div>
+
+  <h3 id="bl-portfolio">portfolio (construction de portefeuille)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>PortfolioStrategy(base, ...)</code> enveloppe une stratégie à signaux ou à poids et lui applique, dans cet ordre :
+    poids tenus de la base, inverse de la volatilité, neutralité, ciblage de volatilité, lissage, plafonds. Elle s'utilise comme toute stratégie
+    (<code>run_backtest</code>, <code>run_sweep</code>, <code>walk_forward</code>, registre TOML).</p>
+    <table>
+      <tr><th>Paramètre</th><th>Défaut</th><th>Description</th></tr>
+      <tr><td><code>base</code>, <code>signal_size</code></td><td>requis, 1/N</td><td>Stratégie enveloppée ; taille d'une position quand la base émet des signaux.</td></tr>
+      <tr><td><code>risk_window</code>, <code>risk_method</code>, <code>covariance</code></td><td>168, <code>ewma</code>, <code>full</code></td><td>Estimation du risque : fenêtre en barres, moyenne exponentielle ou glissante, covariance complète ou diagonale (plus rapide, ignore les corrélations).</td></tr>
+      <tr><td><code>asset_weighting</code></td><td><code>none</code></td><td><code>inverse_vol</code> : chaque poids est divisé par la volatilité de son actif, à exposition brute inchangée.</td></tr>
+      <tr><td><code>neutral</code>, <code>beta_reference</code>, <code>beta_hedge</code>, <code>neutral_universe</code></td><td><code>none</code></td><td><code>dollar</code> : somme des poids nulle. <code>beta</code> : bêta nul contre l'univers équipondéré ou un symbole de référence, par projection sur l'univers ou par la seule colonne de référence.</td></tr>
+      <tr><td><code>target_vol</code>, <code>max_leverage</code>, <code>vol_band</code></td><td>None, 1.0, 0</td><td>Volatilité annualisée visée, exposition brute maximale du ciblage, bande de non-transaction sur le facteur d'échelle.</td></tr>
+      <tr><td><code>smooth</code></td><td>0</td><td>Moyenne exponentielle des poids, en barres (0 = aucun lissage).</td></tr>
+      <tr><td><code>max_weight</code>, <code>max_net</code>, <code>max_gross</code></td><td>None</td><td>Plafonds par actif, d'exposition nette et d'exposition brute, appliqués en dernier.</td></tr>
+      <tr><td><code>rebalance</code></td><td><code>base</code></td><td><code>base</code> : consignes émises aux barres où la base en émet. <code>every_bar</code> : à chaque barre.</td></tr>
+    </table>
+<pre><code>from backtest_lib.portfolio import PortfolioStrategy
+
+strategy = PortfolioStrategy(CrossSectionalMomentum(lookback=48, top=0.25), neutral="beta",
+                             target_vol=0.30, max_leverage=2.0, max_weight=0.4, max_gross=2.0)
+result = run_backtest(data, strategy, BacktestConfig(portfolio="shared", leverage=3.0))
+sweep = run_sweep(data, strategy, {"base__lookback": [24, 48, 96], "target_vol": [0.2, 0.3]}, config)</code></pre>
+    <p class="method-desc">Les paramètres de la base portent le préfixe <code>base__</code> ; en TOML, la base se déclare dans <code>[strategy.base]</code>.
+    Les briques existent aussi en fonctions causales sur des matrices de poids : <code>target_volatility</code>, <code>inverse_volatility</code>,
+    <code>dollar_neutral</code>, <code>beta_neutral</code>, <code>cap_weights</code>, <code>cap_net</code>, <code>cap_gross</code>,
+    <code>smooth_weights</code>, <code>signals_to_weights</code>, <code>held_weights</code>, <code>portfolio_volatility</code>.</p>
+    <div class="warn-box"><strong>Levier</strong> Le noyau rapide ne plafonne pas l'exposition brute, il rogne seulement par le cash. Pour simuler un
+    ciblage avec levier, fixer <code>BacktestConfig(leverage=L)</code> avec <code>L</code> nettement au-dessus de <code>max_leverage</code> et de
+    <code>max_gross</code> : au plafond, des ordres ne sont pas servis et le portefeuille perd sa couverture. Plafonds et neutralité portent sur les
+    consignes émises, pas sur les poids qui dérivent entre deux rééquilibrages.</div>
+  </div></div>
+
+  <h3 id="bl-validate">run_sweep / walk_forward</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>run_sweep(data, strategy, grid, config)</code> simule chaque combinaison d'une grille et renvoie un tableau
+    paramètres + métriques ; <code>deflated_sharpe()</code> corrige le meilleur Sharpe du nombre d'essais (Bailey &amp; López de Prado).
+    <code>walk_forward(data, strategy, grid, config, train_bars=..., test_bars=...)</code> choisit les paramètres sur chaque fenêtre d'entraînement
+    et les applique à la fenêtre de test suivante : ses rendements mis bout à bout sont la seule performance hors échantillon.</p>
+    <p class="method-desc">Les combinaisons sont réparties sur un thread par cœur (<code>workers=</code> pour en changer), avec les mêmes résultats
+    qu'en séquentiel ; le balayage reste sur un thread avec <code>engine="vectorbt"</code> ou une stratégie <code>thread_safe = False</code>, et par défaut
+    avec le moteur d'ordres en comptes indépendants, où les threads ne font rien gagner.</p>
+<pre><code>sweep = run_sweep(data, strategy, {"window": [12, 24, 48], "entry": [1.5, 2.0, 2.5]}, config)
+print(sweep.ranked().head(), sweep.best_params(), sweep.deflated_sharpe())
+
+wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
+print(wf.folds)       # paramètres retenus, métrique train et test par pli
+print(wf.summary())   # métriques hors échantillon</code></pre>
+  </div></div>
+
+  <h3 id="bl-validation">validation (surapprentissage)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.evaluation.validation</code> mesure ce que vaut le meilleur d'un balayage, à partir des rendements par barre
+    que <code>run_sweep</code> conserve (<code>SweepResult.returns</code>). Chaque fonction accepte un <code>SweepResult</code>, un DataFrame ou un tableau.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Ce qu'elle mesure</th><th>Limite</th></tr>
+      <tr><td><code>probability_of_backtest_overfitting(returns, n_blocks=16)</code></td><td>PBO par validation croisée combinatoirement symétrique : fréquence à laquelle le meilleur en échantillon finit sous la médiane hors échantillon. Donne aussi la pente hors échantillon / en échantillon et la probabilité de perte.</td><td>Mesure la stabilité du classement, pas une performance déployable.</td></tr>
+      <tr><td><code>reality_check(returns, benchmark=0.0, method="white"|"spa")</code></td><td>p-valeur de « la meilleure combinaison ne bat pas le benchmark », corrigée du nombre d'essais, par bootstrap stationnaire.</td><td>Porte sur le rendement moyen par barre, pas sur le Sharpe.</td></tr>
+      <tr><td><code>purged_cross_validation(data, strategy, grid, config, purge=...)</code></td><td>Paramètres choisis sur les blocs d'entraînement, mesure sur les blocs de test, avec purge et embargo ; plusieurs chemins hors échantillon (CPCV).</td><td>Chaque combinaison est simulée une fois sur toute la période : <code>purge</code> doit couvrir l'horizon de détention.</td></tr>
+      <tr><td><code>purged_kfold</code>, <code>combinatorial_purged_splits</code>, <code>cpcv_paths</code>, <code>purged_cv_returns</code></td><td>Les découpages purgés seuls, et la même validation sur une matrice de rendements.</td><td></td></tr>
+      <tr><td><code>bootstrap_backtest(result)</code>, <code>bootstrap_metrics(returns, ppy)</code></td><td>Intervalles de confiance du Sharpe, du rendement annualisé, de la volatilité, du drawdown maximal et du rendement total (bootstrap stationnaire par blocs).</td><td>Sur le meilleur d'un balayage, l'intervalle reste biaisé par la sélection.</td></tr>
+      <tr><td><code>metrics.minimum_track_record_length(returns, ppy)</code></td><td>Nombre de barres nécessaire pour qu'un Sharpe soit significatif.</td><td>Infini si le Sharpe ne dépasse pas la référence.</td></tr>
+    </table>
+<pre><code>from backtest_lib import validation as v
+
+print(v.probability_of_backtest_overfitting(sweep, n_blocks=16).summary())
+print(v.reality_check(sweep, method="spa").p_value)
+cv = v.purged_cross_validation(data, strategy, grid, config, purge=48, n_groups=6, n_test_groups=2)
+print(cv.summary())
+print(v.bootstrap_backtest(result, n_boot=5000).table)</code></pre>
+  </div></div>
+
+  <h3 id="bl-lob">lob (carnet d'ordres)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.simulation.lob</code> rejoue un carnet à profondeur fixe (instantanés L2) et le flux des transactions d'un symbole,
+    et simule des ordres au niveau de la file d'attente. Les données sont à fournir : le <a href="#dm">DataManager</a> ne télécharge pas d'historique
+    de carnet. <code>synthetic_book</code> en fabrique un pour les tests ; il ne dit rien de la rentabilité d'une stratégie.</p>
+    <table class="dm-reference">
+      <tr><th>Membre</th><th>Rôle</th></tr>
+      <tr><td><code>BookData.from_frames(book, trades, symbol=..., tick_size=...)</code></td><td><code>book</code> : colonnes <code>timestamp, bid_px_0.., bid_sz_0.., ask_px_0.., ask_sz_0..</code> ; <code>trades</code> : <code>timestamp, price, size, side</code> (côté de l'agresseur). Aussi <code>from_parquet</code>, <code>to_parquet</code>, <code>truncate</code>.</td></tr>
+      <tr><td><code>BookConfig(init_cash, maker_fee, taker_fee, entry_latency, cancel_latency, wake_interval, quote_tif, cross_fills, max_position, levels)</code></td><td>Frais maker/taker, latences d'entrée et d'annulation, intervalle de réveil de la stratégie, type des cotations (<code>POST_ONLY</code>, <code>GTC</code>, <code>IOC</code>), nombre de niveaux cotés par côté.</td></tr>
+      <tr><td><code>run_book(data, strategy, config)</code></td><td>Renvoie un <code>BookResult</code> : <code>fills</code>, <code>orders</code>, <code>equity</code>, <code>position</code>, <code>summary()</code> (PnL, frais, part maker, taux de service, glissement des ordres au marché, Sharpe, drawdown) et <code>assumptions()</code>.</td></tr>
+      <tr><td><code>market_maker</code>, <code>twap</code>, <code>scheduled_orders</code></td><td>Stratégies fournies. <code>scheduled_orders</code> rejoue contre le carnet les ordres d'une stratégie sur barres pour mesurer leur glissement réel.</td></tr>
+      <tr><td><code>BookStrategy(fn, args)</code></td><td>Stratégie propre : une fonction <code>@njit</code> qui, à chaque réveil, lit le carnet et ses ordres vivants, écrit ses cotations cibles et renvoie une taille d'ordre au marché.</td></tr>
+      <tr><td><code>run_book_sweep(data, factory, grid, config)</code></td><td>Balayage d'une grille de paramètres, en threads.</td></tr>
+    </table>
+    <table class="dm-reference">
+      <tr><th>Règle</th><th>Modèle</th></tr>
+      <tr><td>Ordre exécutable à l'arrivée</td><td>Il consomme l'échelle opposée affichée, niveau par niveau, frais taker. La liquidité prise ne revient qu'à l'instantané suivant.</td></tr>
+      <tr><td>Ordre qui repose</td><td>File devant lui : la taille affichée à son prix, plus nos ordres plus anciens au même prix.</td></tr>
+      <tr><td>Transaction à notre prix</td><td>Elle brûle d'abord la file ; seul l'excédent nous sert, frais maker. Une transaction au travers de notre prix nous sert directement.</td></tr>
+      <tr><td>Nouvel instantané</td><td>La file avance si la taille affichée a baissé, jamais ne recule. Si le prix opposé traverse strictement le nôtre, l'ordre est exécuté.</td></tr>
+      <tr><td>Latence</td><td>Un ordre arrive <code>entry_latency</code> après son émission, une annulation <code>cancel_latency</code> après ; entre-temps l'ordre peut être servi.</td></tr>
+    </table>
+<pre><code>from backtest_lib import BookConfig, BookData, lob, run_book
+
+data = BookData.from_frames(book, trades, symbol="BTC/USDT", tick_size=0.1)
+config = BookConfig(maker_fee=0.0, taker_fee=0.0004,
+                    entry_latency="5ms", cancel_latency="5ms", wake_interval="100ms")
+result = run_book(data, lob.market_maker(size=0.01, skew_ticks_per_unit=2.0), config)
+print(result.summary())</code></pre>
+    <div class="warn-box"><strong>Limites du modèle</strong> Le carnet rejoué est exogène : nos ordres ne le déplacent pas et n'y figurent pas.
+    La file au-delà de la profondeur visible vaut zéro (optimiste). Pas d'ordres cachés ni de stops, un seul symbole, aucune limite de trésorerie
+    ni marge, latence fixe.</div>
+  </div></div>
+
+  <h3 id="bl-research">research (paires)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.research</code> regroupe les statistiques de paires : <code>scan_pairs</code> (Engle-Granger sur log-prix,
+    sélection sur l'entraînement seul, correction de tests multiples, paires exclues conservées avec leur raison),
+    <code>half_life</code>, <code>hurst_exponent</code>, <code>variance_ratio</code>, <code>adf_pvalue</code>, <code>zscore</code>,
+    et les hedge ratios <code>ols_hedge_ratio</code>, <code>rolling_hedge_ratio</code>, <code>kalman_hedge_ratio</code>.
+    <code>scan_pairs</code> et <code>adf_pvalue</code> demandent le groupe <code>research</code> (statsmodels).</p>
+<pre><code>from backtest_lib.research import PairScanConfig, scan_pairs
+from backtest_lib.strategies import PairsSpread
+
+scan = scan_pairs(data.close, PairScanConfig(train_frac=0.6, min_abs_corr=0.5))
+top = scan[scan.eligible].head(5)
+test = data.between(scan.attrs["train_end"], None)          # hors échantillon
+strategy = PairsSpread(pairs=tuple(zip(top.y, top.x)), window=60, hedge_window=360)
+result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))</code></pre>
+  </div></div>
+
+  <h3 id="bl-run">Expériences &amp; CLI</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc">Un fichier TOML fixe symboles, dates UTC, timeframe, source, stratégie, paramètres, capital, frais, glissement et
+    hypothèse d'exécution ; ces quatre derniers sont obligatoires. Voir <code>experiments/zscore_lead_spread_crypto.toml</code>.</p>
+<pre><code>uv run --locked backtest strategies                                        # stratégies et paramètres
+uv run --locked backtest coverage experiments/zscore_lead_spread_crypto.toml   # couverture des données
+uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml        # simulation + balayage + walk-forward</code></pre>
+    <p class="method-desc"><code>save_run(result)</code> écrit chaque run dans <code>backtests/runs/&lt;date&gt;_&lt;nom&gt;_&lt;empreinte&gt;/</code> :
+    <code>manifest.json</code> (hypothèses, paramètres, empreinte des données, versions, révision Git), <code>summary.json</code>,
+    <code>per_asset.csv</code>, <code>equity.csv</code>, <code>trades.csv</code>, <code>coverage.csv</code>, <code>report.md</code> et ses graphiques.
+    L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes ne se recouvrent jamais, et deux runs identiques
+    lancés dans la même seconde reçoivent chacun leur dossier (suffixe <code>-2</code>, <code>-3</code>...).
+    Un run s'écrit dans <code>&lt;dossier&gt;.partial</code> et ne prend son nom qu'une fois tous ses fichiers écrits, balayage et walk-forward compris :
+    un dossier sans ce suffixe est complet. <code>backtest run</code> calcule tout avant d'écrire.
+    Avec <code>trade_from</code>, <code>summary()</code> et <code>per_asset()</code> ne comptent que les barres à partir de cette date.</p>
+  </div></div>
+
+  <!-- ══════════════════════════════════════════════ TRADING SIMULATOR -->
+  <h2 id="ts">TradingSimulator</h2>
+  <div class="class-block">
+    <div class="class-title">class TradingSimulator</div>
+    <div class="class-import">from legacy_engine.simulator import TradingSimulator</div>
+    <p class="class-desc">
+      <strong>Moteur historique</strong>, conservé pour les scripts existants ; préférer <a href="#bl">backtest_lib</a>
+      (un actif par processus ici, signal exécuté sur la même barre, cache qui ne distingue ni paramètres ni période).
+      Moteur de backtest basé sur <strong>vectorbt</strong>. Encapsule la construction du portefeuille,
+      le calcul des métriques de performance (Sharpe, drawdown, beta, win rate…) et l'export des résultats.
+      Conçu pour fonctionner avec un objet <code>strategy</code> qui expose les méthodes <code>prepare_data</code>
+      et <code>generate_signals</code>.
+    </p>
+  </div>
+
+  <!-- __init__ -->
+  <h3 id="ts-init">__init__</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">TradingSimulator</span>(<span class="param-name">config</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">strategy</span><span class="op">=</span><span class="param-default">None</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Initialise le simulateur. Les portfolios sérialisés (fichiers <code>.pkl</code>) sont stockés dans
+        <code>config.PORTFOLIO_DIR</code> (défaut : <code>backtests/portfolios/</code>).
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr>
+          <td>config <span class="optional">optionnel</span></td><td>object</td>
+          <td>
+            Objet de configuration. Doit exposer :
+            <ul style="margin-top:6px">
+              <li><code>PORTFOLIO_DIR: str</code> — dossier de sauvegarde des portfolios</li>
+              <li><code>default_params: dict</code> — paramètres par défaut (voir ci-dessous)</li>
+            </ul>
+          </td>
+          <td><code>None</code></td>
+        </tr>
+        <tr>
+          <td>strategy <span class="optional">optionnel</span></td><td>object</td>
+          <td>Objet stratégie. Doit exposer <code>name</code>, <code>prepare_data()</code> et <code>generate_signals()</code>. Voir <a href="#ex-strategy">Écrire une stratégie</a>.</td>
+          <td><code>None</code></td>
+        </tr>
+      </table>
+
+      <h4>Structure de default_params</h4>
+      <pre><code>params <span class="op">=</span> {
+    <span class="str">"capital_initial"</span>: <span class="nb">10_000.0</span>,   <span class="cm"># Capital de départ en USD</span>
+    <span class="str">"fees"</span>:            <span class="nb">0.001</span>,        <span class="cm"># Frais par trade (0.1%)</span>
+    <span class="str">"slippage_base"</span>:   <span class="nb">0.0</span>,          <span class="cm"># Slippage par trade</span>
+    <span class="str">"timeframe"</span>:       <span class="str">"1h"</span>,         <span class="cm"># Utilisé pour annualiser les métriques</span>
+}</code></pre>
+    </div>
+  </div>
+
+  <!-- run_simulation -->
+  <h3 id="ts-run">run_simulation</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        ts.<span class="fn-name">run_simulation</span>(<span class="param-name">symbol</span><span class="param-type">: str</span>, <span class="param-name">data_dict</span><span class="param-type">: dict</span>, <span class="param-name">params</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">reload</span><span class="op">=</span><span class="param-default">False</span>) <span class="op">→</span> <span class="param-type">dict</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Lance la simulation pour un seul symbole. Si un fichier <code>.pkl</code> existe déjà pour ce symbole/stratégie
+        et que <code>reload=False</code>, le portfolio est rechargé depuis le disque sans recalcul.
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>symbol <span class="required">requis</span></td><td>str</td><td>Paire de trading, ex : <code>"BTC/USDT"</code>.</td><td>—</td></tr>
+        <tr><td>data_dict <span class="required">requis</span></td><td>dict</td><td>Dictionnaire <code>{symbol: DataFrame}</code> retourné par <code>DataManager</code>.</td><td>—</td></tr>
+        <tr><td>params <span class="optional">optionnel</span></td><td>dict</td><td>Remplace <code>config.default_params</code>. Voir la structure ci-dessus.</td><td><code>None</code></td></tr>
+        <tr><td>reload <span class="optional">optionnel</span></td><td>bool</td><td>Si <code>True</code>, force le recalcul même si un <code>.pkl</code> existe.</td><td><code>False</code></td></tr>
+      </table>
+      <div class="returns">
+        <div class="returns-label">Retourne</div>
+        <code>{"symbol": str, "portfolio_data": dict}</code> où <code>portfolio_data</code> contient :
+        <ul style="margin-top:8px">
+          <li><code>final_value</code>, <code>total_profit</code>, <code>total_return</code></li>
+          <li><code>annualized_return</code>, <code>sharpe_ratio</code>, <code>beta_underlying</code></li>
+          <li><code>max_drawdown</code>, <code>win_rate</code>, <code>trade_count</code></li>
+          <li><code>equity_curve</code> : <code>pd.Series</code> de la valeur du portefeuille dans le temps</li>
+          <li><code>portfolio_path</code> : chemin du fichier <code>.pkl</code> sauvegardé</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- run_batch_simulations -->
+  <h3 id="ts-batch">run_batch_simulations</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        ts.<span class="fn-name">run_batch_simulations</span>(<span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">data_dict</span><span class="param-type">: dict</span>, <span class="param-name">params</span><span class="op">=</span><span class="param-default">None</span>, <span class="param-name">reload</span><span class="op">=</span><span class="param-default">False</span>) <span class="op">→</span> <span class="param-type">Tuple[dict, dict]</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Lance les simulations en parallèle sur tous les symboles via <code>ProcessPoolExecutor</code> (18 workers hardcodés).
+        Les erreurs par symbole sont catchées et loggées sans interrompre le batch.
+      </p>
+      <div class="warn-box">
+        <strong>Attention — ProcessPoolExecutor</strong>
+        Le code de la stratégie et du config doit être <em>picklable</em> (pas de lambdas, pas de closures non sérialisables).
+        Ce point d'entrée est conçu pour des runs sur un grand nombre de symboles (20+).
+      </div>
+      <div class="returns">
+        <div class="returns-label">Retourne</div>
+        <code>(results, portfolios_data)</code> — deux dicts avec le symbole comme clé.
+        <code>portfolios_data</code> est directement passable à <code>export_results_to_json</code>.
+      </div>
+      <pre><code>results, portfolios_data <span class="op">=</span> ts.run_batch_simulations(
+    symbols, data_dict, params<span class="op">=</span>params, reload<span class="op">=</span><span class="nb">False</span>
+)
+ts.export_results_to_json(portfolios_data, symbols)</code></pre>
+    </div>
+  </div>
+
+  <!-- export_results_to_json -->
+  <h3 id="ts-export">export_results_to_json</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        ts.<span class="fn-name">export_results_to_json</span>(<span class="param-name">portfolios_data</span><span class="param-type">: dict</span>, <span class="param-name">symbols</span><span class="param-type">: List[str]</span>, <span class="param-name">output_path</span><span class="op">=</span><span class="str">"backtests/results/results.json"</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">
+        Sérialise les résultats en JSON et exporte les equity curves en CSV.
+        Le JSON généré est le fichier d'entrée attendu par <code>BacktestAnalyzer</code>.
+      </p>
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>output_path <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de sortie. Un fichier <code>*_equity_curves.csv</code> est automatiquement créé au même endroit.</td><td><code>"backtests/results/results.json"</code></td></tr>
+      </table>
+      <div class="tip">
+        <strong>Lien avec BacktestAnalyzer</strong>
+        Le JSON produit doit être passé à <code>BacktestAnalyzer(summary_path=...)</code> pour générer le rapport complet.
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ══════════════════════════════════════════════ BACKTEST ANALYZER -->
+  <h2 id="ba">BacktestAnalyzer</h2>
+  <div class="class-block">
+    <div class="class-title">class BacktestAnalyzer</div>
+    <div class="class-import">from legacy_engine.analysis import BacktestAnalyzer</div>
+    <p class="class-desc">
+      Analyse complète d'un backtest à partir du JSON produit par <code>TradingSimulator.export_results_to_json</code>.
+      Génère : rapport console formaté, CSV, JSON de stats globales, et 6 graphiques matplotlib (PNG).
+    </p>
+  </div>
+
+  <!-- __init__ -->
+  <h3 id="ba-init">__init__</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        <span class="fn-name">BacktestAnalyzer</span>(<span class="param-name">summary_path</span><span class="op">=</span><span class="str">"backtests/results/backtest_zscore_summary.json"</span>, <span class="param-name">graphs_dir</span><span class="op">=</span><span class="str">"backtests/results/graphs"</span>, <span class="param-name">out_csv</span><span class="op">=</span><span class="str">"backtests/results/backtest_analysis.csv"</span>, <span class="param-name">out_json</span><span class="op">=</span><span class="str">"backtests/results/backtest_analysis_global.json"</span>)
+      </div>
+    </div>
+    <div class="method-body">
+      <table>
+        <tr><th>Paramètre</th><th>Type</th><th>Description</th><th>Défaut</th></tr>
+        <tr><td>summary_path <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de résultats bruts (produit par <code>export_results_to_json</code>). L'analyzer cherche aussi un fichier <code>*_equity_curves.csv</code> au même endroit.</td><td>voir ci-dessus</td></tr>
+        <tr><td>graphs_dir <span class="optional">optionnel</span></td><td>str</td><td>Dossier de destination des graphiques PNG.</td><td>voir ci-dessus</td></tr>
+        <tr><td>out_csv <span class="optional">optionnel</span></td><td>str</td><td>Chemin du CSV d'analyse par asset.</td><td>voir ci-dessus</td></tr>
+        <tr><td>out_json <span class="optional">optionnel</span></td><td>str</td><td>Chemin du JSON de statistiques globales.</td><td>voir ci-dessus</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- run -->
+  <h3 id="ba-run">run</h3>
+  <div class="method-card">
+    <div class="method-header">
+      <div class="method-sig">
+        analyzer.<span class="fn-name">run</span>() <span class="op">→</span> <span class="param-type">Dict[str, Any]</span>
+      </div>
+    </div>
+    <div class="method-body">
+      <p class="method-desc">Point d'entrée principal. Exécute dans l'ordre :</p>
+      <ol style="margin: 10px 0 14px 20px; font-size: 13.5px; color: var(--text-dim);">
+        <li>Chargement du JSON de résultats</li>
+        <li>Construction du tableau de métriques par asset</li>
+        <li>Chargement ou reconstruction des equity curves (depuis le CSV ou les fichiers <code>.pkl</code>)</li>
+        <li>Calcul des statistiques globales</li>
+        <li>Affichage du rapport console</li>
+        <li>Export CSV et JSON</li>
+        <li>Génération des 6 graphiques PNG</li>
+      </ol>
+
+      <h4>Graphiques générés</h4>
+      <table>
+        <tr><th>Fichier</th><th>Description</th></tr>
+        <tr><td>rendement_par_asset.png</td><td>Bar chart horizontal des rendements (vert/rouge)</td></tr>
+        <tr><td>sharpe_vs_drawdown.png</td><td>Scatter Sharpe ratio vs Max Drawdown, coloré par rendement</td></tr>
+        <tr><td>winrate_vs_trades.png</td><td>Scatter Win Rate vs nombre de trades</td></tr>
+        <tr><td>distribution_rendements.png</td><td>Histogramme de la distribution des rendements</td></tr>
+        <tr><td>heatmap_metriques.png</td><td>Heatmap normalisée des métriques clés par asset</td></tr>
+        <tr><td>equity_curves_individual.png</td><td>Equity curves individuelles normalisées (si disponibles)</td></tr>
+      </table>
+
+      <div class="returns">
+        <div class="returns-label">Retourne</div>
+        <code>Dict[str, Any]</code> — statistiques globales (rendement moyen, Sharpe médian, assets profitables…).
+        Retourne <code>{}</code> si aucun résultat à analyser.
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ══════════════════════════════════════════════ EXEMPLES -->
+  <h2 id="ex-quickstart">Quickstart complet</h2>
+
+  <pre><code><span class="kw">from</span> data_manager <span class="kw">import</span> DataManager, CCXTProvider
+<span class="kw">from</span> legacy_engine.simulator <span class="kw">import</span> TradingSimulator
+<span class="kw">from</span> legacy_engine.analysis <span class="kw">import</span> BacktestAnalyzer
+
+<span class="cm"># 1. Télécharger les données</span>
+dm <span class="op">=</span> DataManager(CCXTProvider(<span class="str">"binance"</span>), data_dir<span class="op">=</span><span class="str">"./data"</span>)
+symbols <span class="op">=</span> [<span class="str">"BTC/USDT"</span>, <span class="str">"ETH/USDT"</span>, <span class="str">"SOL/USDT"</span>]
+data_dict <span class="op">=</span> dm.get_many(symbols, <span class="str">"1h"</span>, <span class="str">"3mois"</span>, max_workers<span class="op">=</span><span class="nb">3</span>)
+
+<span class="cm"># 2. Configurer la simulation</span>
+<span class="kw">class</span> <span class="cls">Config</span>:
+    PORTFOLIO_DIR <span class="op">=</span> <span class="str">"backtests/portfolios"</span>
+    default_params <span class="op">=</span> {
+        <span class="str">"capital_initial"</span>: <span class="nb">10_000</span>,
+        <span class="str">"fees"</span>: <span class="nb">0.001</span>,
+        <span class="str">"slippage_base"</span>: <span class="nb">0.0</span>,
+        <span class="str">"timeframe"</span>: <span class="str">"1h"</span>,
+    }
+
+ts <span class="op">=</span> TradingSimulator(config<span class="op">=</span>Config(), strategy<span class="op">=</span>my_strategy)
+
+<span class="cm"># 3. Lancer le backtest</span>
+results, portfolios_data <span class="op">=</span> ts.run_batch_simulations(symbols, data_dict)
+
+<span class="cm"># 4. Exporter les résultats</span>
+output <span class="op">=</span> <span class="str">"backtests/results/results.json"</span>
+ts.export_results_to_json(portfolios_data, symbols, output_path<span class="op">=</span>output)
+
+<span class="cm"># 5. Analyser et générer les graphiques</span>
+analyzer <span class="op">=</span> BacktestAnalyzer(summary_path<span class="op">=</span>output)
+stats <span class="op">=</span> analyzer.run()</code></pre>
+
+  <!-- ══ Structure DataFrame ══ -->
+  <h2 id="ex-df">Structure des DataFrames OHLCV</h2>
+
+  <p>Toutes les méthodes de <code>DataManager</code> (<code>get</code>, <code>get_many</code>) retournent des DataFrames avec ce schéma :</p>
+
+  <div class="df-schema">
+    <div class="df-col">
+      <span class="col-name">index</span>
+      <span class="col-type">DatetimeIndex</span>
+      <span class="col-desc">Horodatage UTC, fréquence = timeframe demandé</span>
+    </div>
+    <div class="df-col">
+      <span class="col-name">open</span>
+      <span class="col-type">float64</span>
+      <span class="col-desc">Prix d'ouverture de la bougie</span>
+    </div>
+    <div class="df-col">
+      <span class="col-name">high</span>
+      <span class="col-type">float64</span>
+      <span class="col-desc">Prix le plus haut</span>
+    </div>
+    <div class="df-col">
+      <span class="col-name">low</span>
+      <span class="col-type">float64</span>
+      <span class="col-desc">Prix le plus bas</span>
+    </div>
+    <div class="df-col">
+      <span class="col-name">close</span>
+      <span class="col-type">float64</span>
+      <span class="col-desc">Prix de clôture</span>
+    </div>
+    <div class="df-col">
+      <span class="col-name">volume</span>
+      <span class="col-type">float64</span>
+      <span class="col-desc">Volume échangé (en unité de la base, ex : BTC)</span>
+    </div>
+  </div>
+
+  <pre><code><span class="cm"># Accès aux données</span>
+close <span class="op">=</span> df[<span class="str">"close"</span>]
+high  <span class="op">=</span> df[<span class="str">"high"</span>]
+
+<span class="cm"># Filtrer par date</span>
+df_2024 <span class="op">=</span> df[<span class="str">"2024-01-01"</span>:<span class="str">"2024-12-31"</span>]
+
+<span class="cm"># Vérifier le timezone</span>
+<span class="nb">print</span>(df.index.tz)  <span class="cm"># UTC</span></code></pre>
+
+  <!-- ══ Écrire une stratégie ══ -->
+  <h2 id="ex-strategy">Écrire une stratégie compatible</h2>
+
+  <p>
+    <code>TradingSimulator</code> délègue la préparation des données et la génération des signaux à
+    un objet <code>strategy</code>. Celui-ci doit implémenter deux méthodes :
+  </p>
+
+  <h3>Interface attendue</h3>
+  <pre><code><span class="kw">class</span> <span class="cls">MyStrategy</span>:
+    name <span class="op">=</span> <span class="str">"MyStrategy"</span>  <span class="cm"># Utilisé pour nommer les fichiers .pkl</span>
+
+    <span class="kw">def</span> <span class="fn">prepare_data</span>(<span class="cls">self</span>, data_dict: <span class="nb">dict</span>, symbol: <span class="nb">str</span>):
+        <span class="str">"""
+        Prépare et enrichit le DataFrame pour un symbole donné.
+
+        Paramètres :
+          data_dict : dict {symbol: DataFrame} retourné par DataManager
+          symbol    : paire courante ex "BTC/USDT"
+
+        Doit retourner : (data, asset_name)
+          data       : pd.DataFrame avec au moins une colonne nommée asset_name
+          asset_name : str, nom de la colonne prix (ex "BTC")
+        """</span>
+        df <span class="op">=</span> data_dict[symbol].copy()
+        asset_name <span class="op">=</span> symbol.split(<span class="str">"/"</span>)[<span class="nb">0</span>]
+        df[asset_name] <span class="op">=</span> df[<span class="str">"close"</span>]
+        <span class="kw">return</span> df, asset_name
+
+    <span class="kw">def</span> <span class="fn">generate_signals</span>(<span class="cls">self</span>, data: pd.DataFrame, asset_name: <span class="nb">str</span>, params: <span class="nb">dict</span>):
+        <span class="str">"""
+        Génère les signaux d'entrée/sortie.
+
+        Doit retourner un tuple de 3 ou 5 éléments :
+          (data, entries, exits)                              — long only
+          (data, entries, exits, short_entries, short_exits)  — long + short
+
+        entries / exits : pd.Series ou pd.DataFrame de booléens,
+                          indexés comme data.
+        """</span>
+        close <span class="op">=</span> data[asset_name]
+        sma20 <span class="op">=</span> close.rolling(<span class="nb">20</span>).mean()
+        sma50 <span class="op">=</span> close.rolling(<span class="nb">50</span>).mean()
+
+        entries <span class="op">=</span> (sma20 <span class="op">&gt;</span> sma50) <span class="op">&</span> (sma20.shift(<span class="nb">1</span>) <span class="op">&lt;=</span> sma50.shift(<span class="nb">1</span>))
+        exits   <span class="op">=</span> (sma20 <span class="op">&lt;</span> sma50) <span class="op">&</span> (sma20.shift(<span class="nb">1</span>) <span class="op">&gt;=</span> sma50.shift(<span class="nb">1</span>))
+
+        <span class="kw">return</span> data, entries, exits</code></pre>
+
+  <div class="note">
+    <strong>Convention de nommage des colonnes</strong>
+    Le simulateur cherche une colonne dont le nom est <code>asset_name</code> (ex : <code>"BTC"</code>) dans le DataFrame.
+    Si elle est absente, il replie sur <code>"close"</code>. Assure-toi que <code>prepare_data</code> crée cette colonne.
+  </div>
+
+  <div class="note">
+    <strong>Signaux booléens</strong>
+    <code>entries</code> et <code>exits</code> peuvent être des <code>pd.Series</code>, <code>pd.DataFrame</code> ou des arrays numpy.
+    La méthode interne <code>_to_bool_frame</code> les normalise automatiquement.
+  </div>
+
+</main>
+</body>
+</html>
