@@ -33,7 +33,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from numba import njit
 
 from . import kernel, metrics, order_engine
 from .data import MarketData, timeframe_to_freq
@@ -292,6 +291,17 @@ class BacktestResult:
         return pd.DataFrame(values, index=self.sim.index, columns=self.sim.columns)
 
     @cached_property
+    def _start(self) -> int:
+        """Première barre comptée dans les métriques : celle de `trade_from`, sinon la première.
+
+        Les barres d'avant ne servent qu'au warm-up : rendement et exposition y sont nuls,
+        et les compter diluerait rendement annualisé, Sharpe, exposition et rotation.
+        """
+        if self.trade_from is None:
+            return 0
+        return int(self.sim.index.searchsorted(self.trade_from))
+
+    @cached_property
     def asset_equity(self) -> pd.DataFrame | None:
         """Capital par compte (mode `independent`) ; None en mode `shared`."""
         return None if self.shared else self._frame(self.sim.account_value)
@@ -335,18 +345,18 @@ class BacktestResult:
         name = self.config.benchmark
         if name is None:
             return None
+        close, filled = self.data.close_values, self.data.close_filled
         if name == "equal_weight":
-            traded = [s for s in self.data.symbols if s not in self.untraded]
-            closes = (
-                self.data.close[traded].to_numpy(dtype="float64")
-                if self.untraded
-                else self.data.close_values
-            )
+            keep = [s for s in self.data.symbols if s not in self.untraded]
         elif name in self.data.close.columns:
-            closes = self.data.close[[name]].to_numpy(dtype="float64")
+            keep = [name]
         else:
             raise KeyError(f"Benchmark {name!r} absent du panel")
-        return kernel.mean_returns(np.asfortranarray(closes))
+        if len(keep) != close.shape[1]:
+            cols = self.data.close.columns.get_indexer(keep)
+            close = np.asfortranarray(close[:, cols])
+            filled = np.asfortranarray(filled[:, cols])
+        return kernel.mean_returns(close, filled)
 
     @cached_property
     def benchmark_returns(self) -> pd.Series | None:
@@ -405,15 +415,25 @@ class BacktestResult:
         """Rotation annualisée : notionnel échangé / capital moyen / années."""
         sim = self.sim
         traded = float((sim.order_size * sim.order_price).sum())
-        years = len(sim.index) / self.ppy
-        mean_equity = float(sim.equity.mean()) if len(sim.index) else float("nan")
+        equity = sim.equity[self._start :]
+        years = len(equity) / self.ppy
+        mean_equity = float(equity.mean()) if len(equity) else float("nan")
         return traded / mean_equity / years if years > 0 and mean_equity > 0 else float("nan")
 
     def summary(self) -> pd.Series:
-        """Métriques globales du portefeuille (rendement, risque, trades, benchmark)."""
+        """Métriques globales du portefeuille (rendement, risque, trades, benchmark).
+
+        Avec `trade_from`, elles portent sur les barres à partir de cette date, comme
+        celles d'un balayage ; `equity` et `returns` gardent tout l'historique.
+        """
         sim = self.sim
+        start = self._start
+        benchmark = self._benchmark
         keys, values = metrics.summary_arrays(
-            sim.returns[:, None], self.ppy, self._benchmark, self.config.risk_free
+            sim.returns[start:, None],
+            self.ppy,
+            None if benchmark is None else benchmark[start:],
+            self.config.risk_free,
         )
         out = dict(zip(keys, values[0].tolist(), strict=True))
         rec = sim.trade_records
@@ -429,7 +449,7 @@ class BacktestResult:
             out["avg_trade_hours"] = float(held.mean() / pd.Timedelta(hours=1))
         else:
             out["avg_trade_hours"] = np.nan
-        exposure = self._exposure
+        exposure = self._exposure[start:]
         out["mean_gross_exposure"] = float(exposure.mean()) if len(exposure) else np.nan
         out["time_in_market"] = float((exposure > 0).mean()) if len(exposure) else np.nan
         out["turnover"] = self.turnover()
@@ -441,7 +461,7 @@ class BacktestResult:
         """Métriques par actif négocié (rendements, trades, frais)."""
         sim = self.sim
         keys, values = metrics.summary_arrays(
-            self._asset_returns, self.ppy, risk_free=self.config.risk_free
+            self._asset_returns[self._start :], self.ppy, risk_free=self.config.risk_free
         )
         table = pd.DataFrame(values, index=sim.columns, columns=keys)
         rec = sim.trade_records
@@ -500,7 +520,13 @@ class BacktestResult:
 
     def _order_assumptions(self) -> dict[str, Any]:
         if self.sim.engine != "orders":
-            return {"coût d'emprunt des ventes à découvert": "non modélisé"}
+            notes = {"coût d'emprunt des ventes à découvert": "non modélisé"}
+            if self.sim.shared:
+                # le moteur d'ordres, lui, plafonne l'exposition brute à `leverage`
+                notes["levier maximal"] = (
+                    "non plafonné : les achats sont financés par le produit des ventes à découvert"
+                )
+            return notes
         config = self.config
         return {
             "frais maker (ordres limite, take-profit)": (
@@ -1024,10 +1050,10 @@ def _target_matrix(
     config: BacktestConfig,
     trade_from: pd.Timestamp | None,
 ) -> np.ndarray:
-    """Consignes du compte partagé pour le noyau : `_target_orders`, en compilé.
+    """Consignes du compte partagé, barre par barre (NaN = aucun ordre), délai appliqué.
 
-    Même résultat que `_target_orders`, sans passer par pandas, quand la sortie de la
-    stratégie est déjà alignée sur le panel ; sinon `_target_orders` fait le travail.
+    La sortie de la stratégie est d'abord alignée sur le panel : un symbole absent du
+    panel n'a pas de consigne et ne compte pas dans la taille des positions.
     """
     if config.sl_stop is not None or config.tp_stop is not None:
         raise ValueError("sl_stop / tp_stop ne sont pris en charge qu'en portfolio='independent'")
@@ -1036,8 +1062,6 @@ def _target_matrix(
         frames = [output.entries, output.exits]
         if output.has_shorts:
             frames += [output.short_entries, output.short_exits]
-        if not all(_is_aligned(frame, data) for frame in frames):
-            return _matrix(_target_orders(data, output, config, trade_from))
         signals = [_bool_matrix(frame, data) for frame in frames]
         tradable = (signals[0] | signals[1]).any(axis=0)
         if output.has_shorts:
@@ -1050,9 +1074,8 @@ def _target_matrix(
             scale = 1.0 / max(int(tradable.sum()), 1)
         target = _position_state(*signals)
     elif isinstance(output, Weights):
-        if not _is_aligned(output.weights, data):
-            return _matrix(_target_orders(data, output, config, trade_from))
-        target = _matrix(output.weights)
+        weights = output.weights
+        target = _matrix(weights if _is_aligned(weights, data) else _align(weights, data))
     else:
         raise TypeError(f"Sortie de stratégie non reconnue : {type(output).__name__}")
     price = data.open_values if config.execution == "next_open" else data.close_values
@@ -1072,38 +1095,6 @@ def _is_aligned(frame: pd.DataFrame, data: MarketData) -> bool:
     return (frame.index is data.index or frame.index.equals(data.index)) and (
         frame.columns is data.close.columns or frame.columns.equals(data.close.columns)
     )
-
-
-def _target_orders(
-    data: MarketData,
-    output: Signals | Weights,
-    config: BacktestConfig,
-    trade_from: pd.Timestamp | None,
-) -> pd.DataFrame:
-    """Poids cibles à ordonner barre par barre (NaN = aucun ordre), délai appliqué."""
-    if config.sl_stop is not None or config.tp_stop is not None:
-        raise ValueError("sl_stop / tp_stop ne sont pris en charge qu'en portfolio='independent'")
-    price = data.open if config.execution == "next_open" else data.close
-    if isinstance(output, Signals):
-        tradable = (output.entries.fillna(False) | output.exits.fillna(False)).any()
-        if output.has_shorts:
-            tradable |= output.short_entries.fillna(False).any()
-        n_tradable = max(int(tradable.sum()), 1)
-        size = config.position_size if config.position_size is not None else 1.0 / n_tradable
-        target = output.positions() * size
-    elif isinstance(output, Weights):
-        target = output.weights
-    else:
-        raise TypeError(f"Sortie de stratégie non reconnue : {type(output).__name__}")
-
-    target = _align(target, data).astype("float64")
-    if trade_from is not None:
-        active = pd.Series(target.index >= trade_from, index=target.index)
-        target = target.where(active, 0.0, axis=0)
-    target = target.shift(config.delay)
-    orders = _orders_on_change(target, config.rebalance_tolerance)
-    # aucun ordre possible sur une barre sans prix
-    return orders.where(price.notna() & data.close.notna())
 
 
 def simulate_vectorbt(
@@ -1150,7 +1141,11 @@ def simulate_vectorbt(
                 data.close, frames[0], frames[1], price=price, **kwargs
             )
 
-    orders = _target_orders(data, output, config, trade_from)
+    orders = pd.DataFrame(
+        _target_matrix(data, output, config, trade_from),
+        index=data.index,
+        columns=data.close.columns,
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return vbt.Portfolio.from_orders(
@@ -1175,37 +1170,3 @@ def _shift_bool(frame: pd.DataFrame, delay: int, trade_from: pd.Timestamp | None
     if trade_from is not None:
         clean = clean & pd.Series(clean.index >= trade_from, index=clean.index).to_numpy()[:, None]
     return clean.shift(delay, fill_value=False) if delay else clean
-
-
-def _orders_on_change(target: pd.DataFrame, tolerance: float) -> pd.DataFrame:
-    """Ne garde une consigne que lorsqu'elle s'écarte de la dernière consigne émise.
-
-    Sans tolérance : un ordre à chaque changement de poids cible. Avec tolérance :
-    le poids doit s'écarter de plus de `tolerance` du dernier poids effectivement
-    ordonné (évite de payer des frais pour des ajustements infimes).
-    """
-    values = target.to_numpy(dtype="float64")
-    if tolerance <= 0:
-        filled = target.ffill().to_numpy(dtype="float64")
-        previous = np.vstack([np.zeros((1, values.shape[1])), filled[:-1]])
-        previous = np.where(np.isnan(previous), 0.0, previous)
-        changed = ~np.isnan(values) & (values != previous)
-        return target.where(changed)
-    out = _threshold_orders(np.asfortranarray(values), float(tolerance))
-    return pd.DataFrame(out, index=target.index, columns=target.columns)
-
-
-@njit(cache=True)
-def _threshold_orders(values, tolerance):  # pragma: no cover - numba
-    out = np.full(values.shape[::-1], np.nan).T
-    for col in range(values.shape[1]):
-        last = 0.0
-        for t in range(values.shape[0]):
-            v = values[t, col]
-            if np.isnan(v):
-                continue
-            # un retour à zéro est toujours exécuté : on ne garde pas de reliquat
-            if abs(v - last) > tolerance or (v == 0.0 and last != 0.0):
-                out[t, col] = v
-                last = v
-    return out

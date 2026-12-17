@@ -28,9 +28,10 @@ from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
-from numba import njit, prange
+from numba import prange
 
 from .data import MarketData
+from .threads import column_kernel
 
 
 @dataclass(frozen=True)
@@ -197,7 +198,7 @@ def _as_bool(frame: pd.DataFrame) -> np.ndarray:
     return np.asfortranarray(frame.fillna(False).to_numpy(dtype=bool))
 
 
-@njit(cache=True, parallel=True)
+@column_kernel
 def _position_state(long_in, long_out, short_in, short_out):  # pragma: no cover - numba
     n_bars, n_assets = long_in.shape
     out = np.zeros((n_assets, n_bars)).T

@@ -398,6 +398,11 @@ class MarketData:
 
     def fingerprint(self) -> str:
         """Empreinte SHA-256 du contenu (index, colonnes, valeurs, timeframe)."""
+        return self._fingerprint
+
+    @cached_property
+    def _fingerprint(self) -> str:
+        # calculée une fois : un run enregistré la demande trois fois
         digest = hashlib.sha256()
         digest.update(self.timeframe.encode())
         digest.update("|".join(self.symbols).encode())

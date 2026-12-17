@@ -1486,7 +1486,7 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
     <code>parallel=True</code> déclare <code>thread_safe = False</code>.</p>
     <table>
       <tr><th>Stratégie fournie</th><th>Sortie</th><th>Description</th></tr>
-      <tr><td><code>ZScoreReversion</code></td><td>Signals</td><td>Z-score du prix, long et short optionnel, stop en z-score.</td></tr>
+      <tr><td><code>ZScoreReversion</code></td><td>Signals</td><td>Z-score du prix, long et short optionnel, stop en z-score. Le long sort à <code>exit</code>, le short à <code>-exit</code> : <code>allow_short</code> ne change pas la jambe longue.</td></tr>
       <tr><td><code>LeadSpreadReversion</code></td><td>Signals</td><td>Z-score du spread log(suiveur / lead), une seule jambe négociée (ancienne <code>ZScorePairsStrategy</code>).</td></tr>
       <tr><td><code>MovingAverageCross</code></td><td>Signals</td><td>Croisement de moyennes mobiles.</td></tr>
       <tr><td><code>BollingerRocReversion</code></td><td>Signals</td><td>Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short (ancienne stratégie RMF).</td></tr>
@@ -1551,12 +1551,12 @@ class Breakout(Strategy):
       <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>backtest_lib/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats. <code>orders</code> : <a href="#bl-orders">moteur d'ordres</a>, pris d'office dès qu'une stratégie ou une des hypothèses ci-dessous le demande.</td></tr>
       <tr><td><code>maker_fees</code></td><td><code>fees</code></td><td>Moteur d'ordres : frais des exécutions passives (ordres limite, take-profit).</td></tr>
       <tr><td><code>asset_fees</code>, <code>asset_slippage</code></td><td>None</td><td>Moteur d'ordres : frais et glissement propres à certains symboles, <code>{symbole: valeur}</code>.</td></tr>
-      <tr><td><code>leverage</code>, <code>allow_short</code></td><td>1.0, True</td><td>Moteur d'ordres : exposition brute maximale en multiple du capital (un ordre qui la dépasse est rogné) ; vente à découvert autorisée ou non.</td></tr>
+      <tr><td><code>leverage</code>, <code>allow_short</code></td><td>1.0, True</td><td>Moteur d'ordres : exposition brute maximale en multiple du capital (un ordre qui la dépasse est rogné) ; vente à découvert autorisée ou non. En compte partagé, le noyau rapide ne plafonne pas l'exposition brute : ses hypothèses affichent <code>levier maximal : non plafonné</code>.</td></tr>
       <tr><td><code>limit_fill</code></td><td><code>touch</code></td><td>Moteur d'ordres : un ordre limite est servi dès que la barre touche son prix (optimiste) ; <code>through</code> : seulement si elle le traverse.</td></tr>
       <tr><td><code>borrow_rate</code>, <code>trail_stop</code></td><td>0, None</td><td>Moteur d'ordres : coût annuel d'emprunt du notionnel vendu à découvert ; stop suiveur en fraction du meilleur prix depuis l'entrée.</td></tr>
       <tr><td><code>max_participation</code>, <code>unfilled</code></td><td>None, <code>carry</code></td><td>Moteur d'ordres : part maximale du volume d'une barre que nos exécutions prennent sur un actif (sans elle, tout ordre est servi en entier). Le reste attend les barres suivantes (<code>carry</code>) ou est abandonné (<code>cancel</code>).</td></tr>
       <tr><td><code>market_impact</code>, <code>impact_window</code></td><td>0, None</td><td>Moteur d'ordres : impact des exécutions agressives, loi en racine carrée, <code>m = market_impact × √(quantité / volume de la barre)</code>, multiplié par la volatilité par barre sur <code>impact_window</code> barres si elle est donnée. Achat à <code>prix × (1 + m)</code>, vente à <code>prix / (1 + m)</code>.</td></tr>
-      <tr><td><code>calendar</code>, <code>risk_free</code>, <code>benchmark</code></td><td><code>crypto</code>, 0, <code>equal_weight</code></td><td>Annualisation (<code>crypto</code> 365 j/24 h ou <code>equity</code> 252 j/6,5 h), taux sans risque annuel, benchmark (univers équipondéré, un symbole, ou None).</td></tr>
+      <tr><td><code>calendar</code>, <code>risk_free</code>, <code>benchmark</code></td><td><code>crypto</code>, 0, <code>equal_weight</code></td><td>Annualisation (<code>crypto</code> 365 j/24 h ou <code>equity</code> 252 j/6,5 h), taux sans risque annuel, benchmark (univers équipondéré, un symbole, ou None). Un actif y compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise.</td></tr>
     </table>
     <p class="method-desc"><code>BacktestResult</code> expose <code>equity</code>, <code>returns</code>, <code>trades</code>, <code>exposure</code>,
     <code>summary()</code> (Sharpe, Sortino, Calmar, drawdown et sa durée, VaR/CVaR, Sharpe probabiliste, alpha/bêta/ratio d'information contre le benchmark,
@@ -1783,7 +1783,11 @@ uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml        #
     <p class="method-desc"><code>save_run(result)</code> écrit chaque run dans <code>backtests/runs/&lt;date&gt;_&lt;nom&gt;_&lt;empreinte&gt;/</code> :
     <code>manifest.json</code> (hypothèses, paramètres, empreinte des données, versions, révision Git), <code>summary.json</code>,
     <code>per_asset.csv</code>, <code>equity.csv</code>, <code>trades.csv</code>, <code>coverage.csv</code>, <code>report.md</code> et ses graphiques.
-    L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes ne se recouvrent jamais.</p>
+    L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes ne se recouvrent jamais, et deux runs identiques
+    lancés dans la même seconde reçoivent chacun leur dossier (suffixe <code>-2</code>, <code>-3</code>...).
+    Un run s'écrit dans <code>&lt;dossier&gt;.partial</code> et ne prend son nom qu'une fois tous ses fichiers écrits, balayage et walk-forward compris :
+    un dossier sans ce suffixe est complet. <code>backtest run</code> calcule tout avant d'écrire.
+    Avec <code>trade_from</code>, <code>summary()</code> et <code>per_asset()</code> ne comptent que les barres à partir de cette date.</p>
   </div></div>
 
   <!-- ══════════════════════════════════════════════ TRADING SIMULATOR -->

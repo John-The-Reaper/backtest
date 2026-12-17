@@ -12,7 +12,7 @@ import pytest
 from conftest import make_frames
 
 from backtest_lib import BacktestConfig, MarketData, kernel, metrics, run_backtest, run_sweep
-from backtest_lib.engine import simulate, simulate_returns
+from backtest_lib.engine import _target_matrix, simulate, simulate_returns
 from backtest_lib.research.stats import zscore
 from backtest_lib.strategies import REGISTRY, ZScoreReversion
 from backtest_lib.strategy import Signals, Strategy, Weights
@@ -151,6 +151,116 @@ def test_native_engine_matches_vectorbt_on_random_weights_with_gaps(seed):
     native = run_backtest(data, RandomWeights(seed), BacktestConfig(**config))
     reference = run_backtest(data, RandomWeights(seed), BacktestConfig(engine="vectorbt", **config))
     assert_same_simulation(native, reference)
+
+
+def reference_targets(data, output, config, trade_from=None) -> pd.DataFrame:
+    """Consignes du compte partagé recalculées en pandas, sans le noyau (oracle du test)."""
+    price = data.open if config.execution == "next_open" else data.close
+    align = lambda frame: frame.reindex(index=data.index, columns=data.close.columns)
+    if isinstance(output, Signals):
+        entries, exits = align(output.entries).fillna(False), align(output.exits).fillna(False)
+        tradable = (entries | exits).any()
+        if output.has_shorts:
+            tradable |= align(output.short_entries).fillna(False).any()
+        size = config.position_size
+        size = size if size is not None else 1.0 / max(int(tradable.sum()), 1)
+        target = align(output.positions()) * size
+    else:
+        target = align(output.weights)
+    target = target.astype("float64")
+    if trade_from is not None:
+        target = target.where(
+            pd.Series(target.index >= trade_from, index=target.index), 0.0, axis=0
+        )
+    values = target.shift(config.delay).to_numpy()
+    out = np.full(values.shape, np.nan)
+    tolerance = config.rebalance_tolerance
+    for col in range(values.shape[1]):
+        last = 0.0
+        for t in range(values.shape[0]):
+            wanted = values[t, col]
+            if np.isnan(wanted):
+                continue
+            if tolerance <= 0:
+                emit, last = wanted != last, wanted
+            else:
+                # un retour à zéro est toujours exécuté : on ne garde pas de reliquat
+                emit = abs(wanted - last) > tolerance or (wanted == 0.0 and last != 0.0)
+                last = wanted if emit else last
+            if emit:
+                out[t, col] = wanted
+    orders = pd.DataFrame(out, index=data.index, columns=data.close.columns)
+    # aucun ordre possible sur une barre sans prix
+    return orders.where(price.notna() & data.close.notna())
+
+
+@pytest.mark.parametrize("name", ["ZScoreReversion", "CrossSectionalMomentum", "PairsSpread"])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"execution": "same_close"},
+        {"rebalance_tolerance": 0.02},
+        {"execution": "next_close", "position_size": 0.1},
+    ],
+    ids=str,
+)
+@pytest.mark.parametrize("unaligned", [False, True])
+def test_shared_targets_match_the_pandas_reference(name, options, unaligned):
+    """Les consignes du noyau égalent leur définition en pandas, sortie alignée ou non."""
+    # les paires ne prennent aucune position sur un spread troué : panel complet pour elles
+    data = gappy_data()
+    if name == "PairsSpread":
+        data = MarketData.from_frames(make_frames(n_bars=900, n_assets=5), "1h")
+    strategy = REGISTRY[name](**STRATEGY_KWARGS.get(name, {}))
+    if name == "ZScoreReversion":
+        strategy = strategy.replace(allow_short=True)
+    config = BacktestConfig(portfolio="shared", **options)
+    output = strategy.generate(data)
+    if unaligned:
+        # colonnes renversées, une colonne hors panel, les premières barres absentes
+        def shuffle(frame):
+            extra = frame.iloc[:, [0]].set_axis(["ZZZ/USD"], axis=1)
+            return pd.concat([frame.iloc[:, ::-1], extra], axis=1).iloc[5:]
+
+        if isinstance(output, Signals):
+            frames = [output.entries, output.exits, output.short_entries, output.short_exits]
+            output = Signals(*[None if f is None else shuffle(f) for f in frames])
+        else:
+            output = Weights(shuffle(output.weights))
+    for trade_from in (None, data.index[300]):
+        expected = reference_targets(data, output, config, trade_from)
+        got = _target_matrix(data, output, config, trade_from)
+        assert np.isfinite(got).sum() > 10
+        np.testing.assert_allclose(got, expected.to_numpy(), rtol=0, atol=1e-15)
+
+
+def test_a_return_to_zero_is_always_ordered_under_tolerance(data):
+    """Sous la tolérance, un petit reliquat n'est pas gardé : la mise à plat est ordonnée."""
+    weights = pd.DataFrame(0.0, index=data.index, columns=data.close.columns)
+    weights.iloc[10:20, 0] = 1.0
+    weights.iloc[20:30, 0] = 0.3  # écart 0,7 > tolérance : ordonné
+    weights.iloc[30:40, 0] = 0.6  # écart 0,3 : ignoré
+    weights.iloc[40:, 0] = 0.0  # écart 0,3 avec le dernier ordre, mais retour à plat
+    config = BacktestConfig(portfolio="shared", rebalance_tolerance=0.5)
+    for output in (Weights(weights), Weights(weights.iloc[:, ::-1])):
+        got = _target_matrix(data, output, config, None)
+        orders = pd.Series(got[:, 0]).dropna()
+        assert orders.to_dict() == {11: 1.0, 21: 0.3, 41: 0.0}
+        np.testing.assert_array_equal(got, reference_targets(data, output, config).to_numpy())
+        assert np.isnan(got[:, 1:]).all()
+
+
+def test_a_signal_on_a_symbol_outside_the_panel_does_not_resize_positions(data):
+    output = ZScoreReversion(window=12, entry=1.0).generate(data)
+    extra = lambda frame: frame.assign(**{"ZZZ/USD": True})
+    widened = Signals(extra(output.entries), extra(output.exits))
+    config = BacktestConfig(portfolio="shared")
+    np.testing.assert_array_equal(
+        simulate(data, widened, config).equity, simulate(data, output, config).equity
+    )
+    reference = simulate(data, widened, BacktestConfig(portfolio="shared", engine="vectorbt"))
+    np.testing.assert_allclose(simulate(data, widened, config).equity, reference.equity)
 
 
 def test_dust_orders_are_rejected_like_vectorbt():
@@ -394,6 +504,30 @@ def test_fill_prices_and_benchmark_helpers():
     prices = np.array([[np.nan, 1.0], [2.0, np.nan], [np.nan, 3.0], [4.0, np.nan]])
     filled = kernel.fill_prices(prices)
     np.testing.assert_array_equal(filled, [[2.0, 1.0], [2.0, 1.0], [2.0, 3.0], [4.0, 3.0]])
-    frame = pd.DataFrame(prices)
-    expected = frame.pct_change(fill_method=None).mean(axis=1).fillna(0.0)
-    np.testing.assert_allclose(kernel.mean_returns(prices), expected.to_numpy())
+    # un actif compte de sa première à sa dernière clôture : tenu à prix constant dans
+    # un trou, puis tout le mouvement du trou à la barre de reprise
+    np.testing.assert_allclose(kernel.mean_returns(prices, filled), [0.0, 0.0, 1.0, 1.0])
+
+
+def test_benchmark_counts_the_move_across_a_missing_bar():
+    close = np.array(
+        [
+            [100.0, np.nan, 50.0],
+            [100.0, np.nan, 50.0],
+            [np.nan, 10.0, 55.0],
+            [120.0, 11.0, np.nan],
+            [120.0, 11.0, np.nan],
+        ],
+        order="F",
+    )
+    bench = kernel.mean_returns(close, kernel.fill_prices(close))
+    # barre 2 : A dans un trou (0), B vient d'être coté (hors moyenne), C +10 %
+    # barre 3 : A reprend à +20 %, B +10 %, C n'a plus de cotation (hors moyenne)
+    np.testing.assert_allclose(bench, [0.0, 0.0, 0.05, 0.15, 0.0])
+    np.testing.assert_allclose(kernel.mean_returns.serial(close, kernel.fill_prices(close)), bench)
+    # sans trou : la moyenne des rendements simples, comme avant
+    full = np.asfortranarray(np.random.default_rng(0).uniform(1.0, 2.0, (50, 4)))
+    expected = pd.DataFrame(full).pct_change().mean(axis=1).fillna(0.0)
+    np.testing.assert_allclose(kernel.mean_returns(full, full), expected.to_numpy())
+    empty = np.full((4, 2), np.nan, order="F")
+    np.testing.assert_array_equal(kernel.mean_returns(empty, empty), np.zeros(4))

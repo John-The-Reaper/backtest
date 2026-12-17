@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +73,12 @@ class Experiment:
             for key in ("start", "end"):
                 if key not in data:
                     raise ValueError(f"[data] {key} est obligatoire (date UTC explicite)")
+        for key in ("start", "end"):
+            # une date TOML sans guillemets arrive en `date` : on garde sa forme ISO
+            if isinstance(data.get(key), date):
+                data[key] = data[key].isoformat()
+            elif key in data and not isinstance(data[key], str):
+                raise ValueError(f"[data] {key} doit être une date UTC, pas {data[key]!r}")
         if data.get("funding") and (data["provider"] != "ccxt" or not data.get("exchange")):
             raise ValueError(
                 '[data] funding = true demande provider = "ccxt" et un exchange explicite'
@@ -80,12 +87,20 @@ class Experiment:
         for key in ("init_cash", "fees", "slippage", "execution"):
             if key not in raw["backtest"]:
                 raise ValueError(f"[backtest] {key} doit être explicite")
+        # ces erreurs coûteraient sinon une simulation complète avant d'apparaître
+        sweep = dict(raw.get("sweep", {}))
+        grid = sweep.get("grid") or {}
+        empty = [key for key, values in grid.items() if not list(values)]
+        if empty:
+            raise ValueError(f"[sweep.grid] sans valeur pour : {sorted(empty)}")
+        if raw.get("walk_forward") and not grid:
+            raise ValueError("[walk_forward] exige une grille [sweep.grid]")
         return cls(
             name=str(raw.get("name") or (path.stem if path else "experiment")),
             data=data,
             strategy=build_strategy(raw["strategy"]),
             config=BacktestConfig(**raw["backtest"]),
-            sweep=dict(raw.get("sweep", {})),
+            sweep=sweep,
             walk_forward=dict(raw.get("walk_forward", {})),
             output_root=Path(raw.get("output", {}).get("root", Path("backtests") / "runs")),
             path=path,
@@ -132,6 +147,8 @@ def load_data(spec: dict[str, Any]) -> MarketData:
                 frames[symbol] = read_ohlcv_file(files[symbol])
             except (OSError, ValueError, TypeError) as exc:
                 failures[symbol] = f"{type(exc).__name__}: {exc}"
+        if not frames:
+            raise ValueError(f"Aucun symbole chargé. Échecs : {failures}")
         data = MarketData.from_frames(frames, timeframe, source="files", failures=failures)
         if "start" in spec or "end" in spec:
             data = data.between(spec.get("start"), spec.get("end"))
@@ -179,23 +196,21 @@ class ExperimentOutput:
 def run_experiment(
     experiment: Experiment, data: MarketData | None = None, *, tearsheet: bool = True
 ) -> ExperimentOutput:
-    """Charge les données, simule, puis balaye / valide si l'expérience le demande."""
+    """Charge les données, simule, puis balaye / valide si l'expérience le demande.
+
+    Tout est calculé avant la première écriture : si le balayage ou le walk-forward
+    échoue, aucun dossier de run ne reste derrière.
+    """
     data = data if data is not None else experiment.load_data()
     result = run_backtest(data, experiment.strategy, experiment.config)
-    extra = {
-        "experiment": {"name": experiment.name, "file": experiment.path, "data": experiment.data}
-    }
-    outdir = save_run(
-        result, experiment.output_root, name=experiment.name, tearsheet=tearsheet, extra=extra
-    )
-    output = ExperimentOutput(outdir=outdir, result=result)
+    output = ExperimentOutput(outdir=Path(), result=result)
 
     grid = experiment.sweep.get("grid")
     metric = experiment.sweep.get("metric", "sharpe")
+    sweep_summary: dict[str, Any] = {}
     if grid:
         output.sweep = run_sweep(data, experiment.strategy, grid, experiment.config, metric=metric)
-        output.sweep.table.to_csv(outdir / "sweep.csv")
-        summary = {
+        sweep_summary = {
             "n_trials": output.sweep.n_trials,
             "metric": metric,
             "best_params": output.sweep.best_params(),
@@ -203,34 +218,56 @@ def run_experiment(
             "deflated_sharpe": output.sweep.deflated_sharpe(),
             "avertissement": "sélection dans l'échantillon : ce n'est pas une performance attendue",
         }
-        (outdir / "sweep_summary.json").write_text(_dumps(summary), encoding="utf-8")
-        if tearsheet and len(grid) >= 2:
-            x, y = list(grid)[:2]
-            report.plot_sweep_heatmap(
-                output.sweep.table, outdir / "sweep_heatmap.png", x=x, y=y, metric=metric
-            )
-
     if experiment.walk_forward:
         if not grid:
             raise ValueError("[walk_forward] exige une grille [sweep.grid]")
-        settings = dict(experiment.walk_forward)
         output.walk_forward = walk_forward(
-            data, experiment.strategy, grid, experiment.config, metric=metric, **settings
+            data,
+            experiment.strategy,
+            grid,
+            experiment.config,
+            metric=metric,
+            **experiment.walk_forward,
         )
-        folds = output.walk_forward.folds.copy()
-        folds["params"] = folds["params"].map(lambda p: _dumps(p, indent=None))
-        folds.to_csv(outdir / "walk_forward_folds.csv")
-        oos = output.walk_forward.summary()
-        (outdir / "walk_forward_summary.json").write_text(_dumps(oos.to_dict()), encoding="utf-8")
-        pd.DataFrame(
-            {"returns": output.walk_forward.returns, "equity": output.walk_forward.equity}
-        ).to_csv(outdir / "walk_forward_equity.csv")
-        if tearsheet:
-            report.plot_equity(
-                output.walk_forward.equity,
-                outdir / "walk_forward_equity.png",
-                title="Capital hors échantillon (walk-forward)",
+
+    def write_validation(outdir: Path) -> None:
+        if output.sweep is not None:
+            output.sweep.table.to_csv(outdir / "sweep.csv")
+            (outdir / "sweep_summary.json").write_text(_dumps(sweep_summary), encoding="utf-8")
+            if tearsheet and len(grid) >= 2:
+                x, y = list(grid)[:2]
+                report.plot_sweep_heatmap(
+                    output.sweep.table, outdir / "sweep_heatmap.png", x=x, y=y, metric=metric
+                )
+        if output.walk_forward is not None:
+            folds = output.walk_forward.folds.copy()
+            folds["params"] = folds["params"].map(lambda p: _dumps(p, indent=None))
+            folds.to_csv(outdir / "walk_forward_folds.csv")
+            oos = output.walk_forward.summary()
+            (outdir / "walk_forward_summary.json").write_text(
+                _dumps(oos.to_dict()), encoding="utf-8"
             )
+            pd.DataFrame(
+                {"returns": output.walk_forward.returns, "equity": output.walk_forward.equity}
+            ).to_csv(outdir / "walk_forward_equity.csv")
+            if tearsheet:
+                report.plot_equity(
+                    output.walk_forward.equity,
+                    outdir / "walk_forward_equity.png",
+                    title="Capital hors échantillon (walk-forward)",
+                )
+
+    extra = {
+        "experiment": {"name": experiment.name, "file": experiment.path, "data": experiment.data}
+    }
+    output.outdir = save_run(
+        result,
+        experiment.output_root,
+        name=experiment.name,
+        tearsheet=tearsheet,
+        extra=extra,
+        extras=write_validation,
+    )
     return output
 
 

@@ -19,7 +19,8 @@ class ZScoreReversion(Strategy):
 
     Long quand le z-score passe sous `-entry`, sortie quand il remonte à `exit`.
     `stop` > 0 coupe la position si le z-score s'enfonce sous `-stop`. Avec
-    `allow_short`, la règle symétrique est appliquée à la vente à découvert.
+    `allow_short`, la règle miroir est appliquée à la vente à découvert (short au-dessus
+    de `+entry`, sortie quand il redescend à `-exit`) ; la jambe longue ne change pas.
     """
 
     window: int = 12
@@ -122,7 +123,8 @@ def _zscore_signals(
     z: pd.DataFrame, entry: float, exit_level: float, stop: float, allow_short: bool
 ) -> Signals:
     entries = z < -entry
-    exits = z >= -abs(exit_level) if allow_short else z >= exit_level
+    # même sortie longue avec ou sans vente à découvert ; le short en est le miroir
+    exits = z >= exit_level
     if stop > 0:
         exits = exits | (z < -stop)
         # pas de réentrée tant que le z-score reste au-delà du stop
@@ -130,7 +132,7 @@ def _zscore_signals(
     if not allow_short:
         return Signals(entries, exits, indicators={"zscore": z})
     short_entries = z > entry
-    short_exits = z <= abs(exit_level)
+    short_exits = z <= -exit_level
     if stop > 0:
         short_exits = short_exits | (z > stop)
         short_entries = short_entries & ~(z > stop)

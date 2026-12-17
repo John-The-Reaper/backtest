@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 
 import pandas as pd
@@ -9,8 +10,8 @@ import pytest
 
 from backtest_lib import BacktestConfig, run_backtest, save_run
 from backtest_lib.cli import main
-from backtest_lib.experiment import Experiment, run_experiment
-from backtest_lib.store import run_hash
+from backtest_lib.experiment import Experiment, load_data, run_experiment
+from backtest_lib.store import jsonable, run_hash
 from backtest_lib.strategies import ZScoreReversion
 
 TOML = """
@@ -149,3 +150,89 @@ def test_cli_commands(experiment_file, capsys):
     assert main(["run", str(experiment_file), "--no-tearsheet"]) == 0
     out = capsys.readouterr().out
     assert "Hypothèses" in out and "Sharpe déflaté" in out and "Walk-forward" in out
+
+
+def test_identical_runs_in_the_same_second_get_their_own_folder(tmp_path, data):
+    result = run_backtest(data, ZScoreReversion(window=12, entry=1.0), BacktestConfig())
+    folders = [save_run(result, tmp_path, tearsheet=False) for _ in range(3)]
+    assert len({folder.name for folder in folders}) == 3
+    for folder in folders:
+        manifest = json.loads((folder / "manifest.json").read_text())
+        assert manifest["run_id"] == folder.name and (folder / "summary.json").is_file()
+    assert not list(tmp_path.glob("*.partial"))
+
+
+def test_a_run_name_cannot_leave_the_runs_folder(tmp_path, data):
+    result = run_backtest(data, ZScoreReversion(window=12, entry=1.0), BacktestConfig())
+    root = tmp_path / "runs"
+    outdir = save_run(result, root, name="x/../../evade", tearsheet=False)
+    assert outdir.parent == root and "/" not in outdir.name
+    assert [path.name for path in tmp_path.iterdir()] == ["runs"]
+
+
+def test_a_failed_write_leaves_no_run_behind(tmp_path, data):
+    result = run_backtest(data, ZScoreReversion(window=12, entry=1.0), BacktestConfig())
+
+    def broken(outdir):
+        assert outdir.name.endswith(".partial") and (outdir / "manifest.json").is_file()
+        raise RuntimeError("disque plein")
+
+    with pytest.raises(RuntimeError, match="disque plein"):
+        save_run(result, tmp_path, tearsheet=False, extras=broken)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_jsonable_accepts_plain_dates():
+    payload = jsonable({"start": datetime.date(2024, 1, 2)})
+    assert json.dumps(payload) == '{"start": "2024-01-02"}'
+
+
+def test_experiment_errors_come_before_any_simulation(experiment_file, tmp_path):
+    text = experiment_file.read_text()
+    runs = tmp_path / "runs"
+
+    def load(name, old, new):
+        path = experiment_file.with_name(name)
+        assert old in text
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        return Experiment.from_toml(path)
+
+    # walk-forward sans grille, grille vide : refusés à la lecture du fichier
+    with pytest.raises(ValueError, match="exige une grille"):
+        load("no_grid.toml", "[sweep.grid]\nwindow = [8, 16]\nentry = [1.0, 2.0]\n", "")
+    with pytest.raises(ValueError, match="sans valeur pour : \\['window'\\]"):
+        load("empty.toml", "window = [8, 16]", "window = []")
+    with pytest.raises(ValueError, match="doit être une date UTC"):
+        load("bad_date.toml", 'timeframe = "1h"', 'timeframe = "1h"\nstart = 20240102')
+    # une date TOML sans guillemets est acceptée et finit en texte ISO dans le manifeste
+    dated = load("dated.toml", 'timeframe = "1h"', 'timeframe = "1h"\nstart = 2024-01-10')
+    assert dated.data["start"] == "2024-01-10"
+    output = run_experiment(dated, tearsheet=False)
+    manifest = json.loads((output.outdir / "manifest.json").read_text())
+    assert manifest["experiment"]["data"]["start"] == "2024-01-10"
+    assert output.result.data.index[0] >= pd.Timestamp("2024-01-10", tz="UTC")
+    # si tous les fichiers échouent, le message dit lesquels et pourquoi
+    spec = {"provider": "files", "symbols": ["A0/USD", "A1/USD"], "timeframe": "1h"}
+    spec["files"] = {"A0/USD": str(tmp_path / "absent.feather")}
+    with pytest.raises(ValueError, match="A0/USD.*FileNotFoundError.*A1/USD.*aucun fichier"):
+        load_data(spec)
+    assert not runs.exists() or all(not p.name.endswith(".partial") for p in runs.iterdir())
+
+
+def test_a_failing_sweep_leaves_no_run_folder(experiment_file, tmp_path, monkeypatch):
+    """Le balayage est calculé avant toute écriture : son échec ne laisse pas de run à moitié fait."""
+    from backtest_lib import experiment as module
+
+    def boom(*args, **kwargs):
+        raise ValueError("Aucune combinaison n'a de métrique définie (pas de trade ?)")
+
+    monkeypatch.setattr(module, "walk_forward", boom)
+    with pytest.raises(ValueError, match="Aucune combinaison"):
+        run_experiment(Experiment.from_toml(experiment_file), tearsheet=False)
+    runs = tmp_path / "runs"
+    assert not runs.exists() or list(runs.iterdir()) == []
+
+
+def test_fingerprint_is_computed_once(data):
+    assert data.fingerprint() is data.fingerprint()
+    assert data.bars(0, 500).fingerprint() != data.fingerprint()

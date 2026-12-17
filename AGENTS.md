@@ -56,7 +56,9 @@ déclare avec `threads.column_kernel` et alloue ses matrices colonne par colonne
 processus. Un nouvel indicateur est causal et passe `tests/test_indicators.py`.
 Enregistrer les runs avec `save_run` ou `backtest run <expérience.toml>` : chaque
 dossier de `backtests/runs/` porte une empreinte des paramètres, des hypothèses et
-des données, et n'est jamais réécrit. Le meilleur résultat d'un balayage est dans
+des données, et n'est jamais réécrit. Un dossier `.partial` est un run interrompu : ne
+pas le lire comme un run. Avec `trade_from`, `summary()` et `per_asset()` ne comptent
+que les barres à partir de cette date. Le meilleur résultat d'un balayage est dans
 l'échantillon ; seul `walk_forward` donne une performance hors échantillon. Avant de
 retenir le meilleur d'un balayage, donner sa probabilité de surapprentissage
 (`validation.probability_of_backtest_overfitting`) ou la p-valeur de `reality_check`.

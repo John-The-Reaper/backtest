@@ -15,6 +15,8 @@ from backtest_lib.strategies import (
     BollingerRocReversion,
     CrossSectionalMomentum,
     MovingAverageCross,
+    PairsSpread,
+    PortfolioStrategy,
     ZScoreReversion,
 )
 from backtest_lib.strategy import Signals, Strategy
@@ -105,6 +107,22 @@ def test_map_tasks_propagates_errors():
             {"window": [8, 12, 20], "entry": [1.0, 2.0]},
             BacktestConfig(fees=0.001, maker_fees=0.0002, trail_stop=0.02, borrow_rate=0.05),
         ),
+        # les trois cas suivants passent par le noyau des positions (`_position_state`)
+        (
+            ZScoreReversion(allow_short=True),
+            {"window": [8, 12, 20, 30], "entry": [1.0, 1.5, 2.0]},
+            BacktestConfig(fees=0.001, portfolio="shared"),
+        ),
+        (
+            PairsSpread(pairs=(("A0/USD", "A1/USD"), ("A2/USD", "A3/USD"))),
+            {"window": [24, 48, 72], "entry": [1.0, 1.5, 2.0]},
+            BacktestConfig(fees=0.001, portfolio="shared"),
+        ),
+        (
+            PortfolioStrategy(ZScoreReversion(), neutral="dollar"),
+            {"base__window": [8, 12, 20, 30], "base__entry": [1.0, 1.5, 2.0]},
+            BacktestConfig(fees=0.001, portfolio="shared"),
+        ),
     ],
 )
 def test_threaded_sweep_equals_sequential_sweep(data, strategy, grid, config):
@@ -163,6 +181,7 @@ def test_sweep_stays_on_one_thread_when_threads_would_be_unsafe(data):
     assert sweep_workers(ZScoreReversion(), shared) == threads.default_workers()
     # un noyau parallèle dans le module de la stratégie : un seul thread par défaut
     assert sweep_workers(OwnKernel(), config) == 1
+    assert sweep_workers(OwnKernel(), config, workers=8) == 1
     assert sweep_workers(Declared(), config, workers=8) == 1
     with pytest.raises(ValueError, match="workers"):
         sweep_workers(ZScoreReversion(), config, workers=0)

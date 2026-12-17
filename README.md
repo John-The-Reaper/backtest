@@ -82,7 +82,7 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 | `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
 | `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. Avec le moteur d'ordres, la règle change : voir plus bas. |
 | `engine` | `native` | Noyau numba de `backtest_lib/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
-| `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. |
+| `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
 
 Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
 
@@ -98,6 +98,12 @@ Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner)
 | `max_participation` | aucun | Part maximale du volume d'une barre que nos exécutions prennent sur un actif. Sans elle, tout ordre est servi en entier, quel que soit le volume. |
 | `unfilled` | `carry` | Ce que le volume n'a pas permis de servir reste en attente jusqu'à être servi, remplacé ou annulé. `cancel` : abandonné. |
 | `market_impact`, `impact_window` | 0, aucun | Impact de marché des exécutions agressives, loi en racine carrée : `m = market_impact x sqrt(quantité / volume de la barre)`, multiplié par la volatilité des rendements par barre sur `impact_window` barres si elle est donnée. Achat à `prix x (1 + m)`, vente à `prix / (1 + m)`. |
+
+`run_backtest(..., trade_from=date)` ne négocie qu'à partir de `date` : les barres
+d'avant servent au warm-up des indicateurs. `summary()` et `per_asset()` ne comptent
+alors que les barres à partir de cette date (rendement annualisé, Sharpe, exposition,
+rotation, benchmark), comme un balayage lancé avec le même `trade_from` ; `equity` et
+`returns` gardent tout l'historique.
 
 Le funding des perpétuels se donne avec les données : `data.with_funding(taux)`, une
 matrice de taux par barre (positif : les longs paient les shorts), appliquée au
@@ -294,7 +300,8 @@ dans `result.assumptions()` :
 - en compte partagé à levier 1, l'exposition brute ne dépasse pas le capital : un
   portefeuille long/short à 100 % de chaque côté y est rogné, alors que le noyau
   rapide finance les achats par le produit des ventes à découvert. Monter `leverage`
-  pour retrouver ce comportement.
+  pour retrouver ce comportement. Les hypothèses d'un run en compte partagé sur le
+  noyau rapide le disent : `levier maximal : non plafonné`.
 
 `tests/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
 que le noyau rapide (donc que vectorbt) sur les stratégies à signaux, et en compte
@@ -355,7 +362,7 @@ décale jamais ses sorties, c'est le moteur qui applique le délai d'exécution.
 
 | Stratégie | Sortie | Idée |
 |---|---|---|
-| `ZScoreReversion` | signaux | Retour à la moyenne du z-score du prix, long et short optionnel. |
+| `ZScoreReversion` | signaux | Retour à la moyenne du z-score du prix, long et short optionnel. Le long sort quand le z-score remonte à `exit`, le short quand il redescend à `-exit` : `allow_short` ne change pas la jambe longue. |
 | `LeadSpreadReversion` | signaux | Z-score du spread log(suiveur / lead), une seule jambe négociée. |
 | `MovingAverageCross` | signaux | Croisement de moyennes mobiles. |
 | `BollingerRocReversion` | signaux | Bandes de Bollinger élargies par l'ATR, filtre ROC, long/short. |
@@ -585,7 +592,17 @@ Le skill `.agents/skills/quantitative-pairs-research/` garde son propre prototyp
 - `sweep.csv`, `sweep_summary.json`, `walk_forward_folds.csv`, `walk_forward_summary.json` si l'expérience les demande.
 
 L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes
-n'écrivent jamais au même endroit, et un dossier existant n'est jamais réécrit.
+n'écrivent jamais au même endroit, et un dossier existant n'est jamais réécrit. Deux
+runs identiques lancés dans la même seconde reçoivent chacun leur dossier (suffixe
+`-2`, `-3`...).
+
+Un run s'écrit dans `<dossier>.partial` et ne prend son nom qu'une fois tous ses
+fichiers écrits, balayage et walk-forward compris : un dossier sans ce suffixe est
+complet, et un `.partial` qui traîne vient d'un processus interrompu. `backtest run`
+calcule tout avant d'écrire : si le balayage ou le walk-forward échoue, aucun dossier
+ne reste. Une grille vide, ou `[walk_forward]` sans `[sweep.grid]`, est refusée à la
+lecture du fichier. Le nom d'une expérience ne garde que lettres, chiffres, `.`, `-`
+et `_` dans le nom du dossier.
 
 ## Organisation du dépôt
 

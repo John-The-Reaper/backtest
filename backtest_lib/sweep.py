@@ -159,12 +159,12 @@ def sweep_workers(
     """
     if workers is not None and int(workers) < 1:
         raise ValueError("workers doit être >= 1")
-    if config.uses_vectorbt or not strategy.thread_safe:
+    # un noyau parallèle propre à la stratégie arrête le processus dès deux threads :
+    # ce garde-fou passe avant un `workers` explicite
+    if config.uses_vectorbt or not strategy.thread_safe or _own_parallel_kernels(strategy):
         return 1
     if workers is not None:
         return int(workers)
-    if _own_parallel_kernels(strategy):
-        return 1
     order_engine = config.needs_orders or (data is not None and data.funding is not None)
     if order_engine and config.portfolio != "shared":
         return 1

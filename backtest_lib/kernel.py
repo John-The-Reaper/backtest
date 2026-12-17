@@ -259,17 +259,33 @@ def rolling_zscore(values, window):  # pragma: no cover - numba
 
 
 @column_kernel
-def mean_returns(close):  # pragma: no cover - numba
-    """Moyenne par barre des rendements close à close disponibles (0 s'il n'y en a aucun)."""
+def mean_returns(close, filled):  # pragma: no cover - numba
+    """Moyenne par barre des rendements close à close des actifs cotés (0 s'il n'y en a aucun).
+
+    `filled` est `fill_prices(close)`. Un actif compte de sa première à sa dernière
+    clôture connue. Sur une barre sans cotation entre les deux, il est tenu à son dernier
+    prix (rendement nul) et tout le mouvement du trou est compté à la barre de reprise :
+    c'est la valorisation que le moteur applique aux positions.
+    """
     n_bars, n_cols = close.shape
+    first = np.empty(n_cols, dtype=np.int64)
+    last = np.empty(n_cols, dtype=np.int64)
+    for col in range(n_cols):
+        start = 0
+        while start < n_bars and np.isnan(close[start, col]):
+            start += 1
+        stop = n_bars - 1
+        while stop >= 0 and np.isnan(close[stop, col]):
+            stop -= 1
+        first[col] = start
+        last[col] = stop
     out = np.zeros(n_bars)
     for i in prange(1, n_bars):
         total = 0.0
         count = 0
         for col in range(n_cols):
-            r = close[i, col] / close[i - 1, col] - 1.0
-            if not np.isnan(r):
-                total += r
+            if first[col] < i <= last[col]:
+                total += filled[i, col] / filled[i - 1, col] - 1.0
                 count += 1
         if count:
             out[i] = total / count

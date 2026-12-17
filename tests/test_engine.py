@@ -9,7 +9,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backtest_lib import BacktestConfig, MarketData, Signals, Strategy, Weights, run_backtest
+from backtest_lib import (
+    BacktestConfig,
+    MarketData,
+    Signals,
+    Strategy,
+    Weights,
+    metrics,
+    run_backtest,
+    run_sweep,
+)
 from backtest_lib.strategies import REGISTRY, LeadSpreadReversion, PairsSpread, ZScoreReversion
 from backtest_lib.strategy import signals_to_positions
 
@@ -223,6 +232,102 @@ def test_trade_from_blocks_earlier_trades(data):
         result = run_backtest(data, ZScoreReversion(window=12, entry=1.0), config, trade_from=start)
         assert len(result.trades) > 0 and result.trades["entry_time"].min() > start
         assert (result.returns.loc[:start] == 0).all()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [BacktestConfig(), BacktestConfig(portfolio="shared"), BacktestConfig(engine="orders")],
+)
+def test_trade_from_metrics_skip_the_warm_up_bars(data, config):
+    """Les barres d'avant `trade_from` ne diluent ni le Sharpe ni le rendement annualisé."""
+    strategy = ZScoreReversion(window=12, entry=1.0)
+    start = data.index[700]
+    result = run_backtest(data, strategy, config, trade_from=start)
+    summary = result.summary()
+    swept = run_sweep(data, strategy, {"window": [12]}, config, trade_from=start).table.iloc[0]
+    for key in ("total_return", "cagr", "volatility", "sharpe", "max_drawdown"):
+        assert summary[key] == pytest.approx(swept[key], rel=1e-12), key
+    # mêmes barres que la même simulation lancée sur le panel coupé à `trade_from`
+    tail = slice(700, None)
+    exposure = result.exposure.to_numpy()[tail]
+    assert summary["mean_gross_exposure"] == pytest.approx(exposure.mean())
+    assert summary["time_in_market"] == pytest.approx((exposure > 0).mean())
+    traded = float((result.orders["size"] * result.orders["price"]).sum())
+    years = (len(data) - 700) / result.ppy
+    assert summary["turnover"] == pytest.approx(
+        traded / result.equity.to_numpy()[tail].mean() / years
+    )
+    bench = result.benchmark_returns.to_numpy()[tail]
+    assert summary["benchmark_total_return"] == pytest.approx(np.prod(1.0 + bench) - 1.0)
+    per_asset = result.per_asset()
+    expected = metrics.summary(result.asset_returns.iloc[tail], result.ppy)
+    assert per_asset["sharpe"].notna().any()
+    for key in ("total_return", "cagr", "volatility", "sharpe"):
+        np.testing.assert_allclose(per_asset[key], expected[key], rtol=1e-12, err_msg=key)
+    # les séries gardent tout l'historique
+    assert len(result.returns) == len(data)
+    # une date au-delà du panel : aucune barre comptée, aucun plantage
+    late = run_backtest(data, strategy, config, trade_from=data.index[-1] + pd.Timedelta("1h"))
+    assert late.summary()["n_trades"] == 0 and len(late.per_asset()) == len(data.symbols)
+
+
+def test_metrics_without_trade_from_cover_every_bar(data):
+    result = run_backtest(data, ZScoreReversion(window=12, entry=1.0), BacktestConfig())
+    same = run_backtest(
+        data, ZScoreReversion(window=12, entry=1.0), BacktestConfig(), trade_from=data.index[0]
+    )
+    pd.testing.assert_series_equal(result.summary(), same.summary())
+    pd.testing.assert_frame_equal(result.per_asset(), same.per_asset())
+
+
+def test_benchmark_follows_the_price_across_a_missing_bar(frames):
+    """Achat-conservation d'un seul actif : la stratégie et son benchmark gagnent autant."""
+    frame = frames["A0/USD"].iloc[:200].copy()
+    frame.iloc[50:53] = np.nan
+    gapped = MarketData.from_frames({"A0/USD": frame}, "1h")
+
+    @dataclass(frozen=True)
+    class Hold(Strategy):
+        def generate(self, data: MarketData) -> Signals:
+            entries = pd.DataFrame(False, index=data.index, columns=data.close.columns)
+            entries.iloc[0] = True
+            return Signals(entries, entries & False)
+
+    config = BacktestConfig(fees=0.0, slippage=0.0, execution="same_close")
+    summary = run_backtest(gapped, Hold(), config).summary()
+    close = frame["close"]
+    assert summary["benchmark_total_return"] == pytest.approx(close.iloc[-1] / close.iloc[0] - 1)
+    assert summary["total_return"] == pytest.approx(summary["benchmark_total_return"])
+
+
+def test_allow_short_does_not_change_the_long_exit():
+    """`exit` fixe la sortie longue ; la vente à découvert en est le miroir."""
+    from backtest_lib.strategies.mean_reversion import _zscore_signals
+
+    z = pd.DataFrame({"a": [-2.5, -1.0, -0.3, 0.2, 0.6, 2.5, 1.0, 0.3, -0.2, -0.6]})
+    for exit_level in (0.5, 0.0, -0.5):
+        long_only = _zscore_signals(z, 2.0, exit_level, 0.0, allow_short=False)
+        both = _zscore_signals(z, 2.0, exit_level, 0.0, allow_short=True)
+        pd.testing.assert_frame_equal(both.exits, long_only.exits)
+        pd.testing.assert_frame_equal(both.entries, long_only.entries)
+        # miroir : la jambe vendue sur -z se comporte comme la jambe longue sur z
+        mirror = _zscore_signals(-z, 2.0, exit_level, 0.0, allow_short=False)
+        pd.testing.assert_frame_equal(both.short_entries, mirror.entries)
+        pd.testing.assert_frame_equal(both.short_exits, mirror.exits)
+    both = _zscore_signals(z, 2.0, 0.5, 0.0, allow_short=True)
+    assert both.positions()["a"].tolist() == [1, 1, 1, 1, 0, -1, -1, -1, -1, 0]
+
+
+def test_native_shared_account_says_its_gross_exposure_is_not_capped(data):
+    momentum = REGISTRY["CrossSectionalMomentum"](lookback=48, top=0.25)
+    shared = run_backtest(data, momentum, BacktestConfig(portfolio="shared")).assumptions()
+    assert "non plafonné" in shared["levier maximal"]
+    capped = run_backtest(
+        data, momentum, BacktestConfig(portfolio="shared", engine="orders")
+    ).assumptions()
+    assert capped["levier maximal"] == 1.0
+    independent = run_backtest(data, ZScoreReversion(), BacktestConfig()).assumptions()
+    assert "levier maximal" not in independent
 
 
 def test_rebalance_tolerance_reduces_orders(data):
