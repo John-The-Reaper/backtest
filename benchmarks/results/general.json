@@ -1,0 +1,248 @@
+{
+ "machine": {
+  "système": "macOS-27.2.1-arm64-arm-64bit",
+  "processeur": "arm",
+  "cœurs": 15,
+  "python": "3.12.16"
+ },
+ "panel": {
+  "symboles": 36,
+  "barres": 24000
+ },
+ "moteur_ordres": [
+  {
+   "mode": "signaux long",
+   "ordres": 41322,
+   "ordres_moteur_ordres": 41322,
+   "noyau_rapide_ms": 0.967,
+   "moteur_ordres_ms": 1.559,
+   "mêmes_ordres": true
+  },
+  {
+   "mode": "signaux long/short",
+   "ordres": 24737,
+   "ordres_moteur_ordres": 24737,
+   "noyau_rapide_ms": 1.249,
+   "moteur_ordres_ms": 1.985,
+   "mêmes_ordres": true
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "ordres": 85007,
+   "ordres_moteur_ordres": 87864,
+   "noyau_rapide_ms": 1.51,
+   "moteur_ordres_ms": 2.67,
+   "mêmes_ordres": false
+  },
+  {
+   "mode": "ordres limite valables 6 barres, stop et objectif",
+   "ordres": 14466,
+   "moteur_ordres_ms": 6.002
+  },
+  {
+   "mode": "règle compilée, sortie au temps",
+   "ordres": 41738,
+   "moteur_ordres_ms": 1.686
+  },
+  {
+   "mode": "signaux, stop suiveur, emprunt, levier 2",
+   "ordres": 73855,
+   "moteur_ordres_ms": 3.398
+  },
+  {
+   "mode": "momentum en coupe, compte partagé à levier 1",
+   "ordres": 17438,
+   "moteur_ordres_ms": 64.879
+  }
+ ],
+ "indicateurs": [
+  {
+   "indicateur": "sma(20)",
+   "backtest_lib_ms": 0.477,
+   "pandas_ms": 3.613,
+   "facteur": 7.6
+  },
+  {
+   "indicateur": "ema(20)",
+   "backtest_lib_ms": 0.518,
+   "pandas_ms": 3.024,
+   "facteur": 5.8
+  },
+  {
+   "indicateur": "rolling_std(20)",
+   "backtest_lib_ms": 0.74,
+   "pandas_ms": 7.995,
+   "facteur": 10.8
+  },
+  {
+   "indicateur": "zscore(20)",
+   "backtest_lib_ms": 0.41,
+   "pandas_ms": 12.098,
+   "facteur": 29.5
+  },
+  {
+   "indicateur": "bollinger(20)",
+   "backtest_lib_ms": 3.804,
+   "pandas_ms": 11.595,
+   "facteur": 3.0
+  },
+  {
+   "indicateur": "rsi(14)",
+   "backtest_lib_ms": 3.894,
+   "pandas_ms": 8.7,
+   "facteur": 2.2
+  },
+  {
+   "indicateur": "macd(12, 26, 9)",
+   "backtest_lib_ms": 1.964,
+   "pandas_ms": 9.523,
+   "facteur": 4.8
+  },
+  {
+   "indicateur": "atr(14)",
+   "backtest_lib_ms": 1.206,
+   "pandas_ms": 4.872,
+   "facteur": 4.0
+  },
+  {
+   "indicateur": "rolling_max(50)",
+   "backtest_lib_ms": 1.262,
+   "pandas_ms": 9.187,
+   "facteur": 7.3
+  },
+  {
+   "indicateur": "rolling_median(21)",
+   "backtest_lib_ms": 3.723,
+   "pandas_ms": 120.123,
+   "facteur": 32.3
+  },
+  {
+   "indicateur": "rolling_quantile(50, 0.9)",
+   "backtest_lib_ms": 5.309,
+   "pandas_ms": 152.183,
+   "facteur": 28.7
+  },
+  {
+   "indicateur": "rolling_corr(50)",
+   "backtest_lib_ms": 1.977,
+   "pandas_ms": 30.185,
+   "facteur": 15.3
+  },
+  {
+   "indicateur": "rolling_skew(30)",
+   "backtest_lib_ms": 1.021,
+   "pandas_ms": 7.329,
+   "facteur": 7.2
+  },
+  {
+   "indicateur": "cs_rank",
+   "backtest_lib_ms": 10.089,
+   "pandas_ms": 7.924,
+   "facteur": 0.8
+  }
+ ],
+ "balayage": [
+  {
+   "mode": "signaux long",
+   "combinaisons": 12,
+   "un_thread_ms": 18.728,
+   "threads_ms": 9.662,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long",
+   "combinaisons": 48,
+   "un_thread_ms": 70.22,
+   "threads_ms": 29.7,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long",
+   "combinaisons": 192,
+   "un_thread_ms": 276.867,
+   "threads_ms": 103.345,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "combinaisons": 12,
+   "un_thread_ms": 25.483,
+   "threads_ms": 11.968,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "combinaisons": 48,
+   "un_thread_ms": 98.155,
+   "threads_ms": 34.868,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "combinaisons": 192,
+   "un_thread_ms": 384.782,
+   "threads_ms": 119.415,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short, moteur d'ordres",
+   "combinaisons": 12,
+   "un_thread_ms": 37.734,
+   "threads_ms": 45.61,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short, moteur d'ordres",
+   "combinaisons": 48,
+   "un_thread_ms": 144.282,
+   "threads_ms": 162.353,
+   "threads": 15,
+   "mêmes_rendements": true
+  },
+  {
+   "mode": "signaux long/short, moteur d'ordres",
+   "combinaisons": 192,
+   "un_thread_ms": 568.293,
+   "threads_ms": 510.901,
+   "threads": 15,
+   "mêmes_rendements": true
+  }
+ ],
+ "carnet": {
+  "génération_s": 0.31,
+  "teneur_de_marché": [
+   {
+    "réveil": "100ms",
+    "instantanés": 1000000,
+    "transactions": 1998336,
+    "événements": 5982660,
+    "ordres": 1118523,
+    "exécutions": 354375,
+    "run_book_ms": 741.216,
+    "événements_par_s": 8071412
+   },
+   {
+    "réveil": "1s",
+    "instantanés": 1000000,
+    "transactions": 1998336,
+    "événements": 3351178,
+    "ordres": 194035,
+    "exécutions": 179093,
+    "run_book_ms": 231.366,
+    "événements_par_s": 14484315
+   }
+  ],
+  "twap_500_unités_100_tranches": {
+   "exécutions": 131,
+   "glissement_bps": 0.744,
+   "non_servi": 0.0
+  }
+ }
+}

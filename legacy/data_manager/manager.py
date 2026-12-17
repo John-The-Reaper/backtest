@@ -124,7 +124,10 @@ class DataManager:
             full = (full.drop_duplicates(subset=["timestamp"])
                         .sort_values("timestamp")
                         .reset_index(drop=True))
-            self.cache.save(symbol, timeframe, source, full)
+            # provider.name relu ici : en mode auto ccxt il peut avoir ete
+            # resolu pendant le fetch (sinon le cache serait ecrit sous
+            # "ccxt_auto" au lieu du nom de l'exchange).
+            self.cache.save(symbol, timeframe, provider.name, full)
         else:
             full = cached
 

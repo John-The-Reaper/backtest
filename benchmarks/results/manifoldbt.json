@@ -1,0 +1,203 @@
+{
+ "version": "0.36.1",
+ "édition": "Community",
+ "modes": [
+  {
+   "mode": "signaux long",
+   "froid_ms": 100.65341699737473,
+   "chaud_ms": 76.90454099792987,
+   "attente_ms": 20.0,
+   "rendement_total": -0.9999999999940644,
+   "trades": 41300
+  },
+  {
+   "mode": "signaux long/short",
+   "froid_ms": 71.55924999824492,
+   "chaud_ms": 71.24216600277578,
+   "attente_ms": 20.000000000000018,
+   "rendement_total": -0.8694367893038499,
+   "trades": 24721
+  },
+  {
+   "mode": "signaux long/short avec stops",
+   "froid_ms": 99.79174999898532,
+   "chaud_ms": 99.52524999971502,
+   "attente_ms": 20.000000000000018,
+   "rendement_total": -0.9679631049558413,
+   "trades": 93017
+  },
+  {
+   "mode": "poids en coupe à chaque barre",
+   "froid_ms": 177.4491249998391,
+   "chaud_ms": 167.58416700031376,
+   "attente_ms": 20.000000000000018,
+   "rendement_total": 0.10331328205856471,
+   "trades": 863100
+  }
+ ],
+ "échelle": [
+  {
+   "symboles": 36,
+   "barres": 2000,
+   "froid_ms": 33.20883299966226,
+   "chaud_ms": 29.891167003370356,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.24988145800307393,
+   "rendement_total": -0.11731497496491627,
+   "trades": 3361
+  },
+  {
+   "symboles": 36,
+   "barres": 8000,
+   "froid_ms": 48.112332999153296,
+   "chaud_ms": 45.09162500107777,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.25114808400030597,
+   "rendement_total": -0.5276579331798592,
+   "trades": 13601
+  },
+  {
+   "symboles": 36,
+   "barres": 24000,
+   "froid_ms": 80.65812499989988,
+   "chaud_ms": 77.59150000129011,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.25114808400030597,
+   "rendement_total": -0.9999999999940644,
+   "trades": 41300
+  },
+  {
+   "symboles": 36,
+   "barres": 80000,
+   "froid_ms": 180.99404199892888,
+   "chaud_ms": 160.4888329966343,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.39072399999713525,
+   "rendement_total": -1.0,
+   "trades": 51328
+  },
+  {
+   "symboles": 36,
+   "barres": 240000,
+   "froid_ms": 433.1600419973256,
+   "chaud_ms": 394.73945899953833,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.8495919580018381,
+   "rendement_total": -1.0,
+   "trades": 57040
+  },
+  {
+   "symboles": 5,
+   "barres": 8000,
+   "froid_ms": 28.25466699869139,
+   "chaud_ms": 27.664708002703264,
+   "attente_ms": 20.000000000000018,
+   "import_s": 0.037673582999559585,
+   "rendement_total": -0.587597931125747,
+   "trades": 1894
+  },
+  {
+   "symboles": 150,
+   "barres": 8000,
+   "froid_ms": 124.27591700179619,
+   "chaud_ms": 112.06362500161049,
+   "attente_ms": 20.000000000000018,
+   "import_s": 1.0080469170025026,
+   "rendement_total": -0.5219450996908559,
+   "trades": 57059
+  },
+  {
+   "symboles": 400,
+   "barres": 8000,
+   "froid_ms": 273.56150000196067,
+   "chaud_ms": 253.91758299883804,
+   "attente_ms": 20.000000000000018,
+   "import_s": 2.668405625001469,
+   "rendement_total": -0.5020271996943095,
+   "trades": 152546
+  }
+ ],
+ "balayage": [
+  {
+   "combinaisons": 1,
+   "fonction": "run_sweep",
+   "appels": 3,
+   "froid_ms": 5088.073250000889,
+   "chaud_ms": 5070.776583499537
+  },
+  {
+   "combinaisons": 1,
+   "fonction": "run_sweep_lite",
+   "appels": 3,
+   "froid_ms": 5053.330208000261,
+   "chaud_ms": 5034.028354501061
+  },
+  {
+   "combinaisons": 12,
+   "fonction": "run_sweep",
+   "appels": 3,
+   "froid_ms": 5142.392541001755,
+   "chaud_ms": 5111.30270799913
+  },
+  {
+   "combinaisons": 12,
+   "fonction": "run_sweep_lite",
+   "appels": 3,
+   "froid_ms": 5059.657249999873,
+   "chaud_ms": 5063.296457999968
+  },
+  {
+   "combinaisons": 48,
+   "fonction": "run_sweep",
+   "appels": 3,
+   "froid_ms": 5317.475250001735,
+   "chaud_ms": 5209.045333500399
+  },
+  {
+   "combinaisons": 48,
+   "fonction": "run_sweep_lite",
+   "appels": 3,
+   "froid_ms": 5124.913792002189,
+   "chaud_ms": 5147.028853998563
+  },
+  {
+   "combinaisons": 192,
+   "fonction": "run_sweep",
+   "appels": 1,
+   "froid_ms": 5824.507916000584,
+   "chaud_ms": 5824.507916000584
+  },
+  {
+   "combinaisons": 192,
+   "fonction": "run_sweep_lite",
+   "appels": 1,
+   "froid_ms": 5473.615250000876,
+   "chaud_ms": 5473.615250000876
+  }
+ ],
+ "import_magasin_36x24000_s": 0.258,
+ "actif_seul": {
+  "rendement_total": -0.6379490675134012,
+  "trades": 1162
+ },
+ "démarrage": [
+  {
+   "imports_s": 0.766495943069458,
+   "premier_run_s": 0.08339262008666992,
+   "attente_s": 0.02,
+   "processus_s": 0.8767397403717041
+  },
+  {
+   "imports_s": 0.771247148513794,
+   "premier_run_s": 0.0830538272857666,
+   "attente_s": 0.02,
+   "processus_s": 0.8809380531311035
+  },
+  {
+   "imports_s": 0.7615127563476562,
+   "premier_run_s": 0.08079218864440918,
+   "attente_s": 0.02,
+   "processus_s": 0.8683638572692871
+  }
+ ]
+}

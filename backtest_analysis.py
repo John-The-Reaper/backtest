@@ -1,3 +1,8 @@
+"""Ancienne analyse (relit un JSON de résumé), conservée pour les scripts existants.
+
+Préférer `BacktestResult.summary()`, `backtest_lib.report` et `backtest_lib.save_run`.
+"""
+
 from __future__ import annotations
 
 import argparse

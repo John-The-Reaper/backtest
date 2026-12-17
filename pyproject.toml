@@ -4,21 +4,43 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "backtest-lib"
-version = "0.1.0"
-requires-python = ">=3.10"
+version = "0.2.0"
+requires-python = ">=3.12"
 dependencies = [
+    "market-data-manager[ccxt,yfinance,ibkr]>=0.1.0",
     "ccxt",
     "pandas",
     "pyarrow",
     "vectorbt",
     "matplotlib",
     "numpy",
+    "numba",
     "rich",
     "ib-insync",
     "requests",
     "python-dotenv",
 ]
 
+[project.scripts]
+backtest = "backtest_lib.cli:main"
+
 [tool.setuptools]
+# Modules racine historiques, conservés pour les scripts et skills existants.
 py-modules = ["backtest_vectorbt", "backtest_analysis"]
-packages = ["data_manager", "data_manager.providers", "broker", "broker.brokers", "strategies"]
+
+[tool.setuptools.packages.find]
+include = ["backtest_lib*", "broker*", "strategies*"]
+
+[tool.uv.sources]
+market-data-manager = { path = "../data_manager", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+research = ["statsmodels>=0.14,<0.16"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

@@ -1,6 +1,12 @@
+market-data-manager[ccxt,ibkr,yfinance]>=0.1.0
 ccxt
 pandas
 pyarrow
 vectorbt
 matplotlib
 numpy
+numba
+rich
+ib-insync
+requests
+python-dotenv

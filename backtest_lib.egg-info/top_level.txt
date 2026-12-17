@@ -1,3 +1,5 @@
 backtest_analysis
+backtest_lib
 backtest_vectorbt
-data_manager
+broker
+strategies

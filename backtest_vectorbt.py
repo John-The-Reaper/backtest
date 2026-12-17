@@ -1,3 +1,10 @@
+"""Ancien moteur (un actif par simulation), conservé pour les scripts et le skill existants.
+
+Préférer `backtest_lib.run_backtest` : tout l'univers en un seul appel vectorbt,
+délai d'exécution explicite, pas de cache de portefeuilles. Ici le signal est exécuté
+sur la barre qui le produit et le cache ne distingue ni paramètres ni période.
+"""
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -29,12 +36,14 @@ class TradingSimulator:
     @staticmethod
     def _to_bool_frame(x, asset_name: str, index: pd.Index) -> pd.DataFrame:
         if isinstance(x, pd.DataFrame):
-            if asset_name in x.columns:
-                return pd.DataFrame({asset_name: x[asset_name].astype(bool)}, index=index)
-            return pd.DataFrame({asset_name: x.iloc[:, 0].astype(bool)}, index=index)
-        if isinstance(x, pd.Series):
-            return pd.DataFrame({asset_name: x.astype(bool)}, index=index)
-        return pd.DataFrame({asset_name: pd.Series(x, index=index).astype(bool)}, index=index)
+            s = x[asset_name] if asset_name in x.columns else x.iloc[:, 0]
+        elif isinstance(x, pd.Series):
+            s = x
+        else:
+            s = pd.Series(x, index=index)
+        # NaN -> False (astype(bool) transformerait NaN en True = trade fantome)
+        s = s.reindex(index).fillna(False).astype(bool)
+        return pd.DataFrame({asset_name: s}, index=index)
 
     @staticmethod
     def _compute_beta(equity_curve: pd.Series, asset_close: pd.Series) -> float:

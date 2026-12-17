@@ -47,7 +47,8 @@ class PairsTradingStrategy:
 
         data["Spread"] = spread
         data["Spread_Z"] = (spread - spread_mean) / spread_std
-        data = data.ffill().bfill()
+        # Pas de bfill : il propagerait des valeurs futures sur le warm-up (look-ahead)
+        data = data.ffill()
 
         entries = data["Spread_Z"] < -z_entry
         exits = data["Spread_Z"] >= z_exit
