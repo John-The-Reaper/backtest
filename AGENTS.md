@@ -82,5 +82,7 @@ simulation, paper et exécution réelle. Un échec d'actif ne doit pas disparaî
 du compte rendu. Les conventions locales ne donnent pas d'autorisation d'envoyer
 des ordres via `src/broker/`.
 
-Après changement d'API ou de comportement documenté, actualiser `README.md` et
-`docs/doc.html` selon le périmètre. Garder les expériences simples et reproductibles.
+Après changement d'API ou de comportement documenté, actualiser `README.md`, le
+guide concerné de `docs/` (`simulation.md`, `strategies.md`, `validation.md`,
+`carnet-ordres.md`, `runs.md`, `broker.md`) et `docs/doc.html` selon le périmètre. Un
+chiffre de benchmark du README vient de `benchmarks/results/`, jamais d'une saisie à la main. Garder les expériences simples et reproductibles.
