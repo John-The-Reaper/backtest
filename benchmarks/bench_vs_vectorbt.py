@@ -51,7 +51,7 @@ MODES = {
     "signaux long/short": (ZScoreReversion(window=12, entry=2.0, allow_short=True), {}),
     "signaux long/short avec stops": (
         ZScoreReversion(window=12, entry=2.0, allow_short=True),
-        {"sl_stop": 0.02, "tp_stop": 0.03},
+        {"sl_stop": 0.02, "tp_stop": 0.03, "stop_model": "vectorbt"},
     ),
     "signaux, compte partagé": (
         ZScoreReversion(window=12, entry=2.0, allow_short=True),

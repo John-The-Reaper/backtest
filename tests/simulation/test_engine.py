@@ -358,7 +358,13 @@ def test_invalid_configuration_is_rejected(data):
     with pytest.raises(ValueError, match="execution"):
         BacktestConfig(execution="instant")
     with pytest.raises(ValueError, match="independent"):
-        run_backtest(data, ZScoreReversion(), BacktestConfig(portfolio="shared", sl_stop=0.05))
+        run_backtest(
+            data,
+            ZScoreReversion(),
+            BacktestConfig(portfolio="shared", sl_stop=0.05, stop_model="vectorbt"),
+        )
+    with pytest.raises(ValueError, match="stop_model"):
+        BacktestConfig(stop_model="autre")
     with pytest.raises(KeyError, match="Benchmark"):
         _ = run_backtest(
             data, ZScoreReversion(), BacktestConfig(benchmark="NOPE")

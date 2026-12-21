@@ -263,6 +263,13 @@ class MarketData:
 
         return fill_prices(self.close_values)
 
+    @cached_property
+    def last_quotes(self) -> np.ndarray:
+        """Indice de la dernière clôture cotée de chaque actif (-1 s'il n'en a aucune)."""
+        quoted = np.isfinite(self.close_values)
+        last = quoted.shape[0] - 1 - np.argmax(quoted[::-1], axis=0)
+        return np.where(quoted.any(axis=0), last, -1)
+
     def __len__(self) -> int:
         return len(self.close)
 

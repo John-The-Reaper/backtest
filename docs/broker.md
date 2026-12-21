@@ -58,3 +58,40 @@ bro.smart_buy("AAPL", 10, max_wait_s=10, steps=3, allow_market_fallback=True)
 Si `allow_market_fallback=False`, leve `InvalidOrder` si la quantite restante n'est pas remplie dans le temps imparti (utile pour ne jamais payer le spread complet).
 
 **Pre-market / after-hours IBKR** : passer `outside_rth=True` au `smart_buy`/`smart_sell`. Sur IBKR, ca bypass le MIDPRICE natif (qu'IBKR refuse hors RTH) et utilise le climb LIMIT generique avec le flag `outsideRth=True` propage a chaque ordre. Le fallback final devient LIMIT cross-spread au lieu de MARKET (que IBKR refuse aussi en extended hours). Sur Binance/Saxo, le flag est ignore (crypto 24/7 / pas d'equivalent direct OpenAPI Saxo V1).
+
+## Faire tourner une stratégie contre un broker (`LiveRunner`)
+
+`backtest_lib.live.LiveRunner` relie une stratégie du backtest à n'importe quel `Broker`.
+À la clôture de chaque barre, `runner.step(data)` reçoit l'historique jusqu'à cette
+barre, appelle `strategy.generate` comme `run_backtest`, lit la dernière ligne et en
+déduit les ordres au marché qui amènent les positions du broker vers la cible. Ils sont
+servis à la barre suivante : c'est l'hypothèse `execution="next_open"`, la seule acceptée.
+
+```python
+from backtest_lib import BacktestConfig
+from backtest_lib.live import LiveRunner, PaperBroker
+from backtest_lib.strategies import ZScoreReversion
+
+config = BacktestConfig(init_cash=1000.0, fees=0.001, slippage=0.0005)
+broker = PaperBroker(cash=3000.0, fees=config.fees, slippage=config.slippage)
+runner = LiveRunner(ZScoreReversion(window=12, entry=1.5), broker, config, send=True)
+
+# à chaque nouvelle barre : le broker papier sert les ordres en attente, puis le runner décide
+broker.on_bar(time_ms, {"BTC/USDT": (open_, high, low, close), ...})
+runner.step(historique_jusqu_a_cette_barre)
+```
+
+- `send=False` (défaut) : les ordres sont calculés et notés dans `runner.journal`, rien
+  n'est placé. Avec un broker réel, `send=True` envoie de vrais ordres.
+- Dimensionnement identique au moteur : sous-compte virtuel de `init_cash` par actif en
+  `portfolio="independent"`, poids du capital du compte en compte partagé.
+- `PaperBroker` exécute en mémoire : marché à l'ouverture suivante avec glissement et frais,
+  limite si la barre touche son prix, ventes avant achats.
+- Seulement `Signals` et `Weights` : `Orders`, `OrderSlots` et `OrderRule` ne sont pas
+  reliés.
+
+`tests/live/test_runner.py` vérifie la parité : la même stratégie, rejouée barre par
+barre sur le broker papier, passe les mêmes ordres aux mêmes barres que `run_backtest`,
+avec un capital final égal à quelques millièmes près. L'écart vient des quantités : le
+runner les calcule sur la clôture, le moteur sur l'ouverture suivante.
+

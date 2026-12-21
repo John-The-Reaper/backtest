@@ -97,7 +97,7 @@ def native_modes():
         "signaux long/short": (BandReversal(), BacktestConfig(**costs)),
         "signaux long/short avec stops": (
             BandReversal(),
-            BacktestConfig(sl_stop=SL_STOP, tp_stop=TP_STOP, **costs),
+            BacktestConfig(sl_stop=SL_STOP, tp_stop=TP_STOP, stop_model="vectorbt", **costs),
         ),
         "poids en coupe à chaque barre": (
             DriftingWeights(),

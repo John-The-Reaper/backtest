@@ -1531,7 +1531,10 @@ class Breakout(Strategy):
       <tr><td><code>execution</code></td><td><code>next_open</code></td><td><code>next_open</code>, <code>next_close</code> ou <code>same_close</code>.</td></tr>
       <tr><td><code>portfolio</code></td><td><code>independent</code></td><td><code>independent</code> : un compte par actif. <code>shared</code> : un seul compte à cash partagé, obligatoire pour les <code>Weights</code>.</td></tr>
       <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position ; écart de poids minimal déclenchant un ordre.</td></tr>
-      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stops en fraction de la clôture de la barre d'entrée (mode <code>independent</code>). Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés.</td></tr>
+      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stop-loss et take-profit en fraction du prix d'entrée, simulés par le <a href="#bl-orders">moteur d'ordres</a> : niveau sur le prix d'exécution de l'entrée, stop-loss testé dès le reste de la barre d'entrée, stop-loss avant take-profit, glissement et frais taker sur le stop.</td></tr>
+      <tr><td><code>stop_model</code></td><td><code>orders</code></td><td><code>vectorbt</code> : convention du noyau rapide et de vectorbt, pour comparer les moteurs (niveau sur la clôture de la barre d'entrée, rien sur cette barre, stop sans glissement : optimiste ; mode <code>independent</code>).</td></tr>
+      <tr><td><code>delisting</code>, <code>delisting_loss</code></td><td><code>close</code>, 0</td><td>Actif dont les cotations s'arrêtent avant la fin : position fermée à la première barre sans cotation, au dernier prix connu diminué de <code>delisting_loss</code>, glissement et frais taker compris ; <code>hold</code> la garde à son dernier prix (optimiste).</td></tr>
+      <tr><td><code>maintenance_margin</code>, <code>liquidation_fee</code></td><td>0, 0</td><td>Moteur d'ordres : liquidation quand le capital passe sous cette fraction de l'exposition brute, dans la barre en compte séparé (avant un stop-loss plus éloigné), à la clôture en compte partagé ; frais de liquidation en fraction du notionnel.</td></tr>
       <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>src/backtest_lib/simulation/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats. <code>orders</code> : <a href="#bl-orders">moteur d'ordres</a>, pris d'office dès qu'une stratégie ou une des hypothèses ci-dessous le demande.</td></tr>
       <tr><td><code>maker_fees</code></td><td><code>fees</code></td><td>Moteur d'ordres : frais des exécutions passives (ordres limite, take-profit).</td></tr>
       <tr><td><code>asset_fees</code>, <code>asset_slippage</code></td><td>None</td><td>Moteur d'ordres : frais et glissement propres à certains symboles, <code>{symbole: valeur}</code>.</td></tr>
@@ -1567,14 +1570,15 @@ class Breakout(Strategy):
   <h3 id="bl-orders">Orders / OrderRule</h3>
   <div class="method-card"><div class="method-body">
     <p class="method-desc">Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un signal, et viser un poids.
-    <code>src/backtest_lib/simulation/order_engine.py</code> simule des ordres explicites, un ordre en attente par actif (un nouvel ordre remplace le précédent).</p>
+    <code>src/backtest_lib/simulation/order_engine.py</code> simule des ordres explicites, jusqu'à quatre ordres en attente par actif, un par emplacement (un nouvel ordre remplace celui de son emplacement).</p>
     <table class="dm-reference">
       <tr><th>Élément</th><th>Couverture</th></tr>
       <tr><td>Types d'ordres</td><td>Au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (<code>valid_for</code>).</td></tr>
       <tr><td>Tailles (<code>size_type</code>)</td><td><code>units</code>, <code>value</code>, <code>percent</code> du capital, ou cibles <code>target_units</code>, <code>target_value</code>, <code>target_percent</code>.</td></tr>
+      <tr><td>Plusieurs ordres</td><td>Quatre emplacements par actif, traités dans l'ordre où la barre les atteint ; groupes OCO (<code>OrderSlots(slots, oco)</code>, ou <code>OrderRule(..., orders_per_bar=n)</code> avec <code>slot=</code> et <code>oco=</code>).</td></tr>
       <tr><td>Sorties attachées</td><td><code>sl_stop</code>, <code>tp_stop</code>, <code>trail_stop</code>, par ordre ou par défaut depuis <code>BacktestConfig</code>.</td></tr>
       <tr><td>Comptes</td><td>Un par actif (<code>independent</code>) ou un seul (<code>shared</code>) : les ordres qui réduisent une position passent avant ceux qui l'augmentent.</td></tr>
-      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, liquidation quand le capital d'un compte tombe à zéro.</td></tr>
+      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, marge de maintenance et liquidation dans la barre, fermeture des actifs qui cessent d'être cotés.</td></tr>
       <tr><td>Capacité</td><td>Plafond de participation au volume de la barre, exécution partielle avec reste reporté ou abandonné, impact de marché en racine carrée (<code>max_participation</code>, <code>unfilled</code>, <code>market_impact</code>, <code>impact_window</code>).</td></tr>
     </table>
     <p class="method-desc"><code>Orders(size, size_type="units", limit=None, stop=None, cancel=None, valid_for=0, sl_stop=None, tp_stop=None, trail_stop=None)</code>
