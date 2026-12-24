@@ -85,13 +85,79 @@ runner.step(historique_jusqu_a_cette_barre)
   n'est placé. Avec un broker réel, `send=True` envoie de vrais ordres.
 - Dimensionnement identique au moteur : sous-compte virtuel de `init_cash` par actif en
   `portfolio="independent"`, poids du capital du compte en compte partagé.
+- Un seul ordre à la fois par actif : tant qu'un ordre reste ouvert chez le broker, rien
+  d'autre ne part sur cet actif (un avertissement est journalisé) et la décision est
+  reprise une fois l'ordre soldé. Un ordre posé à la main sur le même actif bloque donc
+  aussi la stratégie. Le runner n'annule un ordre que lors d'un arrêt
+  (voir les garde-fous).
 - `PaperBroker` exécute en mémoire : marché à l'ouverture suivante avec glissement et frais,
   limite si la barre touche son prix, ventes avant achats.
 - Seulement `Signals` et `Weights` : `Orders`, `OrderSlots` et `OrderRule` ne sont pas
   reliés.
 
+### Reprise après arrêt et envois en erreur
+
+```python
+runner = LiveRunner(strategy, broker, config, send=True, state_path="etat/zscore_btc.json")
+```
+
+Avec `state_path`, les sous-comptes, les derniers poids émis, les consignes reportées et les
+ordres en attente sont écrits sur disque avant et après chaque envoi, puis relus au
+démarrage. Sans lui, tout est perdu à l'arrêt, sauf les ordres ouverts, relus chez le broker.
+
+- Un fichier par runner. Il est refusé si la stratégie, ses paramètres, la configuration ou
+  le broker ont changé : prendre un autre fichier pour repartir de zéro.
+- `send=False` lit l'état mais ne l'écrit jamais.
+- Un poids cible donné pendant l'arrêt est appliqué au redémarrage, au prix du moment.
+- Le `PaperBroker` vit en mémoire : ses positions ne survivent pas à l'arrêt du processus.
+
+| Erreur à l'envoi | Traitement |
+|---|---|
+| Refus : solde, ordre invalide, symbole, quota, authentification | Rien n'est parti ; la décision est reprise à la barre suivante. |
+| Autre `BrokerError` (réseau...) ou arrêt pendant l'envoi | Envoi incertain : à la barre suivante, l'ordre est cherché par son identifiant client parmi les ordres ouverts, sinon son exécution est déduite du mouvement de la position. Il n'est renvoyé que si rien n'a bougé. |
+
+Une erreur sur un actif n'arrête pas les autres ; elle est notée dans `PlannedOrder.error` et
+journalisée. Une exécution déduite de la position est comptée au prix de décision, faute du
+vrai prix. Un achat ou une vente à la main sur le même actif fausse cette déduction, et deux
+runners ne doivent pas partager un actif.
+
+### Garde-fous de risque
+
+```python
+from backtest_lib.live import RiskLimits
+
+limits = RiskLimits(max_loss=0.10, max_order_value=500.0, kill_file="etat/STOP", on_halt="flatten")
+runner = LiveRunner(strategy, broker, config, send=True, state_path="etat/run.json", limits=limits)
+```
+
+| Limite | Effet |
+|---|---|
+| `max_loss` | Arrêt quand le capital a perdu cette fraction depuis le premier `step`. En comptes séparés, le capital est la somme des sous-comptes ; sinon celui du compte chez le broker, où un retrait compte comme une perte et un dépôt en masque une. |
+| `max_order_value` | Un ordre qui ouvre ou ajoute plus que cette valeur est refusé en entier et noté dans `journal` avec son motif. Le runner continue. |
+| `kill_file` | Arrêt dès que ce fichier existe (`touch etat/STOP`). |
+
+Aucune limite n'empêche de réduire une position ; un retournement bloqué ferme la position
+sans ouvrir l'autre côté. Il n'y a **aucune limite par défaut**.
+
+Après un arrêt, `on_halt="reduce_only"` (défaut) laisse la stratégie sortir de ses positions
+sans en ouvrir : elles restent exposées tant qu'elle ne sort pas. `"flatten"` ferme au marché
+toute position des actifs du panel, y compris achetée à la main. Dans les deux cas, les ordres
+d'ouverture du runner encore en attente sont annulés.
+
+- L'arrêt est conservé dans `state_path` : ni un redémarrage ni la suppression du fichier ne le
+  lèvent. Seul `runner.resume()` le fait ; la perte repart alors du capital du moment et la
+  dernière consigne de la stratégie est reprise.
+- Les limites ne sont vérifiées que pendant `step(data)` et `guard(data)`. Appeler `guard`
+  entre deux barres, avec des prix à jour, sinon l'arrêt attend la prochaine clôture.
+- `runner.halt("motif")` arrête depuis le code ; les fermetures partent au `guard` suivant.
+- La perte finale peut dépasser `max_loss` : gap, délai entre deux contrôles, glissement. Si le
+  processus ou le broker est en panne, rien n'est fermé : ce n'est pas un stop chez le broker.
+
 `tests/live/test_runner.py` vérifie la parité : la même stratégie, rejouée barre par
 barre sur le broker papier, passe les mêmes ordres aux mêmes barres que `run_backtest`,
 avec un capital final égal à quelques millièmes près. L'écart vient des quantités : le
 runner les calcule sur la clôture, le moteur sur l'ouverture suivante.
+`tests/live/test_open_orders.py` couvre les ordres servis en retard ou en plusieurs fois,
+`tests/live/test_recovery.py` la reprise et les envois en erreur,
+`tests/live/test_risk.py` les garde-fous, tous hors ligne.
 
