@@ -295,6 +295,12 @@ class Simulation:
             len(self.index),
         )
 
+    @cached_property
+    def closed_trades(self) -> np.ndarray:
+        """Trades clos de `trade_records`, un champ par ligne (contigu) et un trade par colonne."""
+        rec = self.trade_records
+        return np.ascontiguousarray(rec[rec[:, 11] == kernel.CLOSED].T)
+
 
 def _pct_change(values: np.ndarray) -> np.ndarray:
     out = np.zeros_like(values, dtype="float64")
@@ -482,17 +488,16 @@ class BacktestResult:
             self.config.risk_free,
         )
         out = dict(zip(keys, values[0].tolist(), strict=True))
-        rec = sim.trade_records
-        closed = rec[rec[:, 11] == kernel.CLOSED]
-        trade = metrics.trade_stats(pd.DataFrame({"pnl": closed[:, 8], "return": closed[:, 9]}))
+        closed = sim.closed_trades
+        trade = metrics.trade_stats_arrays(closed[8], closed[9])
         trade.pop("avg_duration")
         # préfixe sur les clés qui existent déjà au niveau des barres
         out.update({_TRADE_KEYS.get(key, key): value for key, value in trade.items()})
-        if len(closed):
-            held = (
-                sim.index[closed[:, 5].astype(np.int64)] - sim.index[closed[:, 2].astype(np.int64)]
-            )
-            out["avg_trade_hours"] = float(held.mean() / pd.Timedelta(hours=1))
+        if closed.shape[1]:
+            times = sim.index.values  # datetime64 UTC ; to_numpy() créerait un objet par date
+            held = times[closed[5].astype(np.int64)] - times[closed[2].astype(np.int64)]
+            mean_held = pd.TimedeltaIndex(held).mean()
+            out["avg_trade_hours"] = float(mean_held / pd.Timedelta(hours=1))
         else:
             out["avg_trade_hours"] = np.nan
         exposure = self._exposure[start:]
@@ -510,12 +515,11 @@ class BacktestResult:
             self._asset_returns[self._start :], self.ppy, risk_free=self.config.risk_free
         )
         table = pd.DataFrame(values, index=sim.columns, columns=keys)
-        rec = sim.trade_records
-        closed = rec[rec[:, 11] == kernel.CLOSED]
-        cols = closed[:, 0].astype(np.int64)
+        closed = sim.closed_trades
+        cols = closed[0].astype(np.int64)
         n_cols = len(sim.columns)
         count = np.bincount(cols, minlength=n_cols)
-        wins = np.bincount(cols, weights=(closed[:, 8] > 0).astype("float64"), minlength=n_cols)
+        wins = np.bincount(cols, weights=(closed[8] > 0).astype("float64"), minlength=n_cols)
         table["n_trades"] = count
         with np.errstate(divide="ignore", invalid="ignore"):
             table["win_rate"] = np.where(count > 0, wins / count, np.nan)
@@ -524,7 +528,7 @@ class BacktestResult:
             table["pnl"] = held + sim.cash_cum[-1]
         else:
             table["pnl"] = np.nan
-        table["fees"] = np.bincount(cols, weights=closed[:, 4] + closed[:, 7], minlength=n_cols)
+        table["fees"] = np.bincount(cols, weights=closed[4] + closed[7], minlength=n_cols)
         table.index.name = "symbol"
         return table.drop(index=[s for s in self.untraded if s in table.index])
 

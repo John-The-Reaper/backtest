@@ -10,7 +10,7 @@ import pandas as pd
 from .. import indicators as ind
 from ..data import MarketData
 from ..research.stats import zscore
-from ..strategy import Signals, Strategy
+from ..strategy import Signals, Strategy, frame_like
 
 
 @dataclass(frozen=True)
@@ -102,19 +102,25 @@ class BollingerRocReversion(Strategy):
         atr = ind.sma(ind.true_range(data.high, data.low, close), self.atr_window)
         mean = ind.sma(close, self.sma_window)
         std = ind.rolling_std(close, self.sma_window, ddof=0)
-        atr_ratio = atr / mean.where(mean != 0)
-        mult = self.band_mult + atr_ratio
-        upper, lower = mean + mult * std, mean - mult * std
         change = ind.roc(close, self.roc_window)
+        price, center, roc = close.to_numpy(), mean.to_numpy(), change.to_numpy()
+        atr_ratio = atr.to_numpy() / np.where(center != 0, center, np.nan)
+        band = (self.band_mult + atr_ratio) * std.to_numpy()
+        upper, lower = center + band, center - band
         threshold = atr_ratio * 100.0
 
-        entries = (close < lower) & (change > -threshold)
+        entries = frame_like((price < lower) & (roc > -threshold), close)
         # un long sort quand le prix repasse au-dessus de sa moyenne, un short en dessous
         exits = ind.crossover(close, mean)
-        indicators = {"sma": mean, "upper": upper, "lower": lower, "roc": change}
+        indicators = {
+            "sma": mean,
+            "upper": frame_like(upper, close),
+            "lower": frame_like(lower, close),
+            "roc": change,
+        }
         if not self.allow_short:
             return Signals(entries, exits, indicators=indicators)
-        short_entries = (close > upper) & (change < threshold)
+        short_entries = frame_like((price > upper) & (roc < threshold), close)
         short_exits = ind.crossunder(close, mean)
         return Signals(entries, exits, short_entries, short_exits, indicators=indicators)
 
@@ -122,18 +128,27 @@ class BollingerRocReversion(Strategy):
 def _zscore_signals(
     z: pd.DataFrame, entry: float, exit_level: float, stop: float, allow_short: bool
 ) -> Signals:
-    entries = z < -entry
+    values = z.to_numpy()
+    entries = values < -entry
     # même sortie longue avec ou sans vente à découvert ; le short en est le miroir
-    exits = z >= exit_level
+    exits = values >= exit_level
     if stop > 0:
-        exits = exits | (z < -stop)
+        stopped = values < -stop
+        exits |= stopped
         # pas de réentrée tant que le z-score reste au-delà du stop
-        entries = entries & ~(z < -stop)
+        entries &= ~stopped
     if not allow_short:
-        return Signals(entries, exits, indicators={"zscore": z})
-    short_entries = z > entry
-    short_exits = z <= -exit_level
+        return Signals(frame_like(entries, z), frame_like(exits, z), indicators={"zscore": z})
+    short_entries = values > entry
+    short_exits = values <= -exit_level
     if stop > 0:
-        short_exits = short_exits | (z > stop)
-        short_entries = short_entries & ~(z > stop)
-    return Signals(entries, exits, short_entries, short_exits, indicators={"zscore": z})
+        stopped = values > stop
+        short_exits |= stopped
+        short_entries &= ~stopped
+    return Signals(
+        frame_like(entries, z),
+        frame_like(exits, z),
+        frame_like(short_entries, z),
+        frame_like(short_exits, z),
+        indicators={"zscore": z},
+    )

@@ -229,6 +229,11 @@ def signals_to_positions(
     return pd.DataFrame(state, index=entries.index, columns=entries.columns)
 
 
+def frame_like(values: np.ndarray, like: pd.DataFrame) -> pd.DataFrame:
+    """DataFrame aux étiquettes de `like`, sans copie : `values` ne doit plus servir ailleurs."""
+    return pd.DataFrame(values, index=like.index, columns=like.columns, copy=False)
+
+
 def _as_bool(frame: pd.DataFrame) -> np.ndarray:
     # NaN -> False : astype(bool) seul transformerait un NaN en signal fantôme
     return np.asfortranarray(frame.fillna(False).to_numpy(dtype=bool))
