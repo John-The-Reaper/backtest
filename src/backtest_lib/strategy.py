@@ -1,15 +1,16 @@
 """Contrat des stratégies vectorisées.
 
 Une stratégie reçoit tout le panel (`MarketData`) et renvoie, pour tous les actifs
-à la fois, l'une de quatre sorties :
+à la fois, l'une de cinq sorties :
 
 - `Signals` : signaux d'entrée/sortie, tout le capital du compte à chaque entrée ;
 - `Weights` : poids cibles d'un compte partagé ;
 - `Orders` : ordres explicites (marché, limite, stop), dimensionnés librement ;
+- `OrderSlots` : plusieurs `Orders` en attente à la fois par actif, avec groupes OCO ;
 - `OrderRule` : une règle compilée appelée à chaque barre avec l'état du compte,
   pour ce qui dépend de la position en cours.
 
-Les deux premières passent par le noyau rapide, les deux autres par le moteur
+Les deux premières passent par le noyau rapide, les autres par le moteur
 d'ordres (`order_engine`).
 
 Convention temporelle, à respecter par toute stratégie : la valeur à la ligne `t`
@@ -80,8 +81,8 @@ class Orders:
     `units`, `value`, `percent` du capital, ou une cible `target_units`,
     `target_value`, `target_percent`. Sans `limit` ni `stop`, l'ordre est au marché ;
     avec `limit`, c'est un ordre limite ; avec `stop`, un ordre stop ; avec les deux,
-    un stop-limite. Un actif n'a qu'un ordre en attente : un nouvel ordre remplace
-    l'ancien, `cancel` l'annule. `valid_for` est la durée de vie en barres des ordres
+    un stop-limite. `Orders` occupe un seul emplacement d'ordre par actif : un nouvel
+    ordre remplace l'ancien, `cancel` l'annule (plusieurs ordres : `OrderSlots`). `valid_for` est la durée de vie en barres des ordres
     limite et stop (0 = jusqu'à remplacement). `sl_stop`, `tp_stop` et `trail_stop`
     sont des fractions du prix d'exécution, attachées à la position ouverte ; None
     reprend ceux de `BacktestConfig`.
@@ -106,6 +107,32 @@ class Orders:
 
 
 @dataclass(frozen=True)
+class OrderSlots:
+    """Plusieurs ordres en attente par actif : chaque `Orders` occupe son emplacement.
+
+    Jusqu'à `order_engine.MAX_SLOTS` (4) emplacements, indépendants : un ordre ne remplace
+    que celui de son emplacement, le `cancel` d'un emplacement n'annule que lui. `oco`
+    donne le groupe de chaque emplacement (0 = aucun) : quand un ordre d'un groupe est
+    exécuté, les ordres en attente des autres emplacements du même groupe sont annulés.
+    Exemple : une entrée sur cassure des deux côtés, un stop d'achat au-dessus et un stop
+    de vente en dessous, `oco=(1, 1)`. Les sorties attachées (`sl_stop`...) restent celles
+    de la position, posées par l'ordre qui l'ouvre.
+    """
+
+    slots: tuple[Orders, ...]
+    oco: tuple[int, ...] = ()
+    indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.slots) <= 4:
+            raise ValueError("OrderSlots : de 1 à 4 emplacements")
+        if self.oco and len(self.oco) != len(self.slots):
+            raise ValueError("oco : un groupe par emplacement")
+        if any(group < 0 for group in self.oco):
+            raise ValueError("oco : groupes >= 0")
+
+
+@dataclass(frozen=True)
 class OrderRule:
     """Règle compilée, appelée à la clôture de chaque barre pour chaque actif.
 
@@ -113,15 +140,39 @@ class OrderRule:
     `rule(i, col, position, cash, equity, entry_price, bars_held, open, high, low,
     close, *args)` qui renvoie un ordre construit avec les fonctions de
     `order_engine` (`market`, `limit`, `stop`, `stop_limit`, `close_position`,
-    `cancel`, `no_order`). `open`, `high`, `low` et `close` sont les matrices
+    `cancel`, `set_exits`, `no_order`). `open`, `high`, `low` et `close` sont les matrices
     (barres, actifs) du panel : la règle ne doit lire que les lignes <= `i`.
     `args` porte ses indicateurs ; un DataFrame y est aligné sur le panel et passé en
     matrice. Chaque nouvelle règle fait compiler la boucle une fois (quelques secondes).
+
+    `orders_per_bar` > 1 (au plus 4) : la règle renvoie à chaque appel un tuple de ce
+    nombre d'ordres, chacun dans l'emplacement donné par son argument `slot` (voir
+    `order_engine.market`) ; `no_order()` remplit les places inutilisées.
+
+    `memory` > 0 : nombre de cases que la règle garde d'une barre à l'autre, pour chaque
+    actif. Sa signature devient `rule(i, col, position, cash, equity, entry_price,
+    bars_held, open, high, low, close, realized, memory, *args)` :
+
+    - `memory[col, k]` est la case `k` de l'actif, à zéro au départ ;
+    - `realized` est le gain réalisé cumulé de l'actif, net des frais payés et du
+      financement : sa variation donne le résultat du dernier trade.
+
+    En compte partagé, la règle est appelée actif par actif, dans l'ordre des colonnes, et
+    voit la mémoire de tous : `col == 0` marque le début d'une barre. En comptes séparés,
+    les actifs s'ignorent : les cases des autres restent à zéro.
     """
 
     rule: Callable[..., tuple]
     args: tuple = ()
     indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
+    orders_per_bar: int = 1
+    memory: int = 0
+
+    def __post_init__(self) -> None:
+        if self.memory < 0:
+            raise ValueError("memory doit être >= 0")
+        if not 1 <= self.orders_per_bar <= 4:
+            raise ValueError("orders_per_bar doit être entre 1 et 4")
 
 
 _SIZE_TYPES = ("units", "value", "percent", "target_units", "target_value", "target_percent")
@@ -152,7 +203,7 @@ class Strategy(ABC):
         return []
 
     @abstractmethod
-    def generate(self, data: MarketData) -> Signals | Weights | Orders | OrderRule:
+    def generate(self, data: MarketData) -> Signals | Weights | Orders | OrderSlots | OrderRule:
         """Calcule signaux, poids ou ordres pour tout le panel (voir la convention du module)."""
 
     def params(self) -> dict[str, Any]:
@@ -191,6 +242,11 @@ def signals_to_positions(
         short_out = _as_bool(short_exits)
     state = _position_state(long_in, long_out, short_in, short_out)
     return pd.DataFrame(state, index=entries.index, columns=entries.columns)
+
+
+def frame_like(values: np.ndarray, like: pd.DataFrame) -> pd.DataFrame:
+    """DataFrame aux étiquettes de `like`, sans copie : `values` ne doit plus servir ailleurs."""
+    return pd.DataFrame(values, index=like.index, columns=like.columns, copy=False)
 
 
 def _as_bool(frame: pd.DataFrame) -> np.ndarray:

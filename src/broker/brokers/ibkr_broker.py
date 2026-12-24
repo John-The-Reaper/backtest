@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 import random
 import time
-from typing import Dict, List, Optional
 
 from ..base import Broker
 from ..env import getenv
@@ -24,7 +23,6 @@ from ..models import (
     Quote,
 )
 
-
 # Statuts IBKR -> statuts normalises
 _IBKR_STATUS_MAP = {
     "ApiPending": OrderStatus.NEW,
@@ -37,6 +35,10 @@ _IBKR_STATUS_MAP = {
     "Filled": OrderStatus.FILLED,
     "Inactive": OrderStatus.REJECTED,
 }
+
+
+# Ports par defaut de TWS et d'IB Gateway : vrai = compte paper
+_PORT_IS_PAPER = {7497: True, 4002: True, 7496: False, 4001: False}
 
 
 class IBKRBroker(Broker):
@@ -67,9 +69,9 @@ class IBKRBroker(Broker):
 
     def __init__(
         self,
-        host: Optional[str] = None,
-        port: Optional[int] = None,
-        client_id: Optional[int] = None,
+        host: str | None = None,
+        port: int | None = None,
+        client_id: int | None = None,
         paper: bool = True,
         timeout: float = 15.0,
     ) -> None:
@@ -87,6 +89,11 @@ class IBKRBroker(Broker):
             self.port = int(env_port)
         else:
             self.port = 7497 if paper else 7496
+        if _PORT_IS_PAPER.get(self.port, paper) != paper:
+            raise ValueError(
+                f"IBKR : paper={paper} mais le port {self.port} est celui d'un compte "
+                f"{'reel' if paper else 'paper'} (argument port ou variable IBKR_PORT)"
+            )
         env_cid = getenv("IBKR_CLIENT_ID")
         if client_id is not None:
             self.client_id = client_id
@@ -96,7 +103,7 @@ class IBKRBroker(Broker):
             self.client_id = random.randint(1000, 9999)
         self.timeout = timeout
         self._ib = None
-        self._orders: Dict[str, object] = {}  # order_id -> ib_insync.Trade
+        self._orders: dict[str, object] = {}  # order_id -> ib_insync.Trade
 
     # ---- Connexion -----------------------------------------------------
 
@@ -137,6 +144,13 @@ class IBKRBroker(Broker):
         sym = getattr(contract, "localSymbol", None) or getattr(contract, "symbol", None)
         return str(sym) if sym is not None else ""
 
+    @staticmethod
+    def _order_id(order) -> str:
+        """Identifiant unique : IBKR numerote les ordres separement pour chaque clientId."""
+        if order.orderId > 0:
+            return f"{order.clientId}-{order.orderId}"
+        return f"perm-{order.permId}"  # ordre saisi dans TWS
+
     def _to_order(self, trade) -> Order:
         order_obj = trade.order
         status_raw = trade.orderStatus.status if trade.orderStatus else "Submitted"
@@ -168,7 +182,7 @@ class IBKRBroker(Broker):
             if log_time is not None:
                 ts = int(log_time.timestamp() * 1000)
 
-        oid = str(order_obj.orderId)
+        oid = self._order_id(order_obj)
         self._orders[oid] = trade
         return Order(
             id=oid,
@@ -203,8 +217,8 @@ class IBKRBroker(Broker):
         side: OrderSide,
         quantity: float,
         order_type: OrderType = OrderType.MARKET,
-        price: Optional[float] = None,
-        client_order_id: Optional[str] = None,
+        price: float | None = None,
+        client_order_id: str | None = None,
         outside_rth: bool = False,
     ) -> Order:
         from ib_insync import LimitOrder, MarketOrder
@@ -253,33 +267,38 @@ class IBKRBroker(Broker):
             raise BrokerError(f"placeOrder IBKR : {e}") from e
         return self._to_order(trade)
 
-    def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> Order:
         ib = self._ensure_connected()
         trade = self._orders.get(order_id)
         if trade is None:
             # Tentative de retrouver l'ordre dans la session courante
             ib.reqAllOpenOrders()
             for t in ib.openTrades():
-                if str(t.order.orderId) == order_id:
+                if self._order_id(t.order) == order_id:
                     trade = t
                     self._orders[order_id] = t
                     break
         if trade is None:
             raise OrderNotFound(f"Ordre IBKR introuvable : {order_id}")
+        if trade.order.clientId != self.client_id:
+            raise BrokerError(
+                f"Ordre IBKR {order_id} place par le client {trade.order.clientId} : seul ce client "
+                "peut l'annuler (fixer IBKR_CLIENT_ID pour garder le meme apres un redemarrage)"
+            )
         try:
             ib.cancelOrder(trade.order)
         except Exception as e:
             raise BrokerError(f"cancelOrder IBKR : {e}") from e
         return self._to_order(trade)
 
-    def get_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order:
         ib = self._ensure_connected()
         trade = self._orders.get(order_id)
         if trade is None:
             try:
                 ib.reqAllOpenOrders()
                 for t in ib.openTrades():
-                    if str(t.order.orderId) == order_id:
+                    if self._order_id(t.order) == order_id:
                         trade = t
                         self._orders[order_id] = t
                         break
@@ -319,7 +338,7 @@ class IBKRBroker(Broker):
             bid=bid, ask=ask, timestamp=ts,
         )
 
-    def get_open_orders(self, symbol: Optional[str] = None) -> List[Order]:
+    def get_open_orders(self, symbol: str | None = None) -> list[Order]:
         ib = self._ensure_connected()
         try:
             ib.reqAllOpenOrders()
@@ -350,20 +369,20 @@ class IBKRBroker(Broker):
                 )
         return Position(symbol=sym_str, quantity=0.0)
 
-    def get_balance(self) -> List[Balance]:
+    def get_balance(self) -> list[Balance]:
         ib = self._ensure_connected()
         try:
             rows = ib.accountSummary()
         except Exception as e:
             raise BrokerError(f"accountSummary IBKR : {e}") from e
         # On agrege par devise : TotalCashValue (total) et AvailableFunds (free).
-        by_cur: Dict[str, Dict[str, float]] = {}
+        by_cur: dict[str, dict[str, float]] = {}
         for r in rows:
             if r.tag == "TotalCashValue":
                 by_cur.setdefault(r.currency, {})["total"] = float(r.value or 0.0)
             elif r.tag == "AvailableFunds":
                 by_cur.setdefault(r.currency, {})["free"] = float(r.value or 0.0)
-        out: List[Balance] = []
+        out: list[Balance] = []
         for cur, d in by_cur.items():
             if cur == "BASE":
                 continue
@@ -412,6 +431,10 @@ class IBKRBroker(Broker):
         return self._smart_midprice(symbol, OrderSide.SELL, quantity,
                                     max_wait_s, allow_market_fallback, poll_interval_s)
 
+    def _pause(self, seconds: float) -> None:
+        # `time.sleep` bloquerait la boucle d'ib_insync : aucun statut ne serait mis a jour
+        self._ensure_connected().sleep(seconds)
+
     def _smart_midprice(
         self,
         symbol,
@@ -426,15 +449,14 @@ class IBKRBroker(Broker):
         order = self.place_order(symbol, side, quantity, OrderType.MIDPRICE)
         deadline = time.monotonic() + max_wait_s
         while time.monotonic() < deadline:
-            time.sleep(poll_interval_s)
+            self._pause(poll_interval_s)
             current = self.get_order(order.id, symbol=symbol)
             if current.status == OrderStatus.FILLED:
                 return current
         # timeout : cancel + fallback market sur la quantite restante
-        try:
-            canceled = self.cancel_order(order.id, symbol=symbol)
-        except OrderNotFound:
-            return self.get_order(order.id, symbol=symbol)
+        canceled = self._cancel_and_confirm(order.id, symbol, poll_interval_s)
+        if canceled.status == OrderStatus.FILLED:
+            return canceled
         remaining = quantity - canceled.filled_quantity
         if remaining > 0 and allow_market_fallback:
             return self.place_order(symbol, side, remaining, OrderType.MARKET)

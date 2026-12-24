@@ -2,7 +2,8 @@
 
 Le paquet est rangé par rôle : `data`, `strategy`, `indicators` et `portfolio` à la
 racine, les moteurs dans `simulation/`, la mesure et la validation dans `evaluation/`,
-les expériences enregistrées dans `runs/`, la recherche de paires dans `research/`.
+les expériences enregistrées dans `runs/`, la recherche de paires dans `research/`,
+l'exécution barre par barre contre un broker dans `live/`.
 Tout se charge à la demande depuis la racine (`from backtest_lib import run_backtest,
 metrics, lob`), pour que `import backtest_lib` reste léger : vectorbt et matplotlib ne
 sont importés que si l'on s'en sert.
@@ -20,6 +21,7 @@ _EXPORTS = {
     "MarketData": "data",
     "OrderRule": "strategy",
     "Orders": "strategy",
+    "OrderSlots": "strategy",
     "Signals": "strategy",
     "Strategy": "strategy",
     "Weights": "strategy",
@@ -46,6 +48,7 @@ _SUBMODULES = {
     "experiment": "runs.experiment",
     "indicators": "indicators",
     "kernel": "simulation.kernel",
+    "live": "live",
     "lob": "simulation.lob",
     "metrics": "evaluation.metrics",
     "order_engine": "simulation.order_engine",
@@ -57,6 +60,7 @@ _SUBMODULES = {
     "strategy": "strategy",
     "sweep": "evaluation.sweep",
     "threads": "threads",
+    "timing": "evaluation.timing",
     "validation": "evaluation.validation",
     "walkforward": "evaluation.walkforward",
 }
@@ -70,6 +74,7 @@ __all__ = [
     "BookStrategy",
     "MarketData",
     "OrderRule",
+    "OrderSlots",
     "Orders",
     "Signals",
     "Strategy",
@@ -83,6 +88,7 @@ __all__ = [
     "experiment",
     "indicators",
     "kernel",
+    "live",
     "lob",
     "metrics",
     "order_engine",
@@ -97,6 +103,7 @@ __all__ = [
     "strategy",
     "sweep",
     "threads",
+    "timing",
     "validation",
     "walk_forward",
     "walkforward",

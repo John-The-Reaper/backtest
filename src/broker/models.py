@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 
 class OrderSide(str, Enum):
@@ -33,32 +32,20 @@ class Order:
     type: OrderType
     quantity: float
     filled_quantity: float
-    price: Optional[float]
-    avg_fill_price: Optional[float]
+    price: float | None
+    avg_fill_price: float | None
     status: OrderStatus
     created_at: int  # ms epoch UTC
-    client_order_id: Optional[str] = None
+    client_order_id: str | None = None
     raw: dict = field(default_factory=dict)
-
-
-@dataclass
-class Fill:
-    order_id: str
-    symbol: str
-    side: OrderSide
-    quantity: float
-    price: float
-    fee: float
-    fee_currency: str
-    timestamp: int  # ms epoch UTC
 
 
 @dataclass
 class Position:
     symbol: str
     quantity: float  # signed : negatif = short
-    avg_entry_price: Optional[float] = None
-    unrealized_pnl: Optional[float] = None
+    avg_entry_price: float | None = None
+    unrealized_pnl: float | None = None
     raw: dict = field(default_factory=dict)
 
 

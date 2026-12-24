@@ -775,6 +775,19 @@ def trade_stats(trades: pd.DataFrame) -> dict[str, float]:
     ``profit_factor`` est calculé sur le pnl, ``expectancy`` est le pnl moyen.
     ``avg_duration`` vaut NaT sans colonnes ``entry_time`` et ``exit_time``.
     """
+    if trades is None or len(trades) == 0:
+        return trade_stats_arrays(np.empty(0), np.empty(0))
+    out = trade_stats_arrays(
+        trades["pnl"].to_numpy(dtype=float), trades["return"].to_numpy(dtype=float)
+    )
+    if "entry_time" in trades.columns and "exit_time" in trades.columns:
+        durations = pd.to_datetime(trades["exit_time"]) - pd.to_datetime(trades["entry_time"])
+        out["avg_duration"] = durations.mean()
+    return out
+
+
+def trade_stats_arrays(pnl: np.ndarray, ret: np.ndarray) -> dict:
+    """`trade_stats` sur les tableaux de pnl et de rendements, sans pandas ni durée."""
     keys = [
         "win_rate",
         "avg_return",
@@ -787,11 +800,9 @@ def trade_stats(trades: pd.DataFrame) -> dict[str, float]:
         "worst_return",
     ]
     out: dict = {"n_trades": 0, **dict.fromkeys(keys, _NAN), "avg_duration": pd.NaT}
-    if trades is None or len(trades) == 0:
+    if len(pnl) == 0:
         return out
 
-    pnl = trades["pnl"].to_numpy(dtype=float)
-    ret = trades["return"].to_numpy(dtype=float)
     wins, losses = pnl > 0, pnl < 0
 
     def mean_of(mask: np.ndarray) -> float:
@@ -800,7 +811,7 @@ def trade_stats(trades: pd.DataFrame) -> dict[str, float]:
     avg_win, avg_loss = mean_of(wins), mean_of(losses)
     gross_loss = abs(float(pnl[losses].sum()))
     out.update(
-        n_trades=len(trades),
+        n_trades=len(pnl),
         win_rate=float(np.mean(wins)),
         avg_return=float(np.nanmean(ret)),
         avg_win=avg_win,
@@ -811,7 +822,4 @@ def trade_stats(trades: pd.DataFrame) -> dict[str, float]:
         best_return=float(np.nanmax(ret)),
         worst_return=float(np.nanmin(ret)),
     )
-    if "entry_time" in trades.columns and "exit_time" in trades.columns:
-        durations = pd.to_datetime(trades["exit_time"]) - pd.to_datetime(trades["entry_time"])
-        out["avg_duration"] = durations.mean()
     return out

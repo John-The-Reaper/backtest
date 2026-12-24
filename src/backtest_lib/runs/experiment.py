@@ -25,6 +25,25 @@ from ..strategy import Strategy
 from .store import jsonable, save_run
 
 PROVIDERS = ("ccxt", "yfinance", "files")
+# clés lues dans chaque section ; [strategy] et [backtest] se vérifient à leur construction
+_KEYS = {
+    "data": {
+        "provider",
+        "symbols",
+        "timeframe",
+        "start",
+        "end",
+        "files",
+        "exchange",
+        "data_dir",
+        "max_workers",
+        "adjusted",
+        "funding",
+    },
+    "sweep": {"metric", "grid"},
+    "walk_forward": {"train_bars", "test_bars", "anchored"},
+    "output": {"root"},
+}
 
 
 @dataclass
@@ -63,6 +82,12 @@ class Experiment:
         for section in ("data", "strategy", "backtest"):
             if section not in raw:
                 raise ValueError(f"Section [{section}] obligatoire")
+        for section, keys in _KEYS.items():
+            unknown = set(raw.get(section, {})) - keys
+            if unknown:
+                raise ValueError(
+                    f"Clés inconnues dans [{section}] : {sorted(unknown)} (attendues : {sorted(keys)})"
+                )
         data = dict(raw["data"])
         for key in ("provider", "symbols", "timeframe"):
             if key not in data:

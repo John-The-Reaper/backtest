@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import make_frames
 
 from backtest_lib import (
     BacktestConfig,
@@ -358,7 +359,13 @@ def test_invalid_configuration_is_rejected(data):
     with pytest.raises(ValueError, match="execution"):
         BacktestConfig(execution="instant")
     with pytest.raises(ValueError, match="independent"):
-        run_backtest(data, ZScoreReversion(), BacktestConfig(portfolio="shared", sl_stop=0.05))
+        run_backtest(
+            data,
+            ZScoreReversion(),
+            BacktestConfig(portfolio="shared", sl_stop=0.05, stop_model="vectorbt"),
+        )
+    with pytest.raises(ValueError, match="stop_model"):
+        BacktestConfig(stop_model="autre")
     with pytest.raises(KeyError, match="Benchmark"):
         _ = run_backtest(
             data, ZScoreReversion(), BacktestConfig(benchmark="NOPE")
@@ -374,3 +381,36 @@ def test_stop_loss_cuts_losing_trades(data):
     worst_free = free.trades["return"].min()
     assert worst_free < -0.03
     assert stopped.trades["return"].min() > -0.03
+
+
+@pytest.mark.parametrize("engine", ["native", "orders", "vectorbt"])
+def test_shared_signal_size_does_not_depend_on_later_signals(engine):
+    """La taille vaut 1 / actifs négociés : un signal tardif d'un autre actif n'y change rien."""
+
+    class Late(Strategy):
+        def generate(self, data):
+            entries = pd.DataFrame(False, data.close.index, data.close.columns)
+            entries.iloc[1, 0] = True
+            if len(data) > 60:
+                entries.iloc[60, 1] = True
+            return Signals(entries, entries & False)
+
+        def untraded_symbols(self):
+            return ["A3/USD"]
+
+    data = MarketData.from_frames(make_frames(n_bars=80, n_assets=4), "1h")
+    config = BacktestConfig(portfolio="shared", engine=engine, fees=0.0, slippage=0.0)
+    full = run_backtest(data, Late(), config).sim
+    cut = run_backtest(data.bars(0, 50), Late(), config).sim
+    np.testing.assert_allclose(full.position[:50], cut.position)
+    invested = full.position[2, 0] * data.open.iloc[2, 0] / config.init_cash
+    assert invested == pytest.approx(1 / 3)
+
+
+@pytest.mark.parametrize("engine", ["native", "orders"])
+def test_fees_per_asset_include_open_positions(engine):
+    data = MarketData.from_frames(make_frames(n_bars=80, n_assets=2), "1h")
+    result = run_backtest(data, Scripted(buy=10, sell=79), BacktestConfig(engine=engine))
+    fees = result.per_asset()["fees"]
+    assert (fees > 0).all() and result.summary()["n_trades"] == 0
+    assert fees.sum() == pytest.approx(result.summary()["total_fees"])

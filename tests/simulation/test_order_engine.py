@@ -17,7 +17,7 @@ from numba import njit
 from backtest_lib import BacktestConfig, MarketData, run_backtest
 from backtest_lib import order_engine as oe
 from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
-from backtest_lib.strategy import OrderRule, Orders, Strategy
+from backtest_lib.strategy import OrderRule, Orders, OrderSlots, Strategy, Weights
 
 FREE = {"init_cash": 1000.0, "fees": 0.0, "slippage": 0.0, "benchmark": None}
 
@@ -407,10 +407,87 @@ def test_funding_is_paid_by_longs_and_received_by_shorts():
 def test_account_is_liquidated_when_its_equity_is_gone():
     rows = [*flat(2), (100, 100, 70, 70), (70, 70, 70, 70), (70, 70, 70, 70)]
     result = run(rows, [(0, 5.0), (3, 1.0)], {"leverage": 5.0}, size_type="target_percent")
-    # 50 unités à 100 avec 1 000 de capital : à 70, le capital vaut 1 000 - 1 500 < 0
-    assert fills(result) == [(1, 50.0, 100.0), (2, -50.0, 70.0)]
+    # 50 unités à 100 avec 1 000 de capital : le capital tombe à zéro à 80, dans la barre,
+    # avant le bas à 70 ; le compte ne négocie plus ensuite
+    assert fills(result) == [(1, 50.0, 100.0), (2, -50.0, 80.0)]
     assert result.sim.position[-1, 0] == 0.0
-    assert result.sim.equity[-1] == pytest.approx(-500.0)
+    assert result.sim.equity[-1] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_maintenance_margin_liquidates_before_equity_is_gone():
+    rows = [*flat(2), (100, 100, 70, 70), (70, 70, 70, 70)]
+    config = {"leverage": 5.0, "maintenance_margin": 0.05, "liquidation_fee": 0.01}
+    result = run(rows, [(0, 5.0)], config, size_type="target_percent")
+    # cash -4 000, 50 unités : -4 000 + 50 P = 0,05 x 50 P  =>  P = 4 000 / 47,5
+    level = 4000.0 / 47.5
+    assert fills(result)[-1] == (2, -50.0, pytest.approx(level))
+    np.testing.assert_allclose(result.sim.order_fees[-1], 50.0 * level * 0.01)
+    # le compte garde la marge restante, moins les frais de liquidation
+    assert result.sim.equity[-1] == pytest.approx((0.05 - 0.01) * 50.0 * level)
+
+
+def test_liquidation_at_the_open_after_a_gap_and_before_a_farther_stop():
+    gap = [*flat(2), (60, 65, 55, 60), (60, 60, 60, 60)]
+    result = run(gap, [(0, 5.0)], {"leverage": 5.0}, size_type="target_percent")
+    assert fills(result)[-1] == (2, -50.0, 60.0)
+    rows = [*flat(2), (100, 100, 70, 70), (70, 70, 70, 70)]
+    # stop à 75, sous le seuil de liquidation (80) : la liquidation vient d'abord
+    late = run(rows, [(0, 5.0)], {"leverage": 5.0}, size_type="target_percent", sl_stop=0.25)
+    assert fills(late)[-1] == (2, -50.0, 80.0)
+    # stop à 85, au-dessus : le stop vient d'abord et le compte survit
+    early = run(rows, [(0, 5.0)], {"leverage": 5.0}, size_type="target_percent", sl_stop=0.15)
+    assert fills(early)[-1] == (2, -50.0, 85.0)
+    assert early.sim.equity[-1] == pytest.approx(250.0)
+
+
+def test_stop_loss_is_tested_on_the_rest_of_the_entry_bar():
+    # entrée à l'ouverture de la barre 1 (100), qui descend à 89 : stop à 90 sur cette barre
+    rows = [flat(1)[0], (100, 101, 89, 95), (95, 95, 95, 95)]
+    result = run(rows, [(0, 1.0)], {"slippage": 0.01}, sl_stop=0.1, tp_stop=0.005)
+    entry = 101.0
+    assert fills(result) == [(1, 1.0, entry), (1, -1.0, pytest.approx(entry * 0.9 * 0.99))]
+    # le take-profit n'est pas testé sur la barre d'entrée (ordre inconnu dans la barre)
+    up = [flat(1)[0], (100, 102, 100, 101), (101, 101, 101, 101)]
+    assert fills(run(up, [(0, 1.0)], tp_stop=0.01)) == [(1, 1.0, 100.0), (2, -1.0, 101.0)]
+    # exécution à la clôture : il ne reste rien de la barre d'entrée
+    closing = run(rows, [(1, 1.0)], {"execution": "same_close"}, sl_stop=0.1)
+    assert fills(closing) == [(1, 1.0, 95.0)]
+
+
+def test_position_is_closed_at_the_last_quote_of_a_delisted_asset():
+    rows = [*flat(3), (100, 100, 80, 80), *[(np.nan,) * 4] * 3]
+    held = run(rows, [(0, 1.0)], {"delisting": "hold"})
+    assert fills(held) == [(1, 1.0, 100.0)]
+    assert held.sim.position[-1, 0] == 1.0
+    # la fin n'est connue qu'à la première barre sans cotation (4), au dernier prix (80)
+    closed = run(rows, [(0, 1.0), (4, 1.0)], {"fees": 0.001})
+    assert fills(closed) == [(1, 1.0, 100.0), (4, -1.0, 80.0)]
+    np.testing.assert_allclose(closed.sim.order_fees, [0.1, 0.08])
+    assert closed.sim.position[-1, 0] == 0.0
+    assert "fermées" in closed.assumptions()["actifs qui cessent d'être cotés"]
+    lost = run(rows, [(0, 1.0)], {"delisting_loss": 0.5})
+    assert fills(lost)[-1] == (4, -1.0, 40.0)
+
+
+def test_shared_account_frees_the_capital_of_a_delisted_asset():
+    index = pd.date_range("2024-01-01", periods=6, freq="1h", tz="UTC")
+    alive = pd.DataFrame(100.0, index=index, columns=["open", "high", "low", "close"])
+    ended = alive.copy()
+    ended.iloc[3:] = np.nan
+    alive["volume"] = ended["volume"] = 1.0
+    data = MarketData.from_frames({"A": alive, "B": ended}, "1h", source="test")
+
+    @dataclass(frozen=True)
+    class Hold(Strategy):
+        def generate(self, data):
+            weights = pd.DataFrame(np.nan, index=data.index, columns=data.close.columns)
+            weights.iloc[0] = [0.5, 0.5]
+            weights.iloc[4] = [1.0, np.nan]  # A reprend le capital libéré par B
+            return Weights(weights)
+
+    result = run_backtest(data, Hold(), BacktestConfig(**FREE))
+    assert result.sim.engine == "orders"
+    assert result.sim.position[-1].tolist() == [10.0, 0.0]
 
 
 # --------------------------------------------------------------------------- #
@@ -591,3 +668,100 @@ def test_assumptions_describe_the_order_engine(data):
     assert "stop suiveur" in notes["stops"]
     assert notes["levier maximal"] == 2.0
     assert np.isfinite(result.summary()["total_return"])
+
+
+# --------------------------------------------------------------------------- #
+# Plusieurs ordres en attente
+# --------------------------------------------------------------------------- #
+def column(data, pairs):
+    out = pd.DataFrame(np.nan, index=data.index, columns=data.close.columns)
+    for bar, value in pairs:
+        out.iloc[bar, 0] = value
+    return out
+
+
+@dataclass(frozen=True)
+class Slotted(Strategy):
+    """Ordres par emplacement : `legs` = ((tailles, limites, stops), ...)."""
+
+    legs: tuple = ()
+    oco: tuple = ()
+    valid_for: int = 0
+
+    def generate(self, data):
+        slots = tuple(
+            Orders(
+                size=column(data, sizes),
+                limit=column(data, limits) if limits else None,
+                stop=column(data, stops) if stops else None,
+                valid_for=self.valid_for,
+            )
+            for sizes, limits, stops in self.legs
+        )
+        return OrderSlots(slots, self.oco)
+
+
+def test_oco_breakout_entry_cancels_the_other_side():
+    rows = [*flat(2), (100, 106, 99, 105), (105, 105, 90, 92), (92, 92, 92, 92)]
+    up = (((0, 1.0),), (), ((0, 105.0),))
+    down = (((0, -1.0),), (), ((0, 95.0),))
+    data = bars(rows)
+    both = run_backtest(data, Slotted(legs=(up, down), oco=(1, 1)), BacktestConfig(**FREE))
+    # le stop d'achat à 105 part sur la barre 2 ; celui de vente à 95 est annulé
+    assert fills(both) == [(2, 1.0, 105.0)]
+    free = run_backtest(data, Slotted(legs=(up, down)), BacktestConfig(**FREE))
+    # sans OCO, la vente à 95 reste en attente et retourne... à plat la position
+    assert fills(free) == [(2, 1.0, 105.0), (3, -1.0, 95.0)]
+
+
+def test_limit_ladder_fills_in_the_order_the_bar_reaches_it():
+    rows = [*flat(2), (100, 100, 90, 95), (95, 95, 95, 95)]
+    legs = (
+        (((0, 1.0),), ((0, 92.0),), ()),
+        (((0, 1.0),), ((0, 98.0),), ()),
+        (((0, 1.0),), ((0, 80.0),), ()),
+    )
+    result = run_backtest(bars(rows), Slotted(legs=legs), BacktestConfig(**FREE))
+    assert fills(result) == [(2, 1.0, 98.0), (2, 1.0, 92.0)]
+    assert result.sim.position[-1, 0] == 2.0
+
+
+def test_cancel_of_one_slot_leaves_the_others():
+    rows = [*flat(3), (100, 100, 90, 95)]
+    data = bars(rows)
+
+    @dataclass(frozen=True)
+    class CancelOne(Strategy):
+        def generate(self, data):
+            keep = Orders(size=column(data, [(0, 1.0)]), limit=column(data, [(0, 92.0)]))
+            dropped = Orders(
+                size=column(data, [(0, 1.0)]),
+                limit=column(data, [(0, 98.0)]),
+                cancel=column(data, [(1, 1.0)]).notna(),
+            )
+            return OrderSlots((keep, dropped))
+
+    assert fills(run_backtest(data, CancelOne(), BacktestConfig(**FREE))) == [(3, 1.0, 92.0)]
+
+
+def test_rule_with_several_orders_per_bar_places_a_bracket():
+    @njit
+    def bracket(i, col, position, cash, equity, entry, held, open_, high, low, close):
+        if i == 0:
+            return (
+                oe.limit(1.0, 95.0, slot=0, oco=1),
+                oe.limit(-1.0, 105.0, slot=1, oco=1),
+            )
+        return (oe.no_order(), oe.no_order())
+
+    @dataclass(frozen=True)
+    class Bracket(Strategy):
+        def generate(self, data):
+            return OrderRule(bracket, orders_per_bar=2)
+
+    rows = [*flat(2), (100, 101, 94, 96), (96, 106, 96, 104)]
+    result = run_backtest(bars(rows), Bracket(), BacktestConfig(**FREE))
+    # l'achat à 95 part, la vente à 105 du même groupe est annulée
+    assert fills(result) == [(2, 1.0, 95.0)]
+    with pytest.raises(ValueError, match="orders_per_bar"):
+        OrderRule(bracket, orders_per_bar=5)

@@ -86,6 +86,22 @@ def test_resample_aggregates_ohlcv(data):
         four.resample("1h")
 
 
+def test_resample_drops_an_unfinished_last_bar(data):
+    """26 heures ne font qu'une journée : la deuxième n'a que deux heures."""
+    hours = data.bars(0, 26)
+    assert len(hours.resample("1d")) == 1
+    assert len(data.bars(0, 48).resample("1d")) == 2
+    kept = hours.resample("1d", drop_unclosed=False)
+    assert len(kept) == 2 and kept.close.iloc[-1].equals(hours.close.iloc[-1])
+    with pytest.raises(ValueError, match="complète"):
+        data.bars(0, 5).resample("1d")
+
+
+def test_empty_period_says_what_the_panel_covers(data):
+    with pytest.raises(ValueError, match=f"panel va de {data.index[0].year}"):
+        data.between("1990-01-01", "1990-02-01")
+
+
 def test_timeframe_minutes_are_not_months():
     assert timeframe_to_freq("5m") == "5min"
     with pytest.raises(ValueError):

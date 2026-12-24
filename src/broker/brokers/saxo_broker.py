@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from ..base import Broker
 from ..env import getenv
@@ -25,7 +25,6 @@ from ..models import (
     Quote,
 )
 
-
 _SAXO_STATUS_MAP = {
     "Working": OrderStatus.NEW,
     "Pending": OrderStatus.NEW,
@@ -36,7 +35,7 @@ _SAXO_STATUS_MAP = {
 }
 
 
-def _parse_iso(ts: Optional[str]) -> int:
+def _parse_iso(ts: str | None) -> int:
     if not ts:
         return 0
     # Saxo renvoie du ISO8601 UTC ("2024-01-01T12:00:00.000000Z")
@@ -45,7 +44,7 @@ def _parse_iso(ts: Optional[str]) -> int:
             ts = ts[:-1] + "+00:00"
         dt = datetime.fromisoformat(ts)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         return int(dt.timestamp() * 1000)
     except ValueError:
         return 0
@@ -78,8 +77,8 @@ class SaxoBroker(Broker):
 
     def __init__(
         self,
-        access_token: Optional[str] = None,
-        account_key: Optional[str] = None,
+        access_token: str | None = None,
+        account_key: str | None = None,
         paper: bool = True,
     ) -> None:
         try:
@@ -99,7 +98,7 @@ class SaxoBroker(Broker):
             "Content-Type": "application/json",
             "Accept": "application/json",
         })
-        self._uic_cache: Dict[str, int] = {}
+        self._uic_cache: dict[str, int] = {}
         self._default_asset_type = "Stock"
 
     # ---- HTTP ----------------------------------------------------------
@@ -121,6 +120,9 @@ class SaxoBroker(Broker):
             raise RateLimited("Saxo 429 : rate limit depasse")
         if resp.status_code == 404:
             raise OrderNotFound(f"Saxo 404 : {path}")
+        if resp.status_code >= 500:
+            # panne du serveur : la requete est peut-etre passee, ce n'est pas un refus
+            raise BrokerConnectionError(f"Saxo {resp.status_code} {method} {path} : {resp.text[:200]}")
         if not resp.ok:
             try:
                 err = resp.json()
@@ -152,19 +154,30 @@ class SaxoBroker(Broker):
         self._account_key = accounts[0]["AccountKey"]
         return self._account_key
 
-    def _resolve_uic(self, symbol: str, asset_type: Optional[str] = None) -> int:
+    def _resolve_uic(self, symbol: str, asset_type: str | None = None) -> int:
         cache_key = f"{symbol}|{asset_type or self._default_asset_type}"
         if cache_key in self._uic_cache:
             return self._uic_cache[cache_key]
+        ticker = symbol.split(":")[0]
         params = {
-            "Keywords": symbol,
+            "Keywords": ticker,
             "AssetTypes": asset_type or self._default_asset_type,
         }
         data = self._request("GET", "/ref/v1/instruments", params=params)
-        rows = data.get("Data") or []
-        if not rows:
-            raise SymbolNotFound(f"Saxo : aucun instrument pour {symbol!r}")
-        uic = int(rows[0]["Identifier"])
+        # La recherche porte aussi sur les noms : seul un symbole identique est accepte,
+        # avec sa place ("AAPL:xnas") ou sans elle si une seule place le cote.
+        found = {}
+        for row in data.get("Data") or []:
+            listed = str(row.get("Symbol") or "")
+            if symbol.lower() in (listed.lower(), listed.split(":")[0].lower()):
+                found[int(row["Identifier"])] = listed
+        if not found:
+            raise SymbolNotFound(f"Saxo : aucun instrument de symbole {symbol!r}")
+        if len(found) > 1:
+            raise SymbolNotFound(
+                f"Saxo : {symbol!r} est ambigu, preciser l'un de {sorted(found.values())}"
+            )
+        uic = next(iter(found))
         self._uic_cache[cache_key] = uic
         return uic
 
@@ -213,8 +226,8 @@ class SaxoBroker(Broker):
         side: OrderSide,
         quantity: float,
         order_type: OrderType = OrderType.MARKET,
-        price: Optional[float] = None,
-        client_order_id: Optional[str] = None,
+        price: float | None = None,
+        client_order_id: str | None = None,
         outside_rth: bool = False,  # ignore : pas d'equivalent direct dans l'OpenAPI Saxo V1
     ) -> Order:
         if order_type == OrderType.MIDPRICE:
@@ -224,7 +237,7 @@ class SaxoBroker(Broker):
         uic = self._resolve_uic(symbol)
         account_key = self._ensure_account_key()
 
-        body: Dict[str, Any] = {
+        body: dict[str, Any] = {
             "Uic": uic,
             "AssetType": self._default_asset_type,
             "BuySell": "Buy" if side == OrderSide.BUY else "Sell",
@@ -251,7 +264,7 @@ class SaxoBroker(Broker):
         merged["OrderId"] = order_id
         return self._to_order(merged)
 
-    def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> Order:
         account_key = self._ensure_account_key()
         self._request(
             "DELETE",
@@ -293,7 +306,7 @@ class SaxoBroker(Broker):
                 raw={"canceled": True, "note": "etat final non recuperable"},
             )
 
-    def get_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order:
         # Saxo n'a pas d'endpoint "single order par id" fiable : on filtre /orders/me/
         # puis on tombe sur /historicalorders si absent (assume filled si encore absent).
         data = self._request("GET", "/port/v1/orders/me/")
@@ -335,7 +348,7 @@ class SaxoBroker(Broker):
             timestamp=_parse_iso(data.get("LastUpdated")),
         )
 
-    def get_open_orders(self, symbol: Optional[str] = None) -> List[Order]:
+    def get_open_orders(self, symbol: str | None = None) -> list[Order]:
         data = self._request("GET", "/port/v1/orders/me/")
         rows = data.get("Data") or []
         orders = [self._to_order(r) for r in rows]
@@ -364,7 +377,7 @@ class SaxoBroker(Broker):
                 )
         return Position(symbol=symbol, quantity=0.0)
 
-    def get_balance(self) -> List[Balance]:
+    def get_balance(self) -> list[Balance]:
         account_key = self._ensure_account_key()
         data = self._request(
             "GET", "/port/v1/balances/", params={"AccountKey": account_key},

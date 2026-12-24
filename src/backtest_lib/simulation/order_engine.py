@@ -15,9 +15,12 @@ Déroulé d'une barre `i`, pour chaque actif :
    l'ouverture, le haut et le bas ; un niveau déjà franchi à l'ouverture est exécuté à
    l'ouverture. Le stop paie le glissement et les frais taker, le take-profit les
    frais maker. Si une sortie est exécutée, rien d'autre ne l'est sur cet actif ;
-3. ordre en attente (un seul par actif, un nouvel ordre remplace l'ancien) :
-   marché au prix d'exécution du moteur, limite si la barre l'atteint (à l'ouverture
-   si elle ouvre au-delà), stop si la barre le franchit ;
+3. ordres en attente, jusqu'à `MAX_SLOTS` par actif, un par emplacement (un nouvel ordre
+   remplace celui de son emplacement), traités dans l'ordre où la barre les atteint :
+   au marché et à l'ouverture d'abord, puis par distance de leur prix à l'ouverture.
+   Marché au prix d'exécution du moteur, limite si la barre l'atteint (à l'ouverture si
+   elle ouvre au-delà), stop si la barre le franchit. Un ordre exécuté annule les autres
+   ordres de son groupe OCO ;
 4. en compte partagé, les ordres qui réduisent une position passent avant ceux qui
    en ouvrent, pour que le cash libéré serve ;
 5. la stratégie voit l'état à la clôture de `i` et émet l'ordre suivant, qui ne peut
@@ -55,11 +58,11 @@ import textwrap
 import numpy as np
 from numba import njit, prange
 
-from ..threads import column_kernel
+from ..threads import column_kernel, default_workers, in_worker, map_tasks
 from .kernel import BUY, MIN_SIZE, SELL
 
 # nature d'un ordre
-NONE, MARKET, LIMIT, STOP, STOP_LIMIT, CANCEL = 0, 1, 2, 3, 4, 5
+NONE, MARKET, LIMIT, STOP, STOP_LIMIT, CANCEL, EXITS = 0, 1, 2, 3, 4, 5, 6
 # unité de sa taille
 UNITS, VALUE, PERCENT, TARGET_UNITS, TARGET_VALUE, TARGET_PERCENT = 0, 1, 2, 3, 4, 5
 
@@ -72,7 +75,8 @@ SIZE_TYPES = {
     "target_percent": TARGET_PERCENT,
 }
 
-# état d'un actif (une ligne de `st`)
+# état d'un actif (une ligne de `st`) : position et sorties attachées, puis `MAX_SLOTS`
+# emplacements d'ordres en attente de `_NP` champs chacun, à partir de la colonne `_PEND`
 (
     S_POS,
     S_FLOW,
@@ -83,6 +87,12 @@ SIZE_TYPES = {
     S_TRAIL,
     S_PEAK,
     S_FILLED,
+    S_VAL,
+    S_USED,
+    S_USED_BAR,
+) = range(12)
+# champs d'un emplacement, relatifs à son début ; R_* : exécution préparée (compte partagé)
+(
     P_KIND,
     P_SIZE,
     P_TYPE,
@@ -93,20 +103,25 @@ SIZE_TYPES = {
     P_SL,
     P_TP,
     P_TRAIL,
+    P_OCO,
     R_PRICE,
-    R_FEE,
-    S_VAL,
     R_QUOTE,
-    S_USED,
-    S_USED_BAR,
-) = range(25)
-_N_STATE = 32  # quatre lignes de cache par actif : pas de faux partage entre fils
+    R_FEE,
+) = range(14)
+MAX_SLOTS = 4  # ordres en attente par actif
+_NP = 14
+_PEND = 16
+_N_STATE = _PEND + MAX_SLOTS * _NP  # 72 : neuf lignes de cache, pas de faux partage
 # état d'un compte
 A_CASH, A_DEAD, A_NET, A_GROSS, A_VALUE = 0, 1, 2, 3, 4
 # constantes de capacité, rangées dans le compte : numba ne sait pas inscrire en ligne
 # une fonction de plus de trente arguments
 A_PART, A_CARRY = 5, 6
-_N_ACCOUNT = 7
+# A_AT_CLOSE : un ordre au marché est exécuté à la clôture (rien ne reste de la barre) ;
+# A_MAINT : marge de maintenance, en fraction de l'exposition brute ; A_LIQ_FEE : frais de
+# liquidation, en fraction du notionnel liquidé
+A_AT_CLOSE, A_MAINT, A_LIQ_FEE = 7, 8, 9
+_N_ACCOUNT = 10
 
 
 # --------------------------------------------------------------------------- #
@@ -114,25 +129,44 @@ _N_ACCOUNT = 7
 # --------------------------------------------------------------------------- #
 @njit(cache=True)
 def no_order():  # pragma: no cover - numba
-    """Aucun ordre : l'ordre en attente, s'il y en a un, reste en place."""
-    return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan)
+    """Aucun ordre : les ordres en attente restent en place."""
+    return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, 0, 0)
 
 
 @njit(cache=True)
-def cancel():  # pragma: no cover - numba
-    """Annule l'ordre en attente."""
-    return (CANCEL, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan)
+def cancel(slot=-1):  # pragma: no cover - numba
+    """Annule l'ordre en attente de l'emplacement `slot`, ou tous (-1, défaut)."""
+    return (CANCEL, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, slot, 0)
 
 
 @njit(cache=True)
-def market(size, size_type=UNITS, sl=np.nan, tp=np.nan, trail=np.nan):  # pragma: no cover - numba
-    """Ordre au marché, exécuté à la prochaine barre au prix d'exécution du moteur."""
-    return (MARKET, float(size), size_type, np.nan, np.nan, 1, float(sl), float(tp), float(trail))
+def market(
+    size, size_type=UNITS, sl=np.nan, tp=np.nan, trail=np.nan, slot=0, oco=0
+):  # pragma: no cover - numba
+    """Ordre au marché, exécuté à la prochaine barre au prix d'exécution du moteur.
+
+    Pour toutes les fonctions d'ordre : `slot` (0 à `MAX_SLOTS - 1`) est l'emplacement
+    de l'ordre, qui remplace celui qui l'occupait ; `oco` > 0 nomme un groupe : quand un
+    ordre du groupe est exécuté, les autres ordres en attente du même groupe sont annulés.
+    """
+    return (
+        MARKET,
+        float(size),
+        size_type,
+        np.nan,
+        np.nan,
+        1,
+        float(sl),
+        float(tp),
+        float(trail),
+        slot,
+        oco,
+    )
 
 
 @njit(cache=True)
 def limit(
-    size, price, size_type=UNITS, valid_for=0, sl=np.nan, tp=np.nan, trail=np.nan
+    size, price, size_type=UNITS, valid_for=0, sl=np.nan, tp=np.nan, trail=np.nan, slot=0, oco=0
 ):  # pragma: no cover - numba
     """Ordre limite ; `valid_for` barres de validité, 0 = jusqu'à remplacement."""
     return (
@@ -145,12 +179,14 @@ def limit(
         float(sl),
         float(tp),
         float(trail),
+        slot,
+        oco,
     )
 
 
 @njit(cache=True)
 def stop(
-    size, trigger, size_type=UNITS, valid_for=0, sl=np.nan, tp=np.nan, trail=np.nan
+    size, trigger, size_type=UNITS, valid_for=0, sl=np.nan, tp=np.nan, trail=np.nan, slot=0, oco=0
 ):  # pragma: no cover - numba
     """Ordre stop : au marché dès que la barre franchit `trigger`."""
     return (
@@ -163,12 +199,23 @@ def stop(
         float(sl),
         float(tp),
         float(trail),
+        slot,
+        oco,
     )
 
 
 @njit(cache=True)
 def stop_limit(
-    size, trigger, price, size_type=UNITS, valid_for=0, sl=np.nan, tp=np.nan, trail=np.nan
+    size,
+    trigger,
+    price,
+    size_type=UNITS,
+    valid_for=0,
+    sl=np.nan,
+    tp=np.nan,
+    trail=np.nan,
+    slot=0,
+    oco=0,
 ):  # pragma: no cover - numba
     """Ordre stop-limite : devient un ordre limite à `price` la barre qui suit le déclenchement."""
     return (
@@ -181,13 +228,27 @@ def stop_limit(
         float(sl),
         float(tp),
         float(trail),
+        slot,
+        oco,
     )
 
 
 @njit(cache=True)
 def close_position():  # pragma: no cover - numba
-    """Ferme la position au marché."""
-    return (MARKET, 0.0, TARGET_UNITS, np.nan, np.nan, 1, np.nan, np.nan, np.nan)
+    """Ferme la position au marché (emplacement 0)."""
+    return (MARKET, 0.0, TARGET_UNITS, np.nan, np.nan, 1, np.nan, np.nan, np.nan, 0, 0)
+
+
+@njit(cache=True)
+def set_exits(sl=np.nan, tp=np.nan, trail=np.nan):  # pragma: no cover - numba
+    """Change les sorties attachées à la position ouverte, à partir de la barre suivante.
+
+    `sl` et `tp` sont des PRIX (et non des fractions comme dans les ordres), `trail` une
+    fraction du meilleur prix atteint : depuis l'entrée si un stop suiveur était déjà posé,
+    sinon depuis cette clôture. NaN (défaut) laisse la sortie en place, `np.inf` la retire.
+    Un prix déjà franchi sort à l'ouverture suivante. Sans position, l'ordre est ignoré.
+    """
+    return (EXITS, np.nan, UNITS, float(tp), float(sl), 0, np.nan, np.nan, float(trail), 0, 0)
 
 
 # --------------------------------------------------------------------------- #
@@ -224,10 +285,10 @@ def frame_rule(
 ):  # pragma: no cover - numba
     """Règle des stratégies `Orders` : lit l'ordre de la barre dans des tableaux."""
     if _flex(cancel_flag, i, col):
-        return (CANCEL, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan)
+        return (CANCEL, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, -1, 0)
     amount = _flex(size, i, col)
     if np.isnan(amount):
-        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan)
+        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, 0, 0)
     at_limit = _flex(limit_price, i, col)
     at_stop = _flex(stop_price, i, col)
     kind = MARKET
@@ -251,6 +312,147 @@ def frame_rule(
         _flex(sl, i, col),
         _flex(tp, i, col),
         _flex(trail, i, col),
+        0,
+        0,
+    )
+
+
+@njit(cache=True, inline="always")
+def _flex3(values, k, i, col):  # pragma: no cover - numba
+    """Lecture d'un tableau (emplacements, barres, actifs) dont une dimension peut valoir 1."""
+    return values[k, i if values.shape[1] > 1 else 0, col if values.shape[2] > 1 else 0]
+
+
+@njit(cache=True, inline="always")
+def _slot_order(
+    k, i, col, size, size_type, limit_price, stop_price, cancel_flag, valid_for, sl, tp, trail, oco
+):  # pragma: no cover - numba
+    """Ordre de l'emplacement `k` à la barre `i`, lu dans les tableaux de `slots_rule`."""
+    if k >= size.shape[0]:
+        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, 0, 0)
+    if _flex3(cancel_flag, k, i, col):
+        return (CANCEL, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, k, 0)
+    amount = _flex3(size, k, i, col)
+    if np.isnan(amount):
+        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, 0, 0)
+    at_limit = _flex3(limit_price, k, i, col)
+    at_stop = _flex3(stop_price, k, i, col)
+    kind = MARKET
+    life = 1
+    if not np.isnan(at_limit) and not np.isnan(at_stop):
+        kind = STOP_LIMIT
+        life = valid_for[k]
+    elif not np.isnan(at_limit):
+        kind = LIMIT
+        life = valid_for[k]
+    elif not np.isnan(at_stop):
+        kind = STOP
+        life = valid_for[k]
+    return (
+        kind,
+        amount,
+        np.int64(size_type[k]),
+        at_limit,
+        at_stop,
+        np.int64(life),
+        _flex3(sl, k, i, col),
+        _flex3(tp, k, i, col),
+        _flex3(trail, k, i, col),
+        k,
+        np.int64(oco[k]),
+    )
+
+
+@njit(cache=True)
+def slots_rule(
+    i,
+    col,
+    position,
+    cash,
+    equity,
+    entry,
+    held,
+    open_,
+    high,
+    low,
+    close,
+    size,
+    size_type,
+    limit_price,
+    stop_price,
+    cancel_flag,
+    valid_for,
+    sl,
+    tp,
+    trail,
+    oco,
+):  # pragma: no cover - numba
+    """Règle des stratégies `OrderSlots` : un ordre par emplacement et par barre.
+
+    Les tableaux sont rangés (emplacements, barres, actifs) ; `size_type`, `valid_for`
+    et `oco` ont un élément par emplacement.
+    """
+    return (
+        _slot_order(
+            0,
+            i,
+            col,
+            size,
+            size_type,
+            limit_price,
+            stop_price,
+            cancel_flag,
+            valid_for,
+            sl,
+            tp,
+            trail,
+            oco,
+        ),
+        _slot_order(
+            1,
+            i,
+            col,
+            size,
+            size_type,
+            limit_price,
+            stop_price,
+            cancel_flag,
+            valid_for,
+            sl,
+            tp,
+            trail,
+            oco,
+        ),
+        _slot_order(
+            2,
+            i,
+            col,
+            size,
+            size_type,
+            limit_price,
+            stop_price,
+            cancel_flag,
+            valid_for,
+            sl,
+            tp,
+            trail,
+            oco,
+        ),
+        _slot_order(
+            3,
+            i,
+            col,
+            size,
+            size_type,
+            limit_price,
+            stop_price,
+            cancel_flag,
+            valid_for,
+            sl,
+            tp,
+            trail,
+            oco,
+        ),
     )
 
 
@@ -311,10 +513,10 @@ def signal_rule(
     elif se:
         target = -fraction
     if np.isnan(target):
-        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan)
+        return (NONE, np.nan, UNITS, np.nan, np.nan, 0, np.nan, np.nan, np.nan, 0, 0)
     if target == 0.0:
-        return (MARKET, 0.0, TARGET_UNITS, np.nan, np.nan, 1, np.nan, np.nan, np.nan)
-    return (MARKET, target, TARGET_PERCENT, np.nan, np.nan, 1, sl, tp, trail)
+        return (MARKET, 0.0, TARGET_UNITS, np.nan, np.nan, 1, np.nan, np.nan, np.nan, 0, 0)
+    return (MARKET, target, TARGET_PERCENT, np.nan, np.nan, 1, sl, tp, trail, 0, 0)
 
 
 # --------------------------------------------------------------------------- #
@@ -467,6 +669,201 @@ def _attach(st, sc, price, sl, tp, trail):  # pragma: no cover - numba
         st[sc, S_PEAK] = price
 
 
+@njit(cache=True)
+def _entry_bar_stop(
+    i,
+    col,
+    st,
+    sc,
+    acct,
+    shared,
+    low,
+    high,
+    taker,
+    slippage,
+    fixed_fees,
+    leverage,
+    ref_close,
+    volume,
+    impact,
+    n_orders,
+    o_idx,
+    o_size,
+    o_price,
+    o_fees,
+    o_side,
+):  # pragma: no cover - numba
+    """Stop-loss (ou stop suiveur) touché sur le reste de la barre d'entrée.
+
+    Ce qui suit l'exécution dans la barre est inconnu : on suppose, par prudence, que le
+    bas (le haut pour un short) vient après. Le take-profit n'est pas testé sur cette
+    barre, pour la même raison. `low` NaN signifie qu'il ne reste rien de la barre
+    (exécution à la clôture).
+    """
+    pos = st[sc, S_POS]
+    if pos == 0.0 or np.isnan(low) or np.isnan(high):
+        return
+    level = st[sc, S_SL]
+    trail = st[sc, S_TRAIL]
+    if not np.isnan(trail):
+        if pos > 0.0:
+            trailing = st[sc, S_PEAK] * (1.0 - trail)
+            if np.isnan(level) or trailing > level:
+                level = trailing
+        else:
+            trailing = st[sc, S_PEAK] * (1.0 + trail)
+            if np.isnan(level) or trailing < level:
+                level = trailing
+    if np.isnan(level):
+        return
+    if (pos > 0.0 and low > level) or (pos < 0.0 and high < level):
+        return
+    out = _capped(st, sc, acct, i, -pos, volume, impact)
+    hit = level * (1.0 - slippage) if pos > 0.0 else level * (1.0 + slippage)
+    hit = _impacted(hit, out, volume, impact)
+    if not hit > 0.0:
+        return
+    if acct[A_CARRY] != 0.0 and out != -pos:
+        _pending_close(st, sc, i)
+    done, size, fees, side = _apply(
+        st, sc, acct, shared, out, hit, taker, fixed_fees, leverage, True, ref_close
+    )
+    if done:
+        _consume(st, sc, acct, i, size)
+        _record(col, i, size, hit, fees, side, n_orders, o_idx, o_size, o_price, o_fees, o_side)
+
+
+@njit(cache=True, inline="always")
+def _liquidation_price(cash, pos, maintenance):  # pragma: no cover - numba
+    """Prix auquel le capital d'un compte à une position tombe à la marge de maintenance.
+
+    Long : `cash + pos x P = m x pos x P` ; short : `cash + pos x P = m x |pos| x P`.
+    NaN si ce prix n'existe pas (long sans emprunt de cash).
+    """
+    if pos > 0.0:
+        price = -cash / (pos * (1.0 - maintenance))
+    else:
+        price = cash / (-pos * (1.0 + maintenance))
+    return price if price > 0.0 else np.nan
+
+
+@njit(cache=True, inline="always")
+def _stop_level(st, sc, pos):  # pragma: no cover - numba
+    """Niveau du stop-loss attaché, stop suiveur compris (NaN sans stop)."""
+    level = st[sc, S_SL]
+    trail = st[sc, S_TRAIL]
+    if not np.isnan(trail):
+        if pos > 0.0:
+            trailing = st[sc, S_PEAK] * (1.0 - trail)
+            if np.isnan(level) or trailing > level:
+                level = trailing
+        else:
+            trailing = st[sc, S_PEAK] * (1.0 + trail)
+            if np.isnan(level) or trailing < level:
+                level = trailing
+    return level
+
+
+@njit(cache=True)
+def _liquidate(
+    col,
+    i,
+    st,
+    sc,
+    acct,
+    shared,
+    price,
+    taker,
+    slippage,
+    fixed_fees,
+    leverage,
+    ref_close,
+    n_orders,
+    o_idx,
+    o_size,
+    o_price,
+    o_fees,
+    o_side,
+):  # pragma: no cover - numba
+    """Ferme toute la position au prix `price`, glissement, frais taker et de liquidation.
+
+    Hors plafond de volume et sans impact ; l'ordre en attente est annulé.
+    """
+    pos = st[sc, S_POS]
+    _cancel_all(st, sc)
+    if pos == 0.0:
+        return
+    fill = price * (1.0 - slippage) if pos > 0.0 else price * (1.0 + slippage)
+    done, size, fees, side = _apply(
+        st,
+        sc,
+        acct,
+        shared,
+        -pos,
+        fill,
+        taker + acct[A_LIQ_FEE],
+        fixed_fees,
+        leverage,
+        True,
+        ref_close,
+    )
+    if done:
+        _record(col, i, size, fill, fees, side, n_orders, o_idx, o_size, o_price, o_fees, o_side)
+
+
+@njit(cache=True, inline="always")
+def _grew(before, after):  # pragma: no cover - numba
+    """Vrai si une exécution a ouvert, retourné ou agrandi la position."""
+    return abs(after) > abs(before) or before * after < 0.0
+
+
+@njit(cache=True, inline="always")
+def _pending_close(st, sc, i):  # pragma: no cover - numba
+    """Ordre au marché qui ferme le reste de la position (stop servi en partie).
+
+    Il prend l'emplacement 0 et annule les autres : la position sort entièrement.
+    """
+    _cancel_all(st, sc)
+    b = _PEND
+    st[sc, b + P_KIND] = MARKET
+    st[sc, b + P_SIZE] = 0.0
+    st[sc, b + P_TYPE] = TARGET_UNITS
+    st[sc, b + P_LIMIT] = np.nan
+    st[sc, b + P_STOP] = np.nan
+    st[sc, b + P_FROM] = i + 1
+    st[sc, b + P_EXPIRE] = -1.0
+    st[sc, b + P_SL] = np.nan
+    st[sc, b + P_TP] = np.nan
+    st[sc, b + P_TRAIL] = np.nan
+    st[sc, b + P_OCO] = 0.0
+
+
+@njit(cache=True, inline="always")
+def _cancel_all(st, sc):  # pragma: no cover - numba
+    for slot in range(MAX_SLOTS):
+        st[sc, _PEND + slot * _NP + P_KIND] = NONE
+
+
+@njit(cache=True, inline="always")
+def _has_pending(st, sc):  # pragma: no cover - numba
+    for slot in range(MAX_SLOTS):
+        if st[sc, _PEND + slot * _NP + P_KIND] != NONE:
+            return True
+    return False
+
+
+@njit(cache=True, inline="always")
+def _cancel_group(st, sc, b):  # pragma: no cover - numba
+    """Annule les autres ordres en attente du groupe OCO de l'emplacement `b`."""
+    group = st[sc, b + P_OCO]
+    if group == 0.0:
+        return
+    for slot in range(MAX_SLOTS):
+        other = _PEND + slot * _NP
+        if other != b and st[sc, other + P_OCO] == group:
+            st[sc, other + P_KIND] = NONE
+
+
 @njit(cache=True, inline="always")
 def _record(
     col, i, size, price, fees, side, n_orders, o_idx, o_size, o_price, o_fees, o_side
@@ -487,6 +884,7 @@ def _execute_pending(
     col,
     st,
     sc,
+    b,
     acct,
     shared,
     quote,
@@ -505,7 +903,9 @@ def _execute_pending(
     o_fees,
     o_side,
 ):  # pragma: no cover - numba
-    """Exécute l'ordre en attente au prix `price`, puis le retire, exécuté ou non.
+    """Exécute l'ordre de l'emplacement `b` au prix `price`, puis le retire, exécuté ou non.
+
+    Une exécution annule les autres ordres de son groupe OCO.
 
     `quote` est le prix avant glissement : c'est lui qui convertit une taille en valeur
     ou en fraction du capital en quantité. Si le volume de la barre ne suffit pas et que
@@ -514,9 +914,9 @@ def _execute_pending(
     déclenché reste au marché jusqu'à être servi, remplacé ou annulé.
     """
     pos = st[sc, S_POS]
-    kind = np.int64(st[sc, P_KIND])
+    kind = np.int64(st[sc, b + P_KIND])
     equity = acct[A_VALUE] if shared else acct[A_CASH] + pos * price
-    wanted = _delta(st[sc, P_SIZE], np.int64(st[sc, P_TYPE]), pos, equity, quote)
+    wanted = _delta(st[sc, b + P_SIZE], np.int64(st[sc, b + P_TYPE]), pos, equity, quote)
     delta = _capped(st, sc, acct, i, wanted, volume, impact)
     if kind != LIMIT:
         price = _impacted(price, delta, volume, impact)
@@ -543,18 +943,19 @@ def _execute_pending(
             opened = pos == 0.0 or (pos > 0.0) != (st[sc, S_POS] > 0.0)
             adds = abs(st[sc, S_POS]) > abs(pos)
             if opened or adds:
-                _attach(st, sc, price, st[sc, P_SL], st[sc, P_TP], st[sc, P_TRAIL])
+                _attach(st, sc, price, st[sc, b + P_SL], st[sc, b + P_TP], st[sc, b + P_TRAIL])
             st[sc, S_FILLED] = 1.0
+            _cancel_group(st, sc, b)
     if acct[A_CARRY] != 0.0 and delta != wanted and not np.isnan(wanted):
-        if np.int64(st[sc, P_TYPE]) < TARGET_UNITS:
-            st[sc, P_SIZE] = wanted - delta
-            st[sc, P_TYPE] = UNITS
+        if np.int64(st[sc, b + P_TYPE]) < TARGET_UNITS:
+            st[sc, b + P_SIZE] = wanted - delta
+            st[sc, b + P_TYPE] = UNITS
         if kind != LIMIT:
-            st[sc, P_KIND] = MARKET
-            st[sc, P_EXPIRE] = -1.0
-        st[sc, P_FROM] = i + 1
+            st[sc, b + P_KIND] = MARKET
+            st[sc, b + P_EXPIRE] = -1.0
+        st[sc, b + P_FROM] = i + 1
     else:
-        st[sc, P_KIND] = NONE
+        st[sc, b + P_KIND] = NONE
     return done
 
 
@@ -595,7 +996,8 @@ def _open_bar(
     En compte partagé, un ordre qui ouvre ou agrandit une position est seulement
     préparé (`R_PRICE`) : `_second_pass` l'exécute après les ordres qui libèrent du cash.
     """
-    st[sc, R_PRICE] = np.nan
+    for slot in range(MAX_SLOTS):
+        st[sc, _PEND + slot * _NP + R_PRICE] = np.nan
     st[sc, S_FILLED] = 0.0
     pos = st[sc, S_POS]
     if pos != 0.0 and i > 0:
@@ -618,6 +1020,42 @@ def _open_bar(
         low = min(open_, close)
     if np.isnan(high):
         high = max(open_, close)
+
+    if pos != 0.0 and not shared:
+        liq = _liquidation_price(acct[A_CASH], pos, acct[A_MAINT])
+        if not np.isnan(liq):
+            guard = _stop_level(st, sc, pos)
+            if pos > 0.0:
+                first = open_ <= liq or (low <= liq and (np.isnan(guard) or liq >= guard))
+                at = min(open_, liq)
+            else:
+                first = open_ >= liq or (high >= liq and (np.isnan(guard) or liq <= guard))
+                at = max(open_, liq)
+            if first:
+                _liquidate(
+                    col,
+                    i,
+                    st,
+                    sc,
+                    acct,
+                    False,
+                    at,
+                    taker,
+                    slippage,
+                    fixed_fees,
+                    leverage,
+                    at,
+                    n_orders,
+                    o_idx,
+                    o_size,
+                    o_price,
+                    o_fees,
+                    o_side,
+                )
+                if acct[A_CASH] <= 0.0:
+                    acct[A_DEAD] = 1.0
+                st[sc, S_FILLED] = 1.0
+                return
 
     if pos != 0.0:
         level = st[sc, S_SL]
@@ -654,16 +1092,7 @@ def _open_bar(
                 hit = _impacted(hit, out, volume, impact)
                 if acct[A_CARRY] != 0.0 and out != -pos:
                     # stop déclenché, volume insuffisant : le reste part au marché
-                    st[sc, P_KIND] = MARKET
-                    st[sc, P_SIZE] = 0.0
-                    st[sc, P_TYPE] = TARGET_UNITS
-                    st[sc, P_LIMIT] = np.nan
-                    st[sc, P_STOP] = np.nan
-                    st[sc, P_FROM] = i + 1
-                    st[sc, P_EXPIRE] = -1.0
-                    st[sc, P_SL] = np.nan
-                    st[sc, P_TP] = np.nan
-                    st[sc, P_TRAIL] = np.nan
+                    _pending_close(st, sc, i)
             done = False
             if hit > 0.0:
                 done, size, fees, side = _apply(
@@ -682,41 +1111,152 @@ def _open_bar(
             else:
                 st[sc, S_PEAK] = min(st[sc, S_PEAK], low)
 
-    kind = np.int64(st[sc, P_KIND])
-    if kind == NONE or i < st[sc, P_FROM]:
-        return
-    if st[sc, P_EXPIRE] >= 0.0 and i > st[sc, P_EXPIRE]:
-        st[sc, P_KIND] = NONE
-        return
+    # ordres en attente, dans l'ordre où la barre les atteint : au marché et à l'ouverture
+    # d'abord, puis par distance de leur prix à l'ouverture
+    for _ in range(MAX_SLOTS):
+        best = -1
+        best_dist = np.inf
+        best_fill = np.nan
+        best_quote = np.nan
+        best_fee = 0.0
+        for slot in range(MAX_SLOTS):
+            b = _PEND + slot * _NP
+            if st[sc, b + P_KIND] == NONE or not np.isnan(st[sc, b + R_PRICE]):
+                continue
+            fill, quote, fee_rate, dist = _quote_slot(
+                i,
+                st,
+                sc,
+                b,
+                acct,
+                shared,
+                open_,
+                high,
+                low,
+                exec_price,
+                taker,
+                maker,
+                slippage,
+                through,
+            )
+            if not np.isnan(fill) and dist < best_dist:
+                best, best_dist = b, dist
+                best_fill, best_quote, best_fee = fill, quote, fee_rate
+        if best < 0:
+            return
+        b = best
+        pos = st[sc, S_POS]
+        wanted_buy = (
+            _delta(
+                st[sc, b + P_SIZE],
+                np.int64(st[sc, b + P_TYPE]),
+                pos,
+                acct[A_VALUE] if shared else acct[A_CASH] + pos * best_quote,
+                best_quote,
+            )
+            > 0.0
+        )
+        if shared and not (pos != 0.0 and (pos > 0.0) != wanted_buy):
+            # ouvre ou agrandit : exécuté après les ordres qui libèrent du cash
+            st[sc, b + R_PRICE] = best_fill
+            st[sc, b + R_QUOTE] = best_quote
+            st[sc, b + R_FEE] = best_fee
+            continue
+        kind = np.int64(st[sc, b + P_KIND])
+        done = _execute_pending(
+            i,
+            col,
+            st,
+            sc,
+            b,
+            acct,
+            shared,
+            best_quote,
+            best_fill,
+            best_fee,
+            fixed_fees,
+            leverage,
+            allow_short,
+            ref_close,
+            volume,
+            impact,
+            n_orders,
+            o_idx,
+            o_size,
+            o_price,
+            o_fees,
+            o_side,
+        )
+        if done and _grew(pos, st[sc, S_POS]) and not (kind == MARKET and acct[A_AT_CLOSE] != 0.0):
+            _entry_bar_stop(
+                i,
+                col,
+                st,
+                sc,
+                acct,
+                shared,
+                low,
+                high,
+                taker,
+                slippage,
+                fixed_fees,
+                leverage,
+                ref_close,
+                volume,
+                impact,
+                n_orders,
+                o_idx,
+                o_size,
+                o_price,
+                o_fees,
+                o_side,
+            )
+
+
+@njit(cache=True)
+def _quote_slot(
+    i, st, sc, b, acct, shared, open_, high, low, exec_price, taker, maker, slippage, through
+):  # pragma: no cover - numba
+    """Prix d'exécution de l'ordre de l'emplacement `b` sur la barre `i`, NaN s'il ne l'est pas.
+
+    Renvoie `(prix, prix avant glissement, taux de frais, distance à l'ouverture)`. Retire
+    un ordre expiré ou invalide ; un stop-limite déclenché devient un ordre limite actif
+    à la barre suivante.
+    """
+    nan = np.nan
+    kind = np.int64(st[sc, b + P_KIND])
+    if i < st[sc, b + P_FROM]:
+        return nan, nan, 0.0, nan
+    if st[sc, b + P_EXPIRE] >= 0.0 and i > st[sc, b + P_EXPIRE]:
+        st[sc, b + P_KIND] = NONE
+        return nan, nan, 0.0, nan
     reference = exec_price
     if kind == LIMIT:
-        reference = st[sc, P_LIMIT]
+        reference = st[sc, b + P_LIMIT]
     elif kind != MARKET:
-        reference = st[sc, P_STOP]
+        reference = st[sc, b + P_STOP]
     if np.isnan(reference) or reference <= 0.0:
         if kind != MARKET:
-            st[sc, P_KIND] = NONE  # prix d'ordre invalide
-        return
+            st[sc, b + P_KIND] = NONE  # prix d'ordre invalide
+        return nan, nan, 0.0, nan
+    pos = st[sc, S_POS]
     wanted = _delta(
-        st[sc, P_SIZE],
-        np.int64(st[sc, P_TYPE]),
+        st[sc, b + P_SIZE],
+        np.int64(st[sc, b + P_TYPE]),
         pos,
         acct[A_VALUE] if shared else acct[A_CASH] + pos * reference,
         reference,
     )
     if np.isnan(wanted) or wanted == 0.0:
-        st[sc, P_KIND] = NONE
-        return
+        st[sc, b + P_KIND] = NONE
+        return nan, nan, 0.0, nan
     buy = wanted > 0.0
-    fill = np.nan
-    quote = np.nan
-    fee_rate = taker
     if kind == MARKET:
-        quote = exec_price
         fill = exec_price * (1.0 + slippage) if buy else exec_price * (1.0 - slippage)
-    elif kind == LIMIT:
-        wanted_price = st[sc, P_LIMIT]
-        fee_rate = maker
+        return fill, exec_price, taker, 0.0
+    if kind == LIMIT:
+        wanted_price = st[sc, b + P_LIMIT]
+        fill = nan
         if buy:
             if open_ <= wanted_price:
                 fill = open_
@@ -726,80 +1266,89 @@ def _open_bar(
             fill = open_
         elif high > wanted_price or (high == wanted_price and not through):
             fill = wanted_price
-    else:
-        trigger = st[sc, P_STOP]
-        touched = np.nan
-        if buy:
-            if open_ >= trigger:
-                touched = open_
-            elif high >= trigger:
-                touched = trigger
-        elif open_ <= trigger:
+        return fill, fill, maker, abs(fill - open_)
+    trigger = st[sc, b + P_STOP]
+    touched = nan
+    if buy:
+        if open_ >= trigger:
             touched = open_
-        elif low <= trigger:
+        elif high >= trigger:
             touched = trigger
-        if not np.isnan(touched):
-            if kind == STOP_LIMIT:
-                st[sc, P_KIND] = LIMIT
-                st[sc, P_FROM] = i + 1
-                return
-            quote = touched
-            fill = touched * (1.0 + slippage) if buy else touched * (1.0 - slippage)
-    if np.isnan(fill) or fill <= 0.0:
-        return
-    if np.isnan(quote):
-        quote = fill
-    if shared and not (pos != 0.0 and (pos > 0.0) != buy):
-        st[sc, R_PRICE] = fill
-        st[sc, R_QUOTE] = quote
-        st[sc, R_FEE] = fee_rate
-        return
-    _execute_pending(
-        i,
-        col,
-        st,
-        sc,
-        acct,
-        shared,
-        quote,
-        fill,
-        fee_rate,
-        fixed_fees,
-        leverage,
-        allow_short,
-        ref_close,
-        volume,
-        impact,
-        n_orders,
-        o_idx,
-        o_size,
-        o_price,
-        o_fees,
-        o_side,
-    )
+    elif open_ <= trigger:
+        touched = open_
+    elif low <= trigger:
+        touched = trigger
+    if np.isnan(touched):
+        return nan, nan, 0.0, nan
+    if kind == STOP_LIMIT:
+        st[sc, b + P_KIND] = LIMIT
+        st[sc, b + P_FROM] = i + 1
+        return nan, nan, 0.0, nan
+    fill = touched * (1.0 + slippage) if buy else touched * (1.0 - slippage)
+    return fill, touched, taker, abs(touched - open_)
 
 
 @njit(cache=True, inline="always")
-def _store_order(st, sc, i, delay, order):  # pragma: no cover - numba
-    """Range l'ordre émis à la clôture de `i` ; renvoie vrai s'il s'exécute tout de suite."""
+def _realized(st, sc):  # pragma: no cover - numba
+    """Gain réalisé cumulé de l'actif, net des frais payés et du financement."""
+    pos = st[sc, S_POS]
+    return st[sc, S_FLOW] if pos == 0.0 else st[sc, S_FLOW] + pos * st[sc, S_ENTRY]
+
+
+@njit(cache=True)
+def _set_exits(st, sc, last, sl, tp, trail):  # pragma: no cover - numba
+    """Applique un ordre `set_exits` à la position tenue à la clôture `last`."""
+    if st[sc, S_POS] == 0.0:
+        return
+    if not np.isnan(sl):
+        st[sc, S_SL] = np.nan if np.isinf(sl) else sl
+    if not np.isnan(tp):
+        st[sc, S_TP] = np.nan if np.isinf(tp) else tp
+    if np.isinf(trail):
+        st[sc, S_TRAIL] = np.nan
+        st[sc, S_PEAK] = np.nan
+    elif not np.isnan(trail):
+        st[sc, S_TRAIL] = trail
+        if np.isnan(st[sc, S_PEAK]):
+            st[sc, S_PEAK] = last
+
+
+@njit(cache=True, inline="always")
+def _store_order(st, sc, i, delay, last, order):  # pragma: no cover - numba
+    """Range l'ordre émis à la clôture `last` de la barre `i` dans son emplacement.
+
+    Renvoie l'emplacement (son début dans `st`) s'il s'exécute tout de suite, -1 sinon.
+    """
     kind = order[0]
     if kind == NONE:
-        return False
+        return -1
+    if kind == EXITS:
+        _set_exits(st, sc, last, order[4], order[3], order[8])
+        return -1
+    slot = np.int64(order[9])
     if kind == CANCEL:
-        st[sc, P_KIND] = NONE
-        return False
+        if slot < 0:
+            _cancel_all(st, sc)
+        elif slot < MAX_SLOTS:
+            st[sc, _PEND + slot * _NP + P_KIND] = NONE
+        return -1
+    if slot < 0 or slot >= MAX_SLOTS:
+        return -1  # emplacement inexistant : ordre ignoré (lever ici couperait le parallélisme)
+    b = _PEND + slot * _NP
     first = i + delay if kind == MARKET else i + 1
-    st[sc, P_KIND] = kind
-    st[sc, P_SIZE] = order[1]
-    st[sc, P_TYPE] = order[2]
-    st[sc, P_LIMIT] = order[3]
-    st[sc, P_STOP] = order[4]
-    st[sc, P_FROM] = first
-    st[sc, P_EXPIRE] = first + order[5] - 1 if order[5] > 0 else -1.0
-    st[sc, P_SL] = order[6]
-    st[sc, P_TP] = order[7]
-    st[sc, P_TRAIL] = order[8]
-    return kind == MARKET and delay == 0
+    st[sc, b + P_KIND] = kind
+    st[sc, b + P_SIZE] = order[1]
+    st[sc, b + P_TYPE] = order[2]
+    st[sc, b + P_LIMIT] = order[3]
+    st[sc, b + P_STOP] = order[4]
+    st[sc, b + P_FROM] = first
+    st[sc, b + P_EXPIRE] = first + order[5] - 1 if order[5] > 0 else -1.0
+    st[sc, b + P_SL] = order[6]
+    st[sc, b + P_TP] = order[7]
+    st[sc, b + P_TRAIL] = order[8]
+    st[sc, b + P_OCO] = order[10]
+    st[sc, b + R_PRICE] = np.nan
+    return b if kind == MARKET and delay == 0 else -1
 
 
 # --------------------------------------------------------------------------- #
@@ -830,25 +1379,31 @@ def _run_independent(
     participation,
     impact,
     carry,
-    capacity,
+    at_close,
+    maintenance,
+    liq_fee,
+    last_bar,
+    delisting_loss,
+    first_col,
+    last_col,
+    position,
+    cash_cum,
+    n_orders,
+    o_idx,
+    o_size,
+    o_price,
+    o_fees,
+    o_side,
 ):  # pragma: no cover - numba
-    """Un compte de `init_cash` par actif, simulés en parallèle (gabarit : voir `driver`).
+    """Un compte de `init_cash` par actif, pour les colonnes `first_col` à `last_col` exclue.
 
-    Renvoie `(position, flux de trésorerie cumulé, nombre d'ordres par actif, idx,
-    quantité, prix, frais, sens)`. Si un actif passe plus de `capacity` ordres, son
-    compteur le dit et l'appelant relance avec la bonne capacité.
+    Écrit dans les tableaux donnés par `_outputs`, colonne par colonne : des appels sur
+    des colonnes différentes peuvent tourner en même temps (gabarit : voir `driver`).
     """
     # UNPACK
-    n_bars, n_cols = close.shape
-    position = np.empty((n_cols, n_bars)).T
-    cash_cum = np.empty((n_cols, n_bars)).T
-    o_idx = np.empty((n_cols, capacity), dtype=np.int64).T
-    o_size = np.empty((n_cols, capacity)).T
-    o_price = np.empty((n_cols, capacity)).T
-    o_fees = np.empty((n_cols, capacity)).T
-    o_side = np.empty((n_cols, capacity), dtype=np.int8).T
-    n_orders = np.zeros(n_cols, dtype=np.int64)
-    for col in prange(n_cols):
+    n_bars = close.shape[0]
+    for col in prange(first_col, last_col):
+        # MEMORY
         st = np.zeros((1, _N_STATE))
         st[0, S_ENTRY] = np.nan
         st[0, S_SL] = np.nan
@@ -860,10 +1415,13 @@ def _run_independent(
         acct[A_CASH] = init_cash
         acct[A_PART] = participation
         acct[A_CARRY] = 1.0 if carry else 0.0
+        acct[A_AT_CLOSE] = 1.0 if at_close else 0.0
+        acct[A_MAINT] = maintenance
+        acct[A_LIQ_FEE] = liq_fee
         for i in range(n_bars):
             ref_close = close_filled[i - 1, col] if i > 0 else close_filled[0, col]
             # à plat et sans ordre en attente : la barre n'a rien à traiter
-            if st[0, S_POS] != 0.0 or st[0, P_KIND] != NONE:
+            if st[0, S_POS] != 0.0 or _has_pending(st, 0):
                 _open_bar(
                     i,
                     col,
@@ -897,7 +1455,7 @@ def _run_independent(
                 )
             last = close_filled[i, col]
             if i >= start and acct[A_DEAD] == 0.0:
-                order = rule(
+                out = rule(
                     i,
                     col,
                     st[0, S_POS],
@@ -911,7 +1469,11 @@ def _run_independent(
                     close,
                     *args,  # ARGS
                 )
-                if _store_order(st, 0, i, delay, order) and not np.isnan(close[i, col]):
+                for q in range(1):  # N_OUT
+                    order = out  # PICK
+                    b = _store_order(st, 0, i, delay, last, order)
+                    if b < 0 or np.isnan(close[i, col]):
+                        continue
                     wanted = _delta(
                         order[1],
                         order[2],
@@ -920,7 +1482,7 @@ def _run_independent(
                         last,
                     )
                     if np.isnan(wanted) or wanted == 0.0:
-                        st[0, P_KIND] = NONE
+                        st[0, b + P_KIND] = NONE
                     else:
                         fill = (
                             last * (1.0 + slippage[col])
@@ -932,6 +1494,7 @@ def _run_independent(
                             col,
                             st,
                             0,
+                            b,
                             acct,
                             False,
                             last,
@@ -951,20 +1514,23 @@ def _run_independent(
                             o_side,
                         )
             pos = st[0, S_POS]
-            if acct[A_DEAD] == 0.0 and pos != 0.0 and acct[A_CASH] + pos * last <= 0.0:
-                # capital épuisé : liquidation à la clôture, le compte ne négocie plus
-                fill = last * (1.0 - slippage[col]) if pos > 0.0 else last * (1.0 + slippage[col])
-                done, size, fees, side = _apply(
-                    st, 0, acct, False, -pos, fill, taker[col], fixed_fees, leverage, True, last
-                )
-                if done:
-                    _record(
+            if i >= last_bar[col]:
+                # plus de cotation (délistage) : fermeture au dernier prix connu, plus d'ordre
+                if acct[A_DEAD] == 0.0 and pos != 0.0:
+                    gone = last * (1.0 - delisting_loss if pos > 0.0 else 1.0 + delisting_loss)
+                    _liquidate(
                         col,
                         i,
-                        size,
-                        fill,
-                        fees,
-                        side,
+                        st,
+                        0,
+                        acct,
+                        False,
+                        gone,
+                        taker[col],
+                        slippage[col],
+                        fixed_fees,
+                        leverage,
+                        last,
                         n_orders,
                         o_idx,
                         o_size,
@@ -972,11 +1538,38 @@ def _run_independent(
                         o_fees,
                         o_side,
                     )
-                acct[A_DEAD] = 1.0
-                st[0, P_KIND] = NONE
+                    pos = 0.0
+                _cancel_all(st, 0)
+            if (
+                acct[A_DEAD] == 0.0
+                and pos != 0.0
+                and acct[A_CASH] + pos * last <= maintenance * abs(pos) * last
+            ):
+                # capital sous la marge de maintenance à la clôture : liquidation
+                _liquidate(
+                    col,
+                    i,
+                    st,
+                    0,
+                    acct,
+                    False,
+                    last,
+                    taker[col],
+                    slippage[col],
+                    fixed_fees,
+                    leverage,
+                    last,
+                    n_orders,
+                    o_idx,
+                    o_size,
+                    o_price,
+                    o_fees,
+                    o_side,
+                )
+                if acct[A_CASH] <= 0.0:
+                    acct[A_DEAD] = 1.0
             position[i, col] = st[0, S_POS]
             cash_cum[i, col] = st[0, S_FLOW]
-    return position, cash_cum, n_orders, o_idx, o_size, o_price, o_fees, o_side
 
 
 def _run_shared(
@@ -1004,6 +1597,11 @@ def _run_shared(
     participation,
     impact,
     carry,
+    at_close,
+    maintenance,
+    liq_fee,
+    last_bar,
+    delisting_loss,
     capacity,
 ):  # pragma: no cover - numba
     """Un seul compte pour tous les actifs ; mêmes sorties que `run_independent`."""
@@ -1018,6 +1616,7 @@ def _run_shared(
     o_fees = np.empty((n_cols, capacity)).T
     o_side = np.empty((n_cols, capacity), dtype=np.int8).T
     n_orders = np.zeros(n_cols, dtype=np.int64)
+    # MEMORY
     st = np.zeros((n_cols, _N_STATE))
     for col in range(n_cols):
         st[col, S_ENTRY] = np.nan
@@ -1031,7 +1630,10 @@ def _run_shared(
     acct[A_CASH] = init_cash
     acct[A_PART] = participation
     acct[A_CARRY] = 1.0 if carry else 0.0
-    immediate = np.zeros(n_cols, dtype=np.bool_)
+    acct[A_AT_CLOSE] = 1.0 if at_close else 0.0
+    acct[A_MAINT] = maintenance
+    acct[A_LIQ_FEE] = liq_fee
+    immediate = np.full((n_cols, MAX_SLOTS), -1, dtype=np.int64)
     for i in range(n_bars):
         before = i - 1 if i > 0 else 0
         net = 0.0
@@ -1051,7 +1653,7 @@ def _run_shared(
         acct[A_GROSS] = gross
         acct[A_VALUE] = valued
         for col in range(n_cols):
-            if st[col, S_POS] != 0.0 or st[col, P_KIND] != NONE:
+            if st[col, S_POS] != 0.0 or _has_pending(st, col):
                 _open_bar(
                     i,
                     col,
@@ -1084,19 +1686,26 @@ def _run_shared(
                     o_side,
                 )
             else:
-                st[col, R_PRICE] = np.nan
+                for slot in range(MAX_SLOTS):
+                    st[col, _PEND + slot * _NP + R_PRICE] = np.nan
         for col in range(n_cols):
-            if not np.isnan(st[col, R_PRICE]):
-                _execute_pending(
+            for slot in range(MAX_SLOTS):
+                b = _PEND + slot * _NP
+                if np.isnan(st[col, b + R_PRICE]) or st[col, b + P_KIND] == NONE:
+                    continue
+                kind = np.int64(st[col, b + P_KIND])
+                before_pos = st[col, S_POS]
+                done = _execute_pending(
                     i,
                     col,
                     st,
                     col,
+                    b,
                     acct,
                     True,
-                    st[col, R_QUOTE],
-                    st[col, R_PRICE],
-                    st[col, R_FEE],
+                    st[col, b + R_QUOTE],
+                    st[col, b + R_PRICE],
+                    st[col, b + R_FEE],
                     fixed_fees,
                     leverage,
                     allow_short,
@@ -1110,6 +1719,30 @@ def _run_shared(
                     o_fees,
                     o_side,
                 )
+                if done and _grew(before_pos, st[col, S_POS]) and not (kind == MARKET and at_close):
+                    _entry_bar_stop(
+                        i,
+                        col,
+                        st,
+                        col,
+                        acct,
+                        True,
+                        low[i, col],
+                        high[i, col],
+                        taker[col],
+                        slippage[col],
+                        fixed_fees,
+                        leverage,
+                        close_filled[before, col],
+                        _flex(volume, i, col),
+                        _flex(impact, i, col),
+                        n_orders,
+                        o_idx,
+                        o_size,
+                        o_price,
+                        o_fees,
+                        o_side,
+                    )
         # état à la clôture : capital du compte, puis la stratégie
         net = 0.0
         gross = 0.0
@@ -1123,7 +1756,7 @@ def _run_shared(
         if i >= start and acct[A_DEAD] == 0.0:
             any_immediate = False
             for col in range(n_cols):
-                order = rule(
+                out = rule(
                     i,
                     col,
                     st[col, S_POS],
@@ -1137,48 +1770,88 @@ def _run_shared(
                     close,
                     *args,  # ARGS
                 )
-                immediate[col] = _store_order(st, col, i, delay, order) and not np.isnan(
-                    close[i, col]
-                )
-                any_immediate = any_immediate or immediate[col]
+                immediate[col, :] = -1
+                for q in range(1):  # N_OUT
+                    order = out  # PICK
+                    b = _store_order(st, col, i, delay, close_filled[i, col], order)
+                    if b >= 0 and np.isnan(close[i, col]):
+                        b = -1
+                    immediate[col, q] = b
+                    any_immediate = any_immediate or b >= 0
             if any_immediate:
                 # `same_close` : les ordres qui réduisent d'abord, comme en cours de barre
                 acct[A_VALUE] = equity
                 for reducing in (True, False):
                     for col in range(n_cols):
-                        if not immediate[col] or st[col, P_KIND] == NONE:
-                            continue
+                        for q in range(MAX_SLOTS):
+                            b = immediate[col, q]
+                            if b < 0 or st[col, b + P_KIND] == NONE:
+                                continue
+                            last = close_filled[i, col]
+                            pos = st[col, S_POS]
+                            wanted = _delta(
+                                st[col, b + P_SIZE],
+                                np.int64(st[col, b + P_TYPE]),
+                                pos,
+                                acct[A_VALUE],
+                                last,
+                            )
+                            if np.isnan(wanted) or wanted == 0.0:
+                                st[col, b + P_KIND] = NONE
+                                continue
+                            if (pos != 0.0 and (pos > 0.0) != (wanted > 0.0)) != reducing:
+                                continue
+                            fill = (
+                                last * (1.0 + slippage[col])
+                                if wanted > 0.0
+                                else last * (1.0 - slippage[col])
+                            )
+                            _execute_pending(
+                                i,
+                                col,
+                                st,
+                                col,
+                                b,
+                                acct,
+                                True,
+                                last,
+                                fill,
+                                taker[col],
+                                fixed_fees,
+                                leverage,
+                                allow_short,
+                                last,
+                                _flex(volume, i, col),
+                                _flex(impact, i, col),
+                                n_orders,
+                                o_idx,
+                                o_size,
+                                o_price,
+                                o_fees,
+                                o_side,
+                            )
+                equity = acct[A_CASH] + acct[A_NET]
+        if acct[A_DEAD] == 0.0:
+            for col in range(n_cols):
+                if i >= last_bar[col]:
+                    # plus de cotation (délistage) : fermeture au dernier prix connu
+                    pos = st[col, S_POS]
+                    if pos != 0.0:
                         last = close_filled[i, col]
-                        pos = st[col, S_POS]
-                        wanted = _delta(
-                            st[col, P_SIZE], np.int64(st[col, P_TYPE]), pos, acct[A_VALUE], last
-                        )
-                        if np.isnan(wanted) or wanted == 0.0:
-                            st[col, P_KIND] = NONE
-                            continue
-                        if (pos != 0.0 and (pos > 0.0) != (wanted > 0.0)) != reducing:
-                            continue
-                        fill = (
-                            last * (1.0 + slippage[col])
-                            if wanted > 0.0
-                            else last * (1.0 - slippage[col])
-                        )
-                        _execute_pending(
-                            i,
+                        gone = last * (1.0 - delisting_loss if pos > 0.0 else 1.0 + delisting_loss)
+                        _liquidate(
                             col,
+                            i,
                             st,
                             col,
                             acct,
                             True,
-                            last,
-                            fill,
+                            gone,
                             taker[col],
+                            slippage[col],
                             fixed_fees,
                             leverage,
-                            allow_short,
                             last,
-                            _flex(volume, i, col),
-                            _flex(impact, i, col),
                             n_orders,
                             o_idx,
                             o_size,
@@ -1186,34 +1859,34 @@ def _run_shared(
                             o_fees,
                             o_side,
                         )
-                equity = acct[A_CASH] + acct[A_NET]
-        if acct[A_DEAD] == 0.0 and equity <= 0.0 and acct[A_GROSS] > 0.0:
+                    _cancel_all(st, col)
+            equity = acct[A_CASH] + acct[A_NET]
+        if acct[A_DEAD] == 0.0 and acct[A_GROSS] > 0.0 and equity <= maintenance * acct[A_GROSS]:
+            # capital sous la marge de maintenance à la clôture : tout est liquidé
             for col in range(n_cols):
-                pos = st[col, S_POS]
-                if pos == 0.0:
-                    continue
                 last = close_filled[i, col]
-                fill = last * (1.0 - slippage[col]) if pos > 0.0 else last * (1.0 + slippage[col])
-                done, size, fees, side = _apply(
-                    st, col, acct, True, -pos, fill, taker[col], fixed_fees, leverage, True, last
+                _liquidate(
+                    col,
+                    i,
+                    st,
+                    col,
+                    acct,
+                    True,
+                    last,
+                    taker[col],
+                    slippage[col],
+                    fixed_fees,
+                    leverage,
+                    last,
+                    n_orders,
+                    o_idx,
+                    o_size,
+                    o_price,
+                    o_fees,
+                    o_side,
                 )
-                if done:
-                    _record(
-                        col,
-                        i,
-                        size,
-                        fill,
-                        fees,
-                        side,
-                        n_orders,
-                        o_idx,
-                        o_size,
-                        o_price,
-                        o_fees,
-                        o_side,
-                    )
-                st[col, P_KIND] = NONE
-            acct[A_DEAD] = 1.0
+            if acct[A_CASH] <= 0.0:
+                acct[A_DEAD] = 1.0
         for col in range(n_cols):
             position[i, col] = st[col, S_POS]
             cash_cum[i, col] = st[col, S_FLOW]
@@ -1221,7 +1894,9 @@ def _run_shared(
 
 
 @functools.cache
-def driver(shared: bool, n_args: int, builtin: str | None = None):
+def driver(
+    shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1, memory: bool = False
+):
     """Boucle de simulation compilée pour une règle à `n_args` arguments supplémentaires.
 
     Le gabarit appelle `rule(..., *args)` à chaque barre de chaque actif. Compilé tel quel,
@@ -1232,16 +1907,34 @@ def driver(shared: bool, n_args: int, builtin: str | None = None):
     `builtin` nomme une règle de ce module (`signal_rule`, `frame_rule`) : elle est alors
     inscrite dans la boucle au lieu d'être passée en argument, ce qui permet à numba de
     garder la compilation en cache sur disque. Une règle utilisateur est compilée une
-    fois par processus (quelques secondes).
+    fois par processus, sans `parallel=True` : cette option quadruple le temps de compilation
+    (8 s contre 2), et `run_independent` répartit lui-même les actifs sur des threads. `n_out` > 1 : la règle renvoie un tuple de
+    `n_out` ordres par appel, rangés chacun dans son emplacement. `memory` : le premier
+    élément d'`args` est le nombre de cases de mémoire par actif, et la règle reçoit en plus
+    son gain réalisé et cette mémoire ; sans elle, la boucle n'en porte aucune trace.
     """
     template = _run_shared if shared else _run_independent
     names = "".join(f"arg{k}, " for k in range(n_args))
     source = textwrap.dedent(inspect.getsource(template))
-    source = source.replace("# UNPACK", f"({names}) = args" if n_args else "pass", 1)
+    unpacked = f"n_memory, {names}" if memory else names
+    source = source.replace("# UNPACK", f"({unpacked}) = args" if unpacked else "pass", 1)
     if source.count("*args,  # ARGS") != 1 or source.count("    rule,\n") != 1:
         raise RuntimeError("gabarit du moteur d'ordres : appel de la règle introuvable")
+    if memory:
+        # en comptes séparés, chaque compte a sa propre matrice : même indice `memory[col]`
+        # qu'en compte partagé, sans qu'un actif puisse lire ou écrire celle d'un autre
+        if source.count("# MEMORY") != 1:
+            raise RuntimeError("gabarit du moteur d'ordres : place de la mémoire introuvable")
+        source = source.replace("# MEMORY", "memory = np.zeros((close.shape[1], n_memory))")
+        names = f"_realized(st, {'col' if shared else 0}), memory, {names}"
     source = source.replace("*args,  # ARGS", names)
-    name = f"{template.__name__}_{n_args}"
+    if n_out > 1:
+        markers = ("for q in range(1):  # N_OUT", "order = out  # PICK")
+        if any(source.count(marker) != 1 for marker in markers):
+            raise RuntimeError("gabarit du moteur d'ordres : boucle des ordres introuvable")
+        source = source.replace(markers[0], f"for q in range({n_out}):")
+        source = source.replace(markers[1], "order = out[q]")
+    name = f"{template.__name__}_{n_args}_{n_out}{'_memory' if memory else ''}"
     if builtin is not None:
         if source.count("rule(\n") != 1:
             raise RuntimeError("gabarit du moteur d'ordres : appel de la règle introuvable")
@@ -1253,27 +1946,70 @@ def driver(shared: bool, n_args: int, builtin: str | None = None):
     exec(compile(source, __file__, "exec"), globals(), scope)  # noqa: S102
     function = scope[name]
     function.__module__ = __name__
-    cache = builtin is not None
-    if shared:
-        return njit(cache=cache, nogil=True)(function)
-    return column_kernel(cache=cache)(function)
+    if shared or builtin is None:
+        return njit(cache=builtin is not None, nogil=True)(function)
+    return column_kernel(function)
 
 
-_BUILTIN_RULES = {"signal_rule": signal_rule, "frame_rule": frame_rule}
+_COMPILED = type(no_order)  # une boucle sans variante parallèle
+_BUILTIN_RULES = {"signal_rule": signal_rule, "frame_rule": frame_rule, "slots_rule": slots_rule}
+_BUILTIN_OUTPUTS = {"slots_rule": MAX_SLOTS}
 
 
-def _run(shared, rule, args, inputs):
+def _compiled(shared, rule, args, n_out, memory):
+    """Boucle compilée pour `rule`, et les premiers arguments à lui donner."""
+    if not 1 <= n_out <= MAX_SLOTS:
+        raise ValueError(f"une règle émet de 1 à {MAX_SLOTS} ordres par barre")
     for name, builtin in _BUILTIN_RULES.items():
         if rule is builtin:
-            return driver(shared, len(args), name)(args, *inputs)
-    return driver(shared, len(args))(rule, args, *inputs)
+            return driver(shared, len(args), name, _BUILTIN_OUTPUTS.get(name, 1)), (args,)
+    if memory:
+        return driver(shared, len(args), None, n_out, True), (rule, (int(memory), *args))
+    return driver(shared, len(args), None, n_out), (rule, args)
 
 
-def run_independent(rule, args, *inputs):
-    """Un compte de `init_cash` par actif, simulés en parallèle : voir `_run_independent`."""
-    return _run(False, rule, args, inputs)
+def _outputs(n_bars, n_cols, capacity):
+    """Tableaux remplis par `_run_independent`, contigus par actif."""
+    return (
+        np.empty((n_bars, n_cols), order="F"),
+        np.empty((n_bars, n_cols), order="F"),
+        np.zeros(n_cols, dtype=np.int64),
+        np.empty((capacity, n_cols), dtype=np.int64, order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), dtype=np.int8, order="F"),
+    )
 
 
-def run_shared(rule, args, *inputs):
+def run_independent(rule, args, *inputs, n_out=1, memory=0):
+    """Un compte de `init_cash` par actif, simulés en parallèle.
+
+    `inputs` : les paramètres de `_run_independent`, de `open_` à `delisting_loss`, puis la
+    capacité des tampons d'ordres. Renvoie `(position, flux de trésorerie cumulé, nombre
+    d'ordres par actif, idx, quantité, prix, frais, sens)`. Si un actif passe plus d'ordres
+    que cette capacité, son compteur le dit et l'appelant relance avec la bonne.
+    """
+    *inputs, capacity = inputs
+    n_bars, n_cols = inputs[0].shape
+    out = _outputs(n_bars, n_cols, capacity)
+    kernel, leading = _compiled(False, rule, args, n_out, memory)
+
+    def simulate(columns):
+        kernel(*leading, *inputs, *columns, *out)
+
+    if isinstance(kernel, _COMPILED) and not in_worker():
+        # règle utilisateur : la boucle n'est pas parallèle, les actifs vont sur des threads.
+        # Des lots plus petits que la part d'un cœur équilibrent des actifs inégaux
+        workers = default_workers()
+        step = max(1, n_cols // (2 * workers))
+        map_tasks(simulate, [(a, min(a + step, n_cols)) for a in range(0, n_cols, step)], workers)
+    else:
+        simulate((0, n_cols))
+    return out
+
+
+def run_shared(rule, args, *inputs, n_out=1, memory=0):
     """Un seul compte pour tous les actifs : voir `_run_shared`."""
-    return _run(True, rule, args, inputs)
+    kernel, leading = _compiled(True, rule, args, n_out, memory)
+    return kernel(*leading, *inputs)

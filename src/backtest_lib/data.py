@@ -122,6 +122,9 @@ class MarketData:
     funding: pd.DataFrame | None = None
     # symbole -> raison pour laquelle son funding n'a pas pu être chargé (compté à 0)
     funding_failures: dict[str, str] = field(default_factory=dict)
+    # données autres que les prix (on-chain, flux d'ETF...), posées par `with_extra` : pour
+    # chaque nom, une matrice barres x symboles de la valeur connue à la clôture de la barre
+    extra: dict[str, pd.DataFrame] = field(default_factory=dict)
 
     # ------------------------------------------------------------ construction
     @classmethod
@@ -263,6 +266,13 @@ class MarketData:
 
         return fill_prices(self.close_values)
 
+    @cached_property
+    def last_quotes(self) -> np.ndarray:
+        """Indice de la dernière clôture cotée de chaque actif (-1 s'il n'en a aucune)."""
+        quoted = np.isfinite(self.close_values)
+        last = quoted.shape[0] - 1 - np.argmax(quoted[::-1], axis=0)
+        return np.where(quoted.any(axis=0), last, -1)
+
     def __len__(self) -> int:
         return len(self.close)
 
@@ -270,6 +280,7 @@ class MarketData:
         changes = {name: func(getattr(self, name)) for name in FIELDS}
         if self.funding is not None:
             changes["funding"] = func(self.funding.reindex(index=self.index, columns=self.symbols))
+        changes["extra"] = {name: func(frame) for name, frame in self.extra.items()}
         return replace(self, **changes)
 
     def with_funding(self, funding: pd.DataFrame) -> MarketData:
@@ -294,6 +305,40 @@ class MarketData:
             self, funding=funding_per_bar(events, self.index, self.symbols, tolerance=tolerance)
         )
 
+    def with_extra(
+        self,
+        name: str,
+        rows: pd.DataFrame | Mapping[str, pd.DataFrame],
+        *,
+        max_age: str | pd.Timedelta | None = None,
+    ) -> MarketData:
+        """Même panel avec une série datée de plus, lue par la stratégie dans `extra[name]`.
+
+        `rows` a une ligne par valeur publiée : `timestamp` (date que la valeur décrit),
+        `available_at` (instant où elle a été publiée, UTC) et `value`. Un DataFrame vaut
+        pour tous les symboles ; un `dict[symbole, DataFrame]` donne une série par symbole,
+        et NaN aux autres.
+
+        La ligne `t` porte la valeur la plus récente déjà publiée à la clôture de la barre
+        `t` (ouverture + timeframe). Une révision remplace l'ancienne valeur à partir de sa
+        propre publication, jamais avant. NaN avant la première publication et, avec
+        `max_age`, quand la dernière date de plus longtemps (source arrêtée).
+        """
+        closes = self.index + timeframe_to_timedelta(self.timeframe)
+        age = None if max_age is None else pd.Timedelta(max_age)
+        if isinstance(rows, Mapping):
+            unknown = sorted(set(rows) - set(self.symbols))
+            if unknown:
+                raise KeyError(f"{name} fourni pour des symboles absents du panel : {unknown}")
+            values = np.full((len(self), len(self.symbols)), np.nan)
+            for symbol, table in rows.items():
+                values[:, self.symbols.index(symbol)] = _known_at(name, table, closes, age)
+        else:
+            known = _known_at(name, rows, closes, age)
+            values = np.repeat(known[:, None], len(self.symbols), axis=1)
+        frame = pd.DataFrame(values, index=self.index, columns=self.close.columns)
+        return replace(self, extra={**self.extra, name: frame})
+
     def select(self, symbols: Iterable[str]) -> MarketData:
         """Sous-panel restreint à `symbols` (ordre conservé)."""
         symbols = list(symbols)
@@ -303,8 +348,14 @@ class MarketData:
         return self._map(lambda frame: frame.loc[:, symbols])
 
     def between(self, start=None, end=None) -> MarketData:
-        """Sous-panel sur `[start, end]` (bornes incluses, UTC)."""
-        return self._map(lambda frame: frame.loc[_utc(start) : _utc(end)])
+        """Sous-panel sur `[start, end]` (bornes incluses, UTC) ; erreur s'il est vide."""
+        part = self._map(lambda frame: frame.loc[_utc(start) : _utc(end)])
+        if not len(part) and len(self):
+            raise ValueError(
+                f"Aucune barre entre {start} et {end} : le panel va de"
+                f" {self.index[0].isoformat()} à {self.index[-1].isoformat()}"
+            )
+        return part
 
     def bars(self, start: int | None = None, stop: int | None = None) -> MarketData:
         """Sous-panel par positions entières `[start, stop)`."""
@@ -314,8 +365,13 @@ class MarketData:
         """Rendements simples close à close, sans remplissage des trous."""
         return self.close.pct_change(fill_method=None)
 
-    def resample(self, timeframe: str) -> MarketData:
-        """Agrège vers un timeframe plus long (barres étiquetées par leur ouverture)."""
+    def resample(self, timeframe: str, *, drop_unclosed: bool = True) -> MarketData:
+        """Agrège vers un timeframe plus long (barres étiquetées par leur ouverture).
+
+        La dernière barre est retirée si le panel s'arrête avant sa fin : ses prix ne sont
+        pas définitifs. `drop_unclosed=False` la garde, pour un marché dont la séance finit
+        avant la barre (actions : la journée de bourse s'arrête avant minuit UTC).
+        """
         if timeframe_to_timedelta(timeframe) < timeframe_to_timedelta(self.timeframe):
             raise ValueError(f"{timeframe} est plus fin que {self.timeframe}")
         rule = timeframe_to_freq(timeframe)
@@ -328,6 +384,11 @@ class MarketData:
 
         frames = {name: aggregate(name) for name in FIELDS}
         keep = frames["close"].notna().any(axis=1)
+        if drop_unclosed:
+            known_until = self.index[-1] + timeframe_to_timedelta(self.timeframe)
+            keep &= keep.index + timeframe_to_timedelta(timeframe) <= known_until
+            if not keep.any():
+                raise ValueError(f"Aucune barre {timeframe} complète dans ce panel")
         changes = {n: f[keep] for n, f in frames.items()}
         if self.funding is not None:
             # même règle que `funding_per_bar` : le taux d'une barre fine va à la
@@ -337,6 +398,11 @@ class MarketData:
                 self.index, self.funding.to_numpy(dtype="float64"), coarse, pd.Timedelta(0)
             )
             changes["funding"] = pd.DataFrame(totals, index=coarse, columns=self.funding.columns)
+        changes["extra"] = {
+            # skipna=False : une valeur périmée en fin de barre reste NaN
+            name: frame.resample(rule, label="left", closed="left").last(skipna=False)[keep]
+            for name, frame in self.extra.items()
+        }
         return replace(self, **changes, timeframe=timeframe)
 
     # ------------------------------------------------------------- qualité
@@ -413,6 +479,10 @@ class MarketData:
         if self.funding is not None:
             digest.update(b"funding")
             digest.update(np.ascontiguousarray(self.funding.to_numpy(dtype="float64")).tobytes())
+        for name in sorted(self.extra):
+            digest.update(f"extra:{name}".encode())
+            values = self.extra[name].to_numpy(dtype="float64")
+            digest.update(np.ascontiguousarray(values).tobytes())
         return digest.hexdigest()
 
     def describe(self) -> dict[str, Any]:
@@ -428,7 +498,39 @@ class MarketData:
             "failures": dict(self.failures),
             "funding": self.funding is not None,
             "funding_failures": dict(self.funding_failures),
+            # part des barres où chaque série datée est connue
+            "extra": {name: float(f.notna().mean().mean()) for name, f in self.extra.items()},
         }
+
+
+def _known_at(
+    name: str, rows: pd.DataFrame, closes: pd.DatetimeIndex, max_age: pd.Timedelta | None
+) -> np.ndarray:
+    """Dernière valeur publiée à chaque instant de `closes` (voir `MarketData.with_extra`)."""
+    missing = [c for c in ("timestamp", "available_at", "value") if c not in rows.columns]
+    if missing:
+        raise ValueError(f"{name} : colonnes absentes : {missing}")
+    rows = rows[rows["value"].notna()]
+    described = pd.DatetimeIndex(pd.to_datetime(rows["timestamp"], utc=True)).as_unit("ns")
+    published = pd.DatetimeIndex(pd.to_datetime(rows["available_at"], utc=True)).as_unit("ns")
+    if described.hasnans or published.hasnans:
+        raise ValueError(f"{name} : une valeur sans date ou sans date de publication")
+    if (published < described).any():
+        raise ValueError(f"{name} : une valeur est publiée avant la date qu'elle décrit")
+    out = np.full(len(closes), np.nan)
+    order = np.lexsort((described.asi8, published.asi8))
+    stamps = described.asi8[order]
+    # la correction tardive d'une date ancienne ne masque pas une valeur plus récente
+    newest = stamps >= np.maximum.accumulate(stamps) if len(stamps) else stamps.astype(bool)
+    times = published.asi8[order][newest]
+    values = rows["value"].to_numpy(dtype="float64")[order][newest]
+    clock = closes.as_unit("ns").asi8
+    last = np.searchsorted(times, clock, side="right") - 1
+    known = last >= 0
+    if max_age is not None:
+        known[known] = clock[known] - times[last[known]] <= max_age.value
+    out[known] = values[last[known]]
+    return out
 
 
 def funding_per_bar(

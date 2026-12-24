@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
-from typing import List, Optional
 
 from .exceptions import BrokerError, InvalidOrder, OrderNotFound
 from .models import Balance, Order, OrderSide, OrderStatus, OrderType, Position, Quote
@@ -20,6 +19,7 @@ class Broker(ABC):
 
     name: str  # "binance" | "ibkr" | "saxo"
     paper: bool  # True = testnet/sim
+    _CONFIRM_S = 5.0  # delai maximal pour connaitre l'etat final d'un ordre annule
 
     @abstractmethod
     def place_order(
@@ -28,8 +28,8 @@ class Broker(ABC):
         side: OrderSide,
         quantity: float,
         order_type: OrderType = OrderType.MARKET,
-        price: Optional[float] = None,
-        client_order_id: Optional[str] = None,
+        price: float | None = None,
+        client_order_id: str | None = None,
         outside_rth: bool = False,
     ) -> Order:
         """Place un ordre. Pour LIMIT, `price` est obligatoire.
@@ -41,17 +41,17 @@ class Broker(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> Order:
         """Annule un ordre par id. `symbol` peut etre requis selon le broker."""
         raise NotImplementedError
 
     @abstractmethod
-    def get_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order:
         """Recupere l'etat courant d'un ordre par id."""
         raise NotImplementedError
 
     @abstractmethod
-    def get_open_orders(self, symbol: Optional[str] = None) -> List[Order]:
+    def get_open_orders(self, symbol: str | None = None) -> list[Order]:
         """Liste les ordres ouverts (eventuellement filtres par symbole)."""
         raise NotImplementedError
 
@@ -61,7 +61,7 @@ class Broker(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def get_balance(self) -> List[Balance]:
+    def get_balance(self) -> list[Balance]:
         """Liste des soldes par devise."""
         raise NotImplementedError
 
@@ -72,11 +72,11 @@ class Broker(ABC):
 
     def validate(self, symbol: str) -> None:
         """Verifie que le symbole est tradable. No-op par defaut."""
-        return None
+        return
 
     def disconnect(self) -> None:
         """Libere les ressources (socket, session). No-op par defaut."""
-        return None
+        return
 
     # ---- Smart entry (climbing limit + market fallback) ----------------
 
@@ -154,7 +154,7 @@ class Broker(ABC):
 
         step_time = max_wait_s / steps
         remaining = float(quantity)
-        last_order: Optional[Order] = None
+        last_order: Order | None = None
 
         for price in prices:
             if remaining <= 0:
@@ -164,24 +164,15 @@ class Broker(ABC):
             last_order = order
             deadline = time.monotonic() + step_time
             while time.monotonic() < deadline:
-                time.sleep(poll_interval_s)
+                self._pause(poll_interval_s)
                 current = self._safe_get_order(order.id, symbol)
                 if current is not None and current.status == OrderStatus.FILLED:
                     return current
-            # timeout : cancel et recupere le filled effectif
-            try:
-                canceled = self.cancel_order(order.id, symbol=symbol)
-                filled_round = canceled.filled_quantity
-                last_order = canceled
-            except OrderNotFound:
-                refreshed = self._safe_get_order(order.id, symbol)
-                if refreshed is not None and refreshed.status == OrderStatus.FILLED:
-                    return refreshed
-                filled_round = refreshed.filled_quantity if refreshed else 0.0
-            except BrokerError:
-                refreshed = self._safe_get_order(order.id, symbol)
-                filled_round = refreshed.filled_quantity if refreshed else 0.0
-            remaining -= filled_round
+            # timeout : annule, puis ne repart que sur ce qui n'est surement pas rempli
+            last_order = self._cancel_and_confirm(order.id, symbol, poll_interval_s)
+            if last_order.status == OrderStatus.FILLED:
+                return last_order
+            remaining -= last_order.filled_quantity
 
         if remaining > 0 and allow_market_fallback:
             if outside_rth:
@@ -199,7 +190,36 @@ class Broker(ABC):
             )
         return last_order  # type: ignore[return-value]
 
-    def _safe_get_order(self, order_id: str, symbol: Optional[str]) -> Optional[Order]:
+    def _pause(self, seconds: float) -> None:
+        """Attente entre deux lectures d'un ordre (IBKR y traite ses evenements)."""
+        time.sleep(seconds)
+
+    def _cancel_and_confirm(self, order_id: str, symbol: str, poll_interval_s: float) -> Order:
+        """Annule un ordre et attend son etat final, relu chez le broker.
+
+        Tant que l'ordre peut encore etre rempli, en renvoyer un autre risquerait un
+        doublon : sans etat final apres `_CONFIRM_S` secondes, leve `BrokerError`.
+        """
+        reason = ""
+        try:
+            self.cancel_order(order_id, symbol=symbol)
+        except BrokerError as e:  # peut-etre deja rempli : la relecture tranche
+            reason = f" ({e})"
+        deadline = time.monotonic() + self._CONFIRM_S
+        while True:
+            current = self._safe_get_order(order_id, symbol)
+            if current is not None and current.status not in (
+                OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED,
+            ):
+                return current
+            if time.monotonic() >= deadline:
+                raise BrokerError(
+                    f"{symbol} : etat final de l'ordre {order_id} inconnu apres annulation{reason}. "
+                    "Rien d'autre n'est envoye : verifier l'ordre chez le broker."
+                )
+            self._pause(poll_interval_s)
+
+    def _safe_get_order(self, order_id: str, symbol: str | None) -> Order | None:
         try:
             return self.get_order(order_id, symbol=symbol)
         except (OrderNotFound, BrokerError):

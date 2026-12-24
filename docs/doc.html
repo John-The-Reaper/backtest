@@ -488,6 +488,7 @@
   <a href="#bl-capacity" class="method">capacity (capacité)</a>
   <a href="#bl-portfolio" class="method">portfolio (construction)</a>
   <a href="#bl-validate" class="method">run_sweep / walk_forward</a>
+  <a href="#bl-timing" class="method">timing (signal face au hasard)</a>
   <a href="#bl-validation" class="method">validation (surapprentissage)</a>
   <a href="#bl-lob" class="method">lob (carnet d'ordres)</a>
   <a href="#bl-research" class="method">research (paires)</a>
@@ -1218,7 +1219,7 @@ Un total d’OI nul avec toutes les venues indisponibles n’est pas une observa
     <p class="class-desc">
       Couche d'exécution d'ordres réels ou paper, totalement découplée du backtest. Chaque broker implémente l'interface <a href="#bro-base">Broker</a>
       (<code>place_order</code>, <code>cancel_order</code>, <code>get_open_orders</code>, <code>get_position</code>, <code>get_balance</code>).
-      Les ordres, positions et soldes sont normalisés dans les dataclasses <code>Order</code>, <code>Position</code>, <code>Balance</code>, <code>Fill</code>,
+      Les ordres, positions et soldes sont normalisés dans les dataclasses <code>Order</code>, <code>Position</code>, <code>Balance</code>,
       et toutes les exceptions natives (ccxt, ib_insync, requests) sont wrappées dans <code>BrokerError</code> et ses sous-classes
       (<code>AuthError</code>, <code>InsufficientFunds</code>, <code>InvalidOrder</code>, <code>OrderNotFound</code>, <code>SymbolNotFound</code>, <code>RateLimited</code>, <code>BrokerConnectionError</code>).
     </p>
@@ -1294,7 +1295,7 @@ lmt <span class="op">=</span> bro.place_order(<span class="str">"BTC/USDT"</span
 bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/USDT"</span>)</code></pre>
       <div class="warn-box">
         <strong>Spot only</strong>
-        <code>Position.avg_entry_price</code> est toujours <code>None</code> sur spot — Binance ne le calcule pas. Pour un suivi PnL fin, agréger les <code>Fill</code> côté client.
+        <code>Position.avg_entry_price</code> est toujours <code>None</code> sur spot — Binance ne le calcule pas.
       </div>
     </div>
   </div>
@@ -1314,7 +1315,7 @@ bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/U
         <tr><td>host</td><td>str</td><td>Si <code>None</code>, <code>IBKR_HOST</code> ou <code>127.0.0.1</code>.</td><td><code>None</code></td></tr>
         <tr><td>port</td><td>int</td><td>Si <code>None</code>, <code>IBKR_PORT</code> ou <code>7497</code> (paper TWS) / <code>7496</code> (live TWS). IB Gateway : <code>4002</code> / <code>4001</code>.</td><td><code>None</code></td></tr>
         <tr><td>client_id</td><td>int</td><td>Si <code>None</code>, <code>IBKR_CLIENT_ID</code> ou un ID aléatoire (1000–9999) — évite la collision avec un <code>IBKRProvider</code> connecté en parallèle.</td><td><code>None</code></td></tr>
-        <tr><td>paper</td><td>bool</td><td>Influence le port par défaut quand <code>port=None</code>.</td><td><code>True</code></td></tr>
+        <tr><td>paper</td><td>bool</td><td>Choisit le port par défaut quand <code>port=None</code>. Un port standard de l'autre type de compte lève <code>ValueError</code>.</td><td><code>True</code></td></tr>
         <tr><td>timeout</td><td>float</td><td>Timeout connexion socket (secondes).</td><td><code>15.0</code></td></tr>
       </table>
       <p class="method-desc" style="margin-top: 12px;">
@@ -1322,7 +1323,7 @@ bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/U
       </p>
       <p class="method-desc">
         <strong>Mapping ib_insync</strong> : <code>place_order</code> → <code>placeOrder</code> (<code>MarketOrder</code> ou <code>LimitOrder</code>) ;
-        <code>cancel_order</code> → <code>cancelOrder</code> via cache interne <code>_orders: dict[str, Trade]</code> ;
+        <code>cancel_order</code> → <code>cancelOrder</code> via cache interne <code>_orders: dict[str, Trade]</code> (identifiant <code>&lt;clientId&gt;-&lt;numéro&gt;</code> ; seul le client qui a placé l'ordre peut l'annuler) ;
         <code>get_open_orders</code> → <code>reqAllOpenOrders</code> + <code>openTrades()</code> ;
         <code>get_position</code> → <code>positions()</code> filtré ;
         <code>get_balance</code> → <code>accountSummary()</code> agrégé sur <code>TotalCashValue</code> et <code>AvailableFunds</code> par devise.
@@ -1357,7 +1358,7 @@ bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/U
       </table>
       <p class="method-desc" style="margin-top: 12px;">
         <strong>Résolution Uic</strong> : Saxo identifie les instruments par <code>Uic</code> (entier interne), pas par ticker.
-        <code>SaxoBroker</code> maintient un cache <code>symbol → Uic</code> alimenté par <code>GET /ref/v1/instruments?Keywords=…</code>.
+        <code>SaxoBroker</code> maintient un cache <code>symbol → Uic</code> alimenté par <code>GET /ref/v1/instruments?Keywords=…</code>. Seul un symbole identique est accepté, avec sa place (<code>T:xnys</code>) si plusieurs le cotent.
         AssetType par défaut : <code>Stock</code> (pour FxSpot, surcharger via injection manuelle dans le cache).
       </p>
       <p class="method-desc">
@@ -1405,6 +1406,7 @@ bro.cancel_order(lmt.id, symbol<span class="op">=</span><span class="str">"BTC/U
         <li><strong>IBKR hors RTH</strong> (<code>outside_rth=True</code>) : bascule sur le climb LIMIT générique avec <code>outsideRth=True</code> sur chaque ordre. Fallback final = LIMIT cross-spread (ask×1.005 BUY / bid×0.995 SELL) au lieu de MARKET.</li>
         <li><strong>Binance / Saxo</strong> : <em>climbing limit</em> — lit le quote, poste un <code>LIMIT @ mid</code>, puis grimpe en <code>steps</code> paliers vers ask (BUY) ou bid (SELL). Suit la quantité restante entre chaque palier (fills partiels gérés).</li>
       </ul>
+      <p class="method-desc">Avant tout nouvel ordre, l'annulation du précédent est confirmée par une relecture. Sans état final au bout de 5 s, <code>BrokerError</code> est levée et rien d'autre n'est envoyé.</p>
       <pre><code><span class="cm"># Achat AAPL avec 10s de patience, jamais market</span>
 order <span class="op">=</span> bro.smart_buy(<span class="str">"AAPL"</span>, <span class="nb">10</span>, max_wait_s<span class="op">=</span><span class="nb">10</span>, allow_market_fallback<span class="op">=</span><span class="param-default">False</span>)
 
@@ -1454,9 +1456,10 @@ order <span class="op">=</span> ibkr.smart_buy(<span class="str">"AAPL"</span>, 
       <tr><td><code>MarketData.from_manager(manager, symbols, timeframe, start, end, max_workers=1, drop_unclosed=True)</code></td><td>Charge via <a href="#dm">DataManager</a>. Un symbole en échec n'emporte pas les autres : il est consigné dans <code>failures</code>. La barre en cours (non close) est retirée.</td></tr>
       <tr><td><code>MarketData.from_frames(frames, timeframe)</code></td><td>Construit le panel depuis un <code>dict[symbole, DataFrame]</code> (sortie de <code>get_many</code>, fichiers locaux lus par <code>read_ohlcv_file</code>).</td></tr>
       <tr><td><code>coverage()</code></td><td>Rapport par symbole : première et dernière barre, barres manquantes, trous, doublons retirés, volumes nuls, OHLC incohérents, rendements extrêmes. À lire avant d'interpréter une performance.</td></tr>
-      <tr><td><code>select</code>, <code>between</code>, <code>bars</code>, <code>resample</code></td><td>Sous-univers, sous-période (bornes UTC incluses), tranche par positions, agrégation vers un timeframe plus long.</td></tr>
+      <tr><td><code>select</code>, <code>between</code>, <code>bars</code>, <code>resample</code></td><td>Sous-univers, sous-période (bornes UTC incluses), tranche par positions, agrégation vers un timeframe plus long. <code>between</code> lève <code>ValueError</code> si la période est vide. <code>resample</code> retire la dernière barre si le panel s'arrête avant sa fin ; <code>drop_unclosed=False</code> la garde (actions, dont la séance finit avant minuit UTC).</td></tr>
       <tr><td><code>with_funding(taux)</code></td><td>Ajoute une matrice de taux de funding par barre (positif : les longs paient les shorts). Sa présence fait passer la simulation par le moteur d'ordres ; <code>resample</code> reporte chaque taux sur la première barre agrégée ouverte à son heure ou après.</td></tr>
       <tr><td><code>with_funding_events(règlements)</code>, <code>from_manager(..., funding=FundingManager)</code></td><td>Historique réel : un règlement survenu à <code>T</code> est posé sur la première barre qui s'ouvre à <code>T</code> ou après (tolérance d'horodatage d'une minute) et s'applique à la position d'ouverture de cette barre. Exact quand les règlements tombent sur des ouvertures de barres. Un symbole dont le funding échoue reste dans le panel, compté à zéro, et figure dans <code>funding_failures</code> et dans les hypothèses du run. En TOML : <code>funding = true</code> dans <code>[data]</code>, avec <code>provider = "ccxt"</code> et un <code>exchange</code> explicite. Le funding est celui du perpétuel, les prix ceux du spot.</td></tr>
+      <tr><td><code>with_extra(nom, lignes, max_age=None)</code></td><td>Ajoute une série datée (on-chain, flux d'ETF...), lue dans <code>data.extra[nom]</code>. Colonnes <code>timestamp</code>, <code>available_at</code>, <code>value</code> ; une valeur n'est visible qu'à partir de la clôture de barre qui suit sa publication. <code>max_age</code> efface une valeur trop ancienne.</td></tr>
       <tr><td><code>fingerprint()</code></td><td>SHA-256 du contenu, écrit dans le manifeste de chaque run.</td></tr>
     </table>
   </div></div>
@@ -1530,8 +1533,11 @@ class Breakout(Strategy):
       <tr><td><code>fees</code>, <code>fixed_fees</code>, <code>slippage</code></td><td>0.001, 0, 0.0005</td><td>Frais proportionnels et fixes par ordre, glissement défavorable sur le prix d'exécution.</td></tr>
       <tr><td><code>execution</code></td><td><code>next_open</code></td><td><code>next_open</code>, <code>next_close</code> ou <code>same_close</code>.</td></tr>
       <tr><td><code>portfolio</code></td><td><code>independent</code></td><td><code>independent</code> : un compte par actif. <code>shared</code> : un seul compte à cash partagé, obligatoire pour les <code>Weights</code>.</td></tr>
-      <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position ; écart de poids minimal déclenchant un ordre.</td></tr>
-      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stops en fraction de la clôture de la barre d'entrée (mode <code>independent</code>). Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés.</td></tr>
+      <tr><td><code>position_size</code>, <code>rebalance_tolerance</code></td><td>1/N, 0</td><td>Mode <code>shared</code> : fraction du capital par position (N = nombre d'actifs négociés, avec ou sans signal) ; écart de poids minimal déclenchant un ordre.</td></tr>
+      <tr><td><code>sl_stop</code>, <code>tp_stop</code></td><td>None</td><td>Stop-loss et take-profit en fraction du prix d'entrée, simulés par le <a href="#bl-orders">moteur d'ordres</a> : niveau sur le prix d'exécution de l'entrée, stop-loss testé dès le reste de la barre d'entrée, stop-loss avant take-profit, glissement et frais taker sur le stop.</td></tr>
+      <tr><td><code>stop_model</code></td><td><code>orders</code></td><td><code>vectorbt</code> : convention du noyau rapide et de vectorbt, pour comparer les moteurs (niveau sur la clôture de la barre d'entrée, rien sur cette barre, stop sans glissement : optimiste ; mode <code>independent</code>).</td></tr>
+      <tr><td><code>delisting</code>, <code>delisting_loss</code></td><td><code>close</code>, 0</td><td>Actif dont les cotations s'arrêtent avant la fin : position fermée à la première barre sans cotation, au dernier prix connu diminué de <code>delisting_loss</code>, glissement et frais taker compris ; <code>hold</code> la garde à son dernier prix (optimiste).</td></tr>
+      <tr><td><code>maintenance_margin</code>, <code>liquidation_fee</code></td><td>0, 0</td><td>Moteur d'ordres : liquidation quand le capital passe sous cette fraction de l'exposition brute, dans la barre en compte séparé (avant un stop-loss plus éloigné), à la clôture en compte partagé ; frais de liquidation en fraction du notionnel.</td></tr>
       <tr><td><code>engine</code></td><td><code>native</code></td><td><code>native</code> : noyau numba (<code>src/backtest_lib/simulation/kernel.py</code>), stops compris. <code>vectorbt</code> : moteur de référence, plus lent, mêmes résultats. <code>orders</code> : <a href="#bl-orders">moteur d'ordres</a>, pris d'office dès qu'une stratégie ou une des hypothèses ci-dessous le demande.</td></tr>
       <tr><td><code>maker_fees</code></td><td><code>fees</code></td><td>Moteur d'ordres : frais des exécutions passives (ordres limite, take-profit).</td></tr>
       <tr><td><code>asset_fees</code>, <code>asset_slippage</code></td><td>None</td><td>Moteur d'ordres : frais et glissement propres à certains symboles, <code>{symbole: valeur}</code>.</td></tr>
@@ -1567,14 +1573,15 @@ class Breakout(Strategy):
   <h3 id="bl-orders">Orders / OrderRule</h3>
   <div class="method-card"><div class="method-body">
     <p class="method-desc">Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un signal, et viser un poids.
-    <code>src/backtest_lib/simulation/order_engine.py</code> simule des ordres explicites, un ordre en attente par actif (un nouvel ordre remplace le précédent).</p>
+    <code>src/backtest_lib/simulation/order_engine.py</code> simule des ordres explicites, jusqu'à quatre ordres en attente par actif, un par emplacement (un nouvel ordre remplace celui de son emplacement).</p>
     <table class="dm-reference">
       <tr><th>Élément</th><th>Couverture</th></tr>
       <tr><td>Types d'ordres</td><td>Au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (<code>valid_for</code>).</td></tr>
       <tr><td>Tailles (<code>size_type</code>)</td><td><code>units</code>, <code>value</code>, <code>percent</code> du capital, ou cibles <code>target_units</code>, <code>target_value</code>, <code>target_percent</code>.</td></tr>
+      <tr><td>Plusieurs ordres</td><td>Quatre emplacements par actif, traités dans l'ordre où la barre les atteint ; groupes OCO (<code>OrderSlots(slots, oco)</code>, ou <code>OrderRule(..., orders_per_bar=n)</code> avec <code>slot=</code> et <code>oco=</code>).</td></tr>
       <tr><td>Sorties attachées</td><td><code>sl_stop</code>, <code>tp_stop</code>, <code>trail_stop</code>, par ordre ou par défaut depuis <code>BacktestConfig</code>.</td></tr>
       <tr><td>Comptes</td><td>Un par actif (<code>independent</code>) ou un seul (<code>shared</code>) : les ordres qui réduisent une position passent avant ceux qui l'augmentent.</td></tr>
-      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, liquidation quand le capital d'un compte tombe à zéro.</td></tr>
+      <tr><td>Coûts et risque</td><td>Frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, levier maximal, marge de maintenance et liquidation dans la barre, fermeture des actifs qui cessent d'être cotés.</td></tr>
       <tr><td>Capacité</td><td>Plafond de participation au volume de la barre, exécution partielle avec reste reporté ou abandonné, impact de marché en racine carrée (<code>max_participation</code>, <code>unfilled</code>, <code>market_impact</code>, <code>impact_window</code>).</td></tr>
     </table>
     <p class="method-desc"><code>Orders(size, size_type="units", limit=None, stop=None, cancel=None, valid_for=0, sl_stop=None, tp_stop=None, trail_stop=None)</code>
@@ -1582,7 +1589,11 @@ class Breakout(Strategy):
     <code>@njit</code> appelée à la clôture de chaque barre pour chaque actif, avec l'état de sa position :
     <code>rule(i, col, position, cash, equity, entry, held, open_, high, low, close, *args)</code>. Elle renvoie
     <code>no_order()</code>, <code>market(size, size_type)</code>, <code>limit(size, price, ...)</code>, <code>stop(size, trigger, ...)</code>,
-    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code>, <code>set_exits(sl, tp, trail)</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+    <p class="method-desc"><code>set_exits</code> change les sorties de la position ouverte à partir de la barre suivante : <code>sl</code> et <code>tp</code> sont des prix,
+    <code>trail</code> une fraction ; NaN laisse la sortie en place, <code>np.inf</code> la retire. Avec <code>OrderRule(rule, args, memory=k)</code>, la règle reçoit
+    deux arguments de plus avant les siens, <code>realized</code> (gain réalisé cumulé de l'actif, net de frais) et <code>memory</code> : <code>memory[col, 0..k-1]</code>
+    est gardé d'une barre à l'autre. En compte partagé, elle voit la mémoire de tous les actifs. Exemple dans <code>docs/simulation.md</code>.</p>
 <pre><code>from numba import njit
 from backtest_lib import OrderRule, indicators as ind, order_engine as oe
 
@@ -1682,6 +1693,21 @@ print(sweep.ranked().head(), sweep.best_params(), sweep.deflated_sharpe())
 wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
 print(wf.folds)       # paramètres retenus, métrique train et test par pli
 print(wf.summary())   # métriques hors échantillon</code></pre>
+  </div></div>
+
+  <h3 id="bl-timing">timing (le signal face au hasard)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.evaluation.timing</code> compare les signaux d'une stratégie aux mêmes signaux décalés dans le temps : leur nombre
+    et leur durée restent les mêmes, seul leur lien avec les prix est rompu. Ces mesures lisent le futur : elles ne doivent jamais nourrir une stratégie.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Ce qu'elle mesure</th><th>Limite</th></tr>
+      <tr><td><code>forward_returns(data, signals, horizons=(1, 4, 24), execution="next_open")</code></td><td>Rendement dans les <code>h</code> barres après chaque signal d'entrée, écart à la moyenne des mêmes actifs et p-valeur, par sens et par horizon. Sans simulation.</td><td>Brut de frais ; ignore les stops et les signaux de sortie. Chaque horizon est un test de plus.</td></tr>
+      <tr><td><code>random_timing(result, n_random=500, seed=0)</code></td><td>Rendement total, Sharpe et drawdown du run face aux mêmes signaux placés au hasard, avec les mêmes frais et stops.</td><td><code>Signals</code> et <code>Weights</code> seulement. Peu sensible avec peu de trades ; ne corrige pas le choix des paramètres.</td></tr>
+    </table>
+<pre><code>from backtest_lib import timing
+
+print(timing.forward_returns(data, strategy.generate(data), horizons=(1, 4, 24)))
+print(timing.random_timing(run_backtest(data, strategy, config)).table)</code></pre>
   </div></div>
 
   <h3 id="bl-validation">validation (surapprentissage)</h3>

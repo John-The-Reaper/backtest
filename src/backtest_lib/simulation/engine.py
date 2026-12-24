@@ -17,7 +17,7 @@ laquelle le noyau est comparé stratégie par stratégie, stops compris.
 Un troisième, `orders` (`backtest_lib.simulation.order_engine`), simule des ordres explicites :
 limite, stop, tailles libres, stop suiveur, frais maker et par actif, levier, coût
 d'emprunt et funding, plafond de participation au volume, exécution partielle et impact
-de marché. Il est pris d'office pour les sorties `Orders` et `OrderRule`, et dès qu'une
+de marché. Il est pris d'office pour les sorties `Orders`, `OrderSlots` et `OrderRule`, et dès qu'une
 hypothèse de `BacktestConfig` le demande.
 """
 
@@ -35,7 +35,15 @@ import pandas as pd
 
 from ..data import MarketData, timeframe_to_freq
 from ..evaluation import metrics
-from ..strategy import OrderRule, Orders, Signals, Strategy, Weights, _position_state
+from ..strategy import (
+    OrderRule,
+    Orders,
+    OrderSlots,
+    Signals,
+    Strategy,
+    Weights,
+    _position_state,
+)
 from . import kernel, order_engine
 
 EXECUTIONS = ("next_open", "next_close", "same_close")
@@ -43,6 +51,8 @@ PORTFOLIOS = ("independent", "shared")
 ENGINES = ("native", "vectorbt", "orders")
 LIMIT_FILLS = ("touch", "through")
 UNFILLED = ("carry", "cancel")
+STOP_MODELS = ("orders", "vectorbt")
+DELISTINGS = ("close", "hold")
 
 
 @dataclass(frozen=True)
@@ -58,15 +68,19 @@ class BacktestConfig:
     execution: str = "next_open"
     portfolio: str = "independent"
     # mode `shared` avec des signaux : fraction du capital par position
-    # (défaut : 1 / nombre d'actifs négociables)
+    # (défaut : 1 / nombre d'actifs négociés, qu'ils reçoivent un signal ou non)
     position_size: float | None = None
     # poids cibles : écart minimal de poids déclenchant un ordre de rééquilibrage
     rebalance_tolerance: float = 0.0
-    # stops en fraction de la clôture de la barre d'entrée (mode `independent` uniquement) :
-    # testés sur l'ouverture, le haut et le bas de chaque barre suivante, exécutés au
-    # niveau du stop (à l'ouverture s'il est déjà franchi), sans glissement
+    # stop-loss et take-profit, en fraction du prix d'entrée. Avec `stop_model="orders"`
+    # (défaut), ils passent par le moteur d'ordres : niveau calculé sur le prix d'exécution
+    # d'entrée, stop-loss testé dès la barre d'entrée, glissement et frais taker sur le stop.
+    # `stop_model="vectorbt"` garde la convention du noyau rapide et de vectorbt (niveau sur
+    # la clôture de la barre d'entrée, rien sur la barre d'entrée, stop sans glissement :
+    # optimiste), en mode `independent` seulement, pour comparer les deux moteurs
     sl_stop: float | None = None
     tp_stop: float | None = None
+    stop_model: str = "orders"
     # annualisation : "crypto" (365 j, 24 h) ou "equity" (252 j, 6,5 h)
     calendar: str = "crypto"
     risk_free: float = 0.0
@@ -106,6 +120,21 @@ class BacktestConfig:
     market_impact: float = 0.0
     # fenêtre, en barres, de la volatilité utilisée par l'impact ; None = pas de volatilité
     impact_window: int | None = None
+    # --- marge et liquidation (moteur d'ordres) -----------------------------------
+    # marge de maintenance, en fraction de l'exposition brute : un compte dont le capital
+    # passe sous `maintenance_margin x exposition` est liquidé. En compte séparé, au prix où
+    # ce seuil est atteint dans la barre (avant le stop-loss si ce prix vient en premier) ;
+    # en compte partagé, à la clôture. 0 = liquidation quand le capital tombe à zéro
+    maintenance_margin: float = 0.0
+    # frais de liquidation, en fraction du notionnel liquidé, en plus des frais taker
+    liquidation_fee: float = 0.0
+    # actif dont les cotations s'arrêtent avant la fin du panel (délistage, fin de
+    # l'historique) : "close" ferme la position à la première barre sans cotation, au
+    # dernier prix connu diminué de `delisting_loss`, avec glissement et frais taker (on
+    # n'apprend la fin qu'en constatant l'absence de cotation) ; le capital est libéré.
+    # "hold" la laisse ouverte, valorisée indéfiniment à son dernier prix (optimiste)
+    delisting: str = "close"
+    delisting_loss: float = 0.0
 
     def __post_init__(self) -> None:
         if self.execution not in EXECUTIONS:
@@ -122,6 +151,8 @@ class BacktestConfig:
             stop = getattr(self, name)
             if stop is not None and not stop >= 0:
                 raise ValueError(f"{name} doit être >= 0 ou None")
+        if self.stop_model not in STOP_MODELS:
+            raise ValueError(f"stop_model doit être dans {STOP_MODELS}")
         if self.limit_fill not in LIMIT_FILLS:
             raise ValueError(f"limit_fill doit être dans {LIMIT_FILLS}")
         if not self.leverage > 0:
@@ -134,6 +165,14 @@ class BacktestConfig:
             raise ValueError(f"unfilled doit être dans {UNFILLED}")
         if not self.market_impact >= 0:
             raise ValueError("market_impact doit être >= 0")
+        if not 0 <= self.maintenance_margin < 1:
+            raise ValueError("maintenance_margin doit être dans [0, 1[")
+        if self.liquidation_fee < 0:
+            raise ValueError("liquidation_fee doit être >= 0")
+        if self.delisting not in DELISTINGS:
+            raise ValueError(f"delisting doit être dans {DELISTINGS}")
+        if not 0 <= self.delisting_loss <= 1:
+            raise ValueError("delisting_loss doit être dans [0, 1]")
         if self.impact_window is not None and self.impact_window < 2:
             raise ValueError("impact_window doit être >= 2 ou None")
         for name in ("asset_fees", "asset_slippage"):
@@ -162,7 +201,14 @@ class BacktestConfig:
             or self.borrow_rate > 0
             or self.trail_stop is not None
             or self.limits_capacity
+            or (self.has_stops and self.stop_model == "orders")
+            or self.maintenance_margin > 0
+            or self.liquidation_fee > 0
         )
+
+    @property
+    def has_stops(self) -> bool:
+        return self.sl_stop is not None or self.tp_stop is not None
 
     @property
     def limits_capacity(self) -> bool:
@@ -249,6 +295,12 @@ class Simulation:
             len(self.index),
         )
 
+    @cached_property
+    def closed_trades(self) -> np.ndarray:
+        """Trades clos de `trade_records`, un champ par ligne (contigu) et un trade par colonne."""
+        rec = self.trade_records
+        return np.ascontiguousarray(rec[rec[:, 11] == kernel.CLOSED].T)
+
 
 def _pct_change(values: np.ndarray) -> np.ndarray:
     out = np.zeros_like(values, dtype="float64")
@@ -267,7 +319,7 @@ class BacktestResult:
     data: MarketData
     strategy: Strategy
     config: BacktestConfig
-    output: Signals | Weights | Orders | OrderRule
+    output: Signals | Weights | Orders | OrderSlots | OrderRule
     # symboles présents dans le panel mais non négociés (ex. le lead d'un spread)
     untraded: list[str] = field(default_factory=list)
     trade_from: pd.Timestamp | None = None
@@ -334,11 +386,6 @@ class BacktestResult:
     def asset_value(self) -> pd.DataFrame:
         """Valeur des titres détenus par actif (négative pour un short)."""
         return self._frame(self.sim.asset_value)
-
-    @cached_property
-    def asset_pnl(self) -> pd.DataFrame:
-        """PnL cumulé par actif (valeur des titres + flux de trésorerie cumulés)."""
-        return self._frame(self.sim.asset_value + self.sim.cash_cum)
 
     @cached_property
     def _benchmark(self) -> np.ndarray | None:
@@ -436,17 +483,16 @@ class BacktestResult:
             self.config.risk_free,
         )
         out = dict(zip(keys, values[0].tolist(), strict=True))
-        rec = sim.trade_records
-        closed = rec[rec[:, 11] == kernel.CLOSED]
-        trade = metrics.trade_stats(pd.DataFrame({"pnl": closed[:, 8], "return": closed[:, 9]}))
+        closed = sim.closed_trades
+        trade = metrics.trade_stats_arrays(closed[8], closed[9])
         trade.pop("avg_duration")
         # préfixe sur les clés qui existent déjà au niveau des barres
         out.update({_TRADE_KEYS.get(key, key): value for key, value in trade.items()})
-        if len(closed):
-            held = (
-                sim.index[closed[:, 5].astype(np.int64)] - sim.index[closed[:, 2].astype(np.int64)]
-            )
-            out["avg_trade_hours"] = float(held.mean() / pd.Timedelta(hours=1))
+        if closed.shape[1]:
+            times = sim.index.values  # datetime64 UTC ; to_numpy() créerait un objet par date
+            held = times[closed[5].astype(np.int64)] - times[closed[2].astype(np.int64)]
+            mean_held = pd.TimedeltaIndex(held).mean()
+            out["avg_trade_hours"] = float(mean_held / pd.Timedelta(hours=1))
         else:
             out["avg_trade_hours"] = np.nan
         exposure = self._exposure[start:]
@@ -458,18 +504,21 @@ class BacktestResult:
         return pd.Series(out, dtype="float64", name=self.strategy.name)
 
     def per_asset(self) -> pd.DataFrame:
-        """Métriques par actif négocié (rendements, trades, frais)."""
+        """Métriques par actif négocié (rendements, trades, frais).
+
+        `n_trades` et `win_rate` comptent les trades clos ; `fees` et `pnl` comptent aussi
+        la position encore ouverte.
+        """
         sim = self.sim
         keys, values = metrics.summary_arrays(
             self._asset_returns[self._start :], self.ppy, risk_free=self.config.risk_free
         )
         table = pd.DataFrame(values, index=sim.columns, columns=keys)
-        rec = sim.trade_records
-        closed = rec[rec[:, 11] == kernel.CLOSED]
-        cols = closed[:, 0].astype(np.int64)
+        closed = sim.closed_trades
+        cols = closed[0].astype(np.int64)
         n_cols = len(sim.columns)
         count = np.bincount(cols, minlength=n_cols)
-        wins = np.bincount(cols, weights=(closed[:, 8] > 0).astype("float64"), minlength=n_cols)
+        wins = np.bincount(cols, weights=(closed[8] > 0).astype("float64"), minlength=n_cols)
         table["n_trades"] = count
         with np.errstate(divide="ignore", invalid="ignore"):
             table["win_rate"] = np.where(count > 0, wins / count, np.nan)
@@ -478,7 +527,7 @@ class BacktestResult:
             table["pnl"] = held + sim.cash_cum[-1]
         else:
             table["pnl"] = np.nan
-        table["fees"] = np.bincount(cols, weights=closed[:, 4] + closed[:, 7], minlength=n_cols)
+        table["fees"] = np.bincount(sim.order_col, weights=sim.order_fees, minlength=n_cols)
         table.index.name = "symbol"
         return table.drop(index=[s for s in self.untraded if s in table.index])
 
@@ -493,13 +542,14 @@ class BacktestResult:
                 )
                 if value is not None
             ]
-            if isinstance(self.output, Orders | OrderRule):
+            if isinstance(self.output, Orders | OrderSlots | OrderRule):
                 parts.append("sorties éventuellement attachées ordre par ordre par la stratégie")
             if not parts:
                 return "aucun"
             return (
                 ", ".join(parts)
-                + " ; testés sur l'ouverture, le haut et le bas de chaque barre suivante ;"
+                + " ; testés sur l'ouverture, le haut et le bas de chaque barre suivante, et"
+                + " le stop-loss dès la barre d'entrée pour le reste de celle-ci ;"
                 + " le stop paie le glissement et les frais taker, le take-profit les frais maker"
             )
         parts = [
@@ -547,8 +597,7 @@ class BacktestResult:
             "funding": _funding_label(self.data),
             "capacité": _capacity_label(config),
             "impact de marché": _impact_label(config),
-            "liquidation": "compte fermé à la clôture si son capital tombe à zéro"
-            + (" (hors plafond de volume et impact)" if config.limits_capacity else ""),
+            "liquidation": _liquidation_label(config),
         }
 
     def assumptions(self) -> dict[str, Any]:
@@ -561,6 +610,9 @@ class BacktestResult:
             "symboles négociés": [s for s in self.data.symbols if s not in self.untraded],
             "symboles en échec": self.data.failures or "aucun",
             "période UTC": f"{index[0].isoformat()} -> {index[-1].isoformat()}",
+            "négociation à partir de": (
+                "début du panel" if self.trade_from is None else str(self.trade_from)
+            ),
             "timeframe": self.data.timeframe,
             "source": self.data.source or "non renseignée",
             "barres": len(index),
@@ -572,11 +624,44 @@ class BacktestResult:
             "frais fixes par ordre": self.config.fixed_fees,
             "glissement": self.config.slippage,
             "stops": self._stop_label(),
+            "actifs qui cessent d'être cotés": _delisting_label(self.data, self.config),
             **self._order_assumptions(),
             "benchmark": self.config.benchmark or "aucun",
             "calendrier d'annualisation": self.config.calendar,
             "empreinte des données": self.data.fingerprint(),
         }
+
+
+def _liquidation_label(config: BacktestConfig) -> str:
+    threshold = (
+        f"capital sous {config.maintenance_margin:g} x l'exposition brute"
+        if config.maintenance_margin
+        else "capital à zéro"
+    )
+    where = (
+        "dans la barre au prix du seuil en compte séparé, à la clôture en compte partagé"
+        if config.portfolio == "independent"
+        else "à la clôture"
+    )
+    fee = f", frais de liquidation {config.liquidation_fee:g}" if config.liquidation_fee else ""
+    return f"position fermée si {threshold}, {where}{fee} ; hors plafond de volume et impact"
+
+
+def _delisting_label(data: MarketData, config: BacktestConfig) -> str:
+    ended = [
+        str(s)
+        for s, last in zip(data.symbols, data.last_quotes, strict=True)
+        if 0 <= last < len(data) - 1
+    ]
+    if not ended:
+        return "aucun actif ne cesse d'être coté avant la fin"
+    names = ", ".join(ended[:10]) + ("..." if len(ended) > 10 else "")
+    if config.delisting == "close":
+        loss = f", moins {config.delisting_loss:g}" if config.delisting_loss else ""
+        return (
+            f"positions fermées à la première barre sans cotation, au dernier prix{loss} ({names})"
+        )
+    return f"positions gardées à leur dernier prix, optimiste ({names})"
 
 
 def _capacity_label(config: BacktestConfig) -> str:
@@ -665,13 +750,22 @@ def run_backtest(
 
 
 def uses_orders(data: MarketData, output: Any, config: BacktestConfig) -> bool:
-    """Vrai si la simulation passe par le moteur d'ordres général."""
-    return isinstance(output, Orders | OrderRule) or config.needs_orders or data.funding is not None
+    """Vrai si la simulation passe par le moteur d'ordres général.
+
+    C'est le cas d'un panel dont un actif cesse d'être coté avant la fin : seul le moteur
+    d'ordres ferme sa position (sauf `delisting="hold"`).
+    """
+    return (
+        isinstance(output, Orders | OrderSlots | OrderRule)
+        or config.needs_orders
+        or data.funding is not None
+        or _closes_delisted(data, config)
+    )
 
 
 def simulate(
     data: MarketData,
-    output: Signals | Weights | Orders | OrderRule,
+    output: Signals | Weights | Orders | OrderSlots | OrderRule,
     config: BacktestConfig,
     *,
     trade_from: pd.Timestamp | None = None,
@@ -694,7 +788,9 @@ def simulate(
         "close": close,
     }
     if uses_orders(data, output, config):
-        position, cash_cum, orders = _simulate_orders(data, output, config, trade_from, shared)
+        position, cash_cum, orders = _simulate_orders(
+            data, output, config, trade_from, shared, untraded
+        )
         return Simulation(
             **base,
             position=position,
@@ -703,7 +799,9 @@ def simulate(
             **dict(zip(_ORDER_FIELDS, orders, strict=True)),
         )
     if config.uses_vectorbt:
-        portfolio = simulate_vectorbt(data, output, config, trade_from=trade_from)
+        portfolio = simulate_vectorbt(
+            data, output, config, trade_from=trade_from, untraded=untraded
+        )
         records = portfolio.orders.records_arr
         records = records[np.lexsort((records["idx"], records["col"]))]
         orders = (
@@ -745,7 +843,7 @@ def simulate(
         position, cash_cum = out[0], out[1]
     else:
         out = kernel.simulate_targets(
-            price, _target_matrix(data, output, config, trade_from), *costs
+            price, _target_matrix(data, output, config, trade_from, untraded), *costs
         )
         position, cash_cum, orders = out[0], out[1], out[2:]
     return Simulation(
@@ -762,6 +860,22 @@ _ORDER_FIELDS = ("order_col", "order_idx", "order_size", "order_price", "order_f
 _ORDER_GUESS = 4096
 
 
+def _delisting_bars(data: MarketData, config: BacktestConfig) -> np.ndarray:
+    """Barre de fermeture forcée de chaque actif : la première sans cotation après la
+    dernière ; `n_bars` quand il n'y en a pas (actif coté jusqu'au bout, ou `hold`)."""
+    n_bars = len(data)
+    last = data.last_quotes
+    if config.delisting == "hold":
+        return np.full(len(last), n_bars, dtype=np.int64)
+    ended = (last >= 0) & (last < n_bars - 1)
+    return np.where(ended, last + 1, n_bars).astype(np.int64)
+
+
+def _closes_delisted(data: MarketData, config: BacktestConfig) -> bool:
+    """Vrai si un actif cesse d'être coté et que sa position doit être fermée."""
+    return config.delisting == "close" and bool((_delisting_bars(data, config) < len(data)).any())
+
+
 def _is_shared(output: Any, config: BacktestConfig) -> bool:
     """Un seul compte pour tous les actifs ? Les poids cibles l'imposent."""
     if isinstance(output, Weights):
@@ -771,16 +885,19 @@ def _is_shared(output: Any, config: BacktestConfig) -> bool:
 
 def _simulate_orders(
     data: MarketData,
-    output: Signals | Weights | Orders | OrderRule,
+    output: Signals | Weights | Orders | OrderSlots | OrderRule,
     config: BacktestConfig,
     trade_from: pd.Timestamp | None,
     shared: bool,
+    untraded: Sequence[str] = (),
 ) -> tuple[np.ndarray, np.ndarray, tuple]:
     """Passe la sortie d'une stratégie au moteur d'ordres général."""
     if config.uses_vectorbt:
         raise ValueError(
             "engine='vectorbt' ne simule que des signaux et des poids avec les hypothèses de"
             " base : cette stratégie ou cette configuration demande le moteur d'ordres"
+            " (pour des stops comparables à vectorbt : stop_model='vectorbt' ; pour un actif"
+            " qui cesse d'être coté : delisting='hold')"
         )
     nan = float("nan")
     n_bars, n_cols = data.close.shape
@@ -792,9 +909,18 @@ def _simulate_orders(
     scalar = np.full((1, 1), nan)
     no_cancel = np.zeros((1, 1), dtype=np.bool_)
     emitted_most: int | None = None  # plus grand nombre d'ordres émis par un actif, si connu
+    n_out = 1
+    memory = 0
     if isinstance(output, OrderRule):
         rule = output.rule
         args = tuple(_rule_argument(value, data) for value in output.args)
+        n_out = output.orders_per_bar
+        memory = output.memory
+    elif isinstance(output, OrderSlots):
+        rule = order_engine.slots_rule
+        args = _slot_arguments(output, config, data)
+        if args[0].shape[1] > 1:
+            emitted_most = int((~np.isnan(args[0])).sum(axis=(0, 1)).max())
     elif isinstance(output, Orders):
         rule = order_engine.frame_rule
         attached = (
@@ -827,7 +953,7 @@ def _simulate_orders(
         # consignes du compte partagé, données à leur barre d'exécution : on les
         # remonte du délai, le moteur d'ordres le réapplique
         plain = dataclasses.replace(config, sl_stop=None, tp_stop=None)
-        target = _target_matrix(data, output, plain, trade_from)
+        target = _target_matrix(data, output, plain, trade_from, untraded)
         emitted = target
         if config.delay:
             emitted = np.full_like(target, nan)
@@ -873,7 +999,10 @@ def _simulate_orders(
         volume, impact = _by_row(volume), _by_row(impact)
     # tampons d'ordres : au plus une exécution et une sortie attachée par ordre émis quand
     # les ordres sont connus d'avance ; sinon une estimation, corrigée par une relance
-    capacity = min(2 * n_bars + 2, _ORDER_GUESS if emitted_most is None else 2 * emitted_most + 2)
+    capacity = min(
+        (n_out + 1) * n_bars + 2,
+        _ORDER_GUESS if emitted_most is None else 2 * emitted_most + 2,
+    )
     while True:
         out = run(
             rule,
@@ -895,13 +1024,60 @@ def _simulate_orders(
             float("inf") if config.max_participation is None else float(config.max_participation),
             impact,
             config.unfilled == "carry",
+            config.execution != "next_open",
+            float(config.maintenance_margin),
+            float(config.liquidation_fee),
+            _delisting_bars(data, config),
+            float(config.delisting_loss),
             capacity,
+            n_out=n_out,
+            memory=memory,
         )
         most = int(out[2].max()) if n_cols else 0
         if most <= capacity:
             break
         capacity = most  # un actif a passé plus d'ordres que prévu : on relance à sa taille
     return out[0], out[1], kernel.flatten_orders(*out[2:])
+
+
+def _slot_arguments(output: OrderSlots, config: BacktestConfig, data: MarketData) -> tuple:
+    """Arguments de `order_engine.slots_rule` : tableaux (emplacements, barres, actifs)."""
+
+    def stack(values: list[np.ndarray], dtype=np.float64) -> np.ndarray:
+        rows = max(v.shape[0] for v in values)
+        cols = max(v.shape[1] for v in values)
+        return np.ascontiguousarray(
+            np.stack([np.broadcast_to(v, (rows, cols)) for v in values]), dtype=dtype
+        )
+
+    slots = output.slots
+    no_cancel = np.zeros((1, 1), dtype=np.bool_)
+    attached = [
+        stack(
+            [
+                _flex_matrix(getattr(o, name) if getattr(o, name) is not None else default, data)
+                for o in slots
+            ]
+        )
+        for name, default in (
+            ("sl_stop", config.sl_stop),
+            ("tp_stop", config.tp_stop),
+            ("trail_stop", config.trail_stop),
+        )
+    ]
+    return (
+        stack([_flex_matrix(o.size, data) for o in slots]),
+        np.array([order_engine.SIZE_TYPES[o.size_type] for o in slots], dtype=np.int64),
+        stack([_flex_matrix(o.limit, data) for o in slots]),
+        stack([_flex_matrix(o.stop, data) for o in slots]),
+        stack(
+            [no_cancel if o.cancel is None else _bool_matrix(o.cancel, data) for o in slots],
+            dtype=np.bool_,
+        ),
+        np.array([o.valid_for for o in slots], dtype=np.int64),
+        *attached,
+        np.array(output.oco or [0] * len(slots), dtype=np.int64),
+    )
 
 
 def _capacity_inputs(data: MarketData, config: BacktestConfig) -> tuple[np.ndarray, np.ndarray]:
@@ -1044,34 +1220,46 @@ def _stop_inputs(data: MarketData, config: BacktestConfig, price: np.ndarray) ->
     return (data.open_values, data.high_values, data.low_values, data.close_values, *stops)
 
 
+def shared_signal_size(
+    output: Signals, config: BacktestConfig, symbols: Sequence[str], untraded: Sequence[str] = ()
+) -> float:
+    """Fraction du capital par position d'une sortie `Signals` en compte partagé.
+
+    Par défaut 1 / nombre d'actifs négociés, connu dès la première barre : compter ceux
+    qui reçoivent un signal sur tout le panel ferait dépendre la taille du futur.
+    """
+    if config.position_size is not None:
+        return float(config.position_size)
+    traded = set(output.entries.columns) & set(symbols) - set(untraded)
+    return 1.0 / max(len(traded), 1)
+
+
 def _target_matrix(
     data: MarketData,
     output: Signals | Weights,
     config: BacktestConfig,
     trade_from: pd.Timestamp | None,
+    untraded: Sequence[str] = (),
 ) -> np.ndarray:
     """Consignes du compte partagé, barre par barre (NaN = aucun ordre), délai appliqué.
 
     La sortie de la stratégie est d'abord alignée sur le panel : un symbole absent du
     panel n'a pas de consigne et ne compte pas dans la taille des positions.
     """
-    if config.sl_stop is not None or config.tp_stop is not None:
-        raise ValueError("sl_stop / tp_stop ne sont pris en charge qu'en portfolio='independent'")
+    if config.has_stops:
+        raise ValueError(
+            "stop_model='vectorbt' : sl_stop / tp_stop ne sont pris en charge qu'en"
+            " portfolio='independent'"
+        )
     scale = 1.0
     if isinstance(output, Signals):
         frames = [output.entries, output.exits]
         if output.has_shorts:
             frames += [output.short_entries, output.short_exits]
         signals = [_bool_matrix(frame, data) for frame in frames]
-        tradable = (signals[0] | signals[1]).any(axis=0)
-        if output.has_shorts:
-            tradable |= signals[2].any(axis=0)
-        else:
+        if not output.has_shorts:
             signals += [np.zeros_like(signals[0])] * 2
-        if config.position_size is not None:
-            scale = float(config.position_size)
-        else:
-            scale = 1.0 / max(int(tradable.sum()), 1)
+        scale = shared_signal_size(output, config, data.symbols, untraded)
         target = _position_state(*signals)
     elif isinstance(output, Weights):
         weights = output.weights
@@ -1106,7 +1294,13 @@ def simulate_vectorbt(
     untraded: Sequence[str] = (),
 ):
     """Même simulation avec vectorbt, moteur de référence du noyau numba."""
-    import vectorbt as vbt
+    try:
+        import vectorbt as vbt
+    except ImportError as exc:
+        raise ImportError(
+            "vectorbt n'est installé qu'avec les outils de développement : `uv sync --locked`"
+            " (sans --no-dev), ou choisir engine='native'"
+        ) from exc
 
     if untraded and config.portfolio == "independent":
         data = data.select([s for s in data.symbols if s not in set(untraded)])
@@ -1142,7 +1336,7 @@ def simulate_vectorbt(
             )
 
     orders = pd.DataFrame(
-        _target_matrix(data, output, config, trade_from),
+        _target_matrix(data, output, config, trade_from, untraded),
         index=data.index,
         columns=data.close.columns,
     )

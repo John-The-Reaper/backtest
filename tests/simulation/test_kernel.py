@@ -36,9 +36,9 @@ def gappy_data(seed: int = 3) -> MarketData:
     frames = make_frames(n_bars=900, n_assets=5, seed=seed)
     rng = np.random.default_rng(seed)
     for position, frame in enumerate(frames.values()):
-        frame.loc[frame.index[rng.random(len(frame)) < 0.03], ["open", "high", "low", "close"]] = (
-            np.nan
-        )
+        missing = rng.random(len(frame)) < 0.03
+        missing[-1] = False  # coté jusqu'au bout : un actif qui disparaît change de moteur
+        frame.loc[frame.index[missing], ["open", "high", "low", "close"]] = np.nan
         if position == 4:
             frame.iloc[:200] = np.nan
     return MarketData.from_frames(frames, "1h", source="synthetic")
@@ -158,12 +158,9 @@ def reference_targets(data, output, config, trade_from=None) -> pd.DataFrame:
     price = data.open if config.execution == "next_open" else data.close
     align = lambda frame: frame.reindex(index=data.index, columns=data.close.columns)
     if isinstance(output, Signals):
-        entries, exits = align(output.entries).fillna(False), align(output.exits).fillna(False)
-        tradable = (entries | exits).any()
-        if output.has_shorts:
-            tradable |= align(output.short_entries).fillna(False).any()
         size = config.position_size
-        size = size if size is not None else 1.0 / max(int(tradable.sum()), 1)
+        if size is None:
+            size = 1.0 / len(output.entries.columns.intersection(data.close.columns))
         target = align(output.positions()) * size
     else:
         target = align(output.weights)
@@ -362,7 +359,13 @@ def test_native_stops_match_vectorbt(stops, shorts, execution):
     for seed in range(3):
         data = gappy_data(seed)
         strategy = RandomSignals(seed=seed, shorts=shorts)
-        config = {"init_cash": 500.0, "fees": 0.001, "slippage": 0.0005, "execution": execution}
+        config = {
+            "init_cash": 500.0,
+            "fees": 0.001,
+            "slippage": 0.0005,
+            "execution": execution,
+            "stop_model": "vectorbt",
+        }
         native = run_backtest(data, strategy, BacktestConfig(**config, **stops))
         reference = run_backtest(
             data, strategy, BacktestConfig(engine="vectorbt", **config, **stops)
@@ -395,7 +398,9 @@ def test_stop_levels_and_execution_price():
             entries.iloc[[0, 3]] = True  # exécutées à l'ouverture des barres 1 et 4
             return Signals(entries, entries & False)
 
-    config = BacktestConfig(init_cash=1000.0, fees=0.0, slippage=0.01, sl_stop=0.05, tp_stop=0.1)
+    config = BacktestConfig(
+        init_cash=1000.0, fees=0.0, slippage=0.01, sl_stop=0.05, tp_stop=0.1, stop_model="vectorbt"
+    )
     result = run_backtest(data, Enter(), config)
     orders = result.orders
     assert orders["side"].tolist() == ["buy", "sell", "buy", "sell"]
@@ -411,7 +416,11 @@ def test_engine_and_stop_validation(data):
     with pytest.raises(ValueError, match="sl_stop"):
         BacktestConfig(sl_stop=-0.01)
     with pytest.raises(ValueError, match="independent"):
-        run_backtest(data, ZScoreReversion(), BacktestConfig(portfolio="shared", tp_stop=0.02))
+        run_backtest(
+            data,
+            ZScoreReversion(),
+            BacktestConfig(portfolio="shared", tp_stop=0.02, stop_model="vectorbt"),
+        )
 
 
 def test_sweep_fast_path_matches_full_simulation(data):

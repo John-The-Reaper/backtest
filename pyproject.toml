@@ -11,7 +11,6 @@ dependencies = [
     "ccxt",
     "pandas",
     "pyarrow",
-    "vectorbt",
     "matplotlib",
     "numpy",
     "numba",
@@ -31,7 +30,8 @@ where = ["src"]
 market-data-manager = { path = "../data_manager", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8.3", "ruff>=0.9"]
+# vectorbt : moteur de référence des tests et des benchmarks (engine="vectorbt")
+dev = ["pytest>=8.3", "ruff>=0.9", "vectorbt"]
 research = ["statsmodels>=0.14,<0.16"]
 
 [tool.pytest.ini_options]

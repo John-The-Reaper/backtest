@@ -9,7 +9,7 @@ import pandas as pd
 
 from ..data import MarketData
 from ..indicators import sma
-from ..strategy import Signals, Strategy, Weights
+from ..strategy import Signals, Strategy, Weights, frame_like
 
 
 @dataclass(frozen=True)
@@ -30,12 +30,19 @@ class MovingAverageCross(Strategy):
     def generate(self, data: MarketData) -> Signals:
         fast = sma(data.close, self.fast)
         slow = sma(data.close, self.slow)
-        above = fast > slow
-        was_above = above.shift(1, fill_value=False)
-        ready = slow.notna() & slow.shift(1).notna()
-        entries = above & ~was_above & ready
-        exits = ~above & was_above & ready
-        return Signals(entries, exits, indicators={"fast": fast, "slow": slow})
+        slow_values = slow.to_numpy()
+        above = fast.to_numpy() > slow_values
+        known = ~np.isnan(slow_values)
+        entries = np.zeros_like(above)
+        exits = np.zeros_like(above)
+        ready = known[1:] & known[:-1]
+        entries[1:] = above[1:] & ~above[:-1] & ready
+        exits[1:] = ~above[1:] & above[:-1] & ready
+        return Signals(
+            frame_like(entries, slow),
+            frame_like(exits, slow),
+            indicators={"fast": fast, "slow": slow},
+        )
 
 
 @dataclass(frozen=True)
@@ -62,16 +69,21 @@ class CrossSectionalMomentum(Strategy):
     def generate(self, data: MarketData) -> Weights:
         close = data.close
         score = close.shift(self.skip) / close.shift(self.skip + self.lookback) - 1.0
-        rank = score.rank(axis=1, pct=True)
-        n_valid = score.notna().sum(axis=1)
-        longs = (rank > 1.0 - self.top).astype(float)
-        shorts = (rank <= self.top).astype(float) if self.long_short else longs * 0.0
+        # consigne seulement aux barres de rééquilibrage, et une fois le classement possible :
+        # inutile de classer les autres
+        bars = np.flatnonzero(pd.Series(np.arange(len(close))) % self.rebalance_every == 0)
+        bars = bars[score.iloc[bars].notna().to_numpy().sum(axis=1) >= 2]
+        rank = score.iloc[bars].rank(axis=1, pct=True).to_numpy()
         leg = self.gross / (2.0 if self.long_short else 1.0)
-        n_long = longs.sum(axis=1).replace(0.0, np.nan)
-        n_short = shorts.sum(axis=1).replace(0.0, np.nan)
-        weights = longs.div(n_long, axis=0).fillna(0.0) * leg
-        weights -= shorts.div(n_short, axis=0).fillna(0.0) * leg
-        # consigne seulement aux barres de rééquilibrage, et une fois le classement possible
-        bar = pd.Series(np.arange(len(close)), index=close.index)
-        active = (bar % self.rebalance_every == 0) & (n_valid >= 2)
-        return Weights(weights.where(active, axis=0), indicators={"score": score})
+        target = _equal_leg(rank > 1.0 - self.top, leg)
+        if self.long_short:
+            target -= _equal_leg(rank <= self.top, leg)
+        weights = np.full(score.shape, np.nan, order="F")
+        weights[bars] = target
+        return Weights(frame_like(weights, score), indicators={"score": score})
+
+
+def _equal_leg(chosen: np.ndarray, gross: float) -> np.ndarray:
+    """Poids égaux entre les actifs choisis de chaque ligne ; ligne sans choix -> 0."""
+    count = np.maximum(chosen.sum(axis=1, keepdims=True), 1)
+    return np.where(chosen, 1.0 / count * gross, 0.0)

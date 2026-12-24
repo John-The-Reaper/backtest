@@ -230,9 +230,7 @@ def held_weights(weights: pd.DataFrame) -> pd.DataFrame:
 def signals_to_weights(signals: Signals, size: float | None = None) -> pd.DataFrame:
     """Poids tenus d'une sortie `Signals` : position implicite (+1 / 0 / -1) x `size`.
 
-    `size` par défaut : 1 / nombre de colonnes, fixé d'avance (le moteur, lui, divise
-    par le nombre d'actifs qui reçoivent au moins un signal sur tout l'échantillon,
-    ce qui dépend du futur).
+    `size` par défaut : 1 / nombre de colonnes, fixé d'avance.
     """
     positions = signals.positions()
     if size is None:

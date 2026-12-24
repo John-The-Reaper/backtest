@@ -16,9 +16,13 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 | `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
 | `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
 | `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
+| `position_size` | 1 / N | Compte partagé avec des signaux : fraction du capital par position. N est le nombre d'actifs négociés, qu'ils reçoivent un signal ou non : la taille ne dépend pas de la suite du panel. |
 | `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
-| `sl_stop`, `tp_stop` | aucun | Stops en fraction de la clôture de la barre d'entrée, comptes `independent` seulement. Testés sur l'ouverture, le haut et le bas de chaque barre suivante, stop-loss d'abord ; exécutés au niveau du stop, ou à l'ouverture si elle l'a déjà franchi, sans glissement (optimiste). Les signaux de la barre d'un stop sont ignorés. Avec le moteur d'ordres, la règle change : voir plus bas. |
-| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
+| `sl_stop`, `tp_stop` | aucun | Stop-loss et take-profit en fraction du prix d'entrée. Ils passent par le moteur d'ordres (`stop_model="orders"`) : niveau calculé sur le prix d'exécution de l'entrée, stop-loss testé dès le reste de la barre d'entrée (le take-profit à partir de la barre suivante, l'ordre des prix dans une barre étant inconnu), stop-loss avant take-profit, glissement et frais taker sur le stop, frais maker sur le take-profit. |
+| `stop_model` | `orders` | `vectorbt` : convention du noyau rapide et de vectorbt, gardée pour comparer les deux moteurs. Niveau sur la clôture de la barre d'entrée, rien sur cette barre, stop exécuté sans glissement : optimiste. Comptes `independent` seulement. |
+| `delisting` | `close` | Un actif dont les cotations s'arrêtent avant la fin du panel est fermé à la première barre sans cotation, au dernier prix connu, avec glissement et frais taker ; plus aucun ordre n'y est servi et le capital est libéré. La fin n'est donc connue qu'en constatant l'absence de cotation. `hold` : la position reste ouverte, valorisée à son dernier prix indéfiniment (optimiste). Un tel panel passe par le moteur d'ordres. |
+| `delisting_loss` | 0 | Perte appliquée au dernier prix lors de cette fermeture (0,5 = moitié du prix perdue). |
+| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent, installé seulement avec les outils de développement (`uv sync --locked`, sans `--no-dev`). `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
 | `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
 
 Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
@@ -34,6 +38,8 @@ Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner)
 | `trail_stop` | aucun | Stop suiveur, en fraction du meilleur prix atteint depuis l'entrée. |
 | `max_participation` | aucun | Part maximale du volume d'une barre que nos exécutions prennent sur un actif. Sans elle, tout ordre est servi en entier, quel que soit le volume. |
 | `unfilled` | `carry` | Ce que le volume n'a pas permis de servir reste en attente jusqu'à être servi, remplacé ou annulé. `cancel` : abandonné. |
+| `maintenance_margin` | 0 | Marge de maintenance en fraction de l'exposition brute. En compte séparé, la position est liquidée au prix où le capital atteint ce seuil dans la barre, ou à l'ouverture après un gap, avant un stop-loss plus éloigné ; en compte partagé, à la clôture. Le compte garde la marge restante. 0 : liquidation quand le capital tombe à zéro. |
+| `liquidation_fee` | 0 | Frais de liquidation, en fraction du notionnel liquidé, en plus des frais taker. |
 | `market_impact`, `impact_window` | 0, aucun | Impact de marché des exécutions agressives, loi en racine carrée : `m = market_impact x sqrt(quantité / volume de la barre)`, multiplié par la volatilité des rendements par barre sur `impact_window` barres si elle est donnée. Achat à `prix x (1 + m)`, vente à `prix / (1 + m)`. |
 
 `run_backtest(..., trade_from=date)` ne négocie qu'à partir de `date` : les barres
@@ -63,6 +69,56 @@ barres plus longues, un règlement en cours de barre porte sur la position de la
 suivante. `with_funding_events` fait la même pose à partir de règlements horodatés.
 Le funding est celui du contrat perpétuel de même sous-jacent, alors que les prix du
 panel sont ceux du spot : la base entre les deux n'est pas modélisée.
+
+## Données autres que les prix
+
+`data.with_extra(nom, lignes)` ajoute une série datée au panel (on-chain, flux d'ETF, macro...).
+La stratégie la lit dans `data.extra[nom]`, une matrice barres × symboles comme `data.close` :
+
+```python
+import asyncio
+from data_manager.etf import FarsideETFFlowClient, dated_flows
+from data_manager.onchain import OnchainClient, dated_rows
+
+client = OnchainClient()
+btc = dated_rows(asyncio.run(client.coinmetrics("btc")))
+eth = dated_rows(asyncio.run(client.coinmetrics("eth")))
+flows = dated_flows(asyncio.run(FarsideETFFlowClient().fetch_bitcoin_flows()))
+
+# une série par symbole, ou une seule pour tout le panel
+data = data.with_extra("mvrv", {"BTC/USDT": btc["btc.CapMVRVCur"], "ETH/USDT": eth["eth.CapMVRVCur"]})
+data = data.with_extra("flux_etf", flows, max_age="5D")
+
+class PasCher(Strategy):
+    def generate(self, data):
+        entrees = data.extra["mvrv"] < 1.0
+        return Signals(entrees, ~entrees)
+```
+
+Chaque ligne a trois colonnes : `timestamp` (la date décrite), `available_at` (l'instant de
+publication, obligatoire) et `value`. La ligne `t` ne montre que ce qui est publié à la clôture
+de la barre `t`. Une révision compte à partir de sa propre publication. Avant la première
+valeur, c'est NaN ; avec `max_age`, une source arrêtée redevient NaN au lieu de rester figée.
+La clôture est l'ouverture plus le timeframe : pour des actions en journalier, elle tombe à
+minuit UTC, après la séance. Une valeur publiée entre les deux serait donc vue trop tôt avec
+`execution="same_close"`.
+
+`dated_rows` et `dated_flows` posent `available_at` avec un délai :
+
+| Série | Utilisable après | D'où vient le délai |
+|---|---|---|
+| MVRV, réserves des plateformes, adresses, transactions (CoinMetrics) | 36 h | mesuré : publié entre 24 et 30 h |
+| stablecoins, TVL (DefiLlama) | 36 h | mesuré : stable à 0,1 % près dès 30 h |
+| volume DEX (DefiLlama) | 48 h | mesuré : encore 9 % d'écart à 30 h |
+| Fear & Greed | 6 h | mesuré : publié en moins de 20 min |
+| flux des ETF Bitcoin (Farside) | 39 h | supposé, avec marge |
+
+Le délai part du début du jour décrit. Les mesures portent sur une semaine (29 novembre au
+7 décembre 2026). Les sources ne donnent que l'historique **tel qu'il est aujourd'hui** : les
+réserves des plateformes et la TVL peuvent avoir été corrigées longtemps après, quand de
+nouvelles adresses ou de nouveaux protocoles ont été rattachés. Un résultat qui repose sur
+elles est à confirmer en papier. Les séries entrent dans l'empreinte du run, mais ne se
+déclarent pas encore dans un fichier TOML.
 
 ## Noyau rapide
 
@@ -102,23 +158,26 @@ achats, ils sont servis du plus petit au plus gros et le dernier est partiel.
 La première exécution après une installation ou une modification de `kernel.py` ou
 d'`order_engine.py` compile le noyau (une dizaine de secondes) ; le résultat est mis en
 cache. Une règle `OrderRule` propre est compilée avec sa boucle à chaque nouveau
-processus (quelques secondes).
+processus (deux à trois secondes). La définir au niveau du module, pas dans `generate` :
+une fonction recréée à chaque appel serait recompilée à chaque fois.
 
 ## Moteur d'ordres
 
 Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un
 signal, et viser un poids. `src/backtest_lib/simulation/order_engine.py` simule des ordres explicites,
-un ordre en attente par actif (un nouvel ordre remplace le précédent) :
+jusqu'à quatre ordres en attente par actif, un par emplacement (un nouvel ordre remplace
+celui de son emplacement) :
 
 | | |
 |---|---|
 | Types | au marché, limite, stop, stop-limite, annulation ; durée de validité en barres (`valid_for`). |
+| Plusieurs ordres | quatre emplacements par actif, traités dans l'ordre où la barre les atteint (marché et ouverture d'abord, puis distance du prix à l'ouverture) ; groupes OCO : un ordre exécuté annule les autres de son groupe. |
 | Tailles | `units`, `value`, `percent` du capital, ou cibles `target_units`, `target_value`, `target_percent`. |
 | Sorties attachées | stop-loss, take-profit et stop suiveur, par ordre ou par défaut depuis la configuration. |
 | Comptes | un par actif (`independent`) ou un seul (`shared`, les ordres qui réduisent passent avant ceux qui augmentent). |
 | Coûts | frais taker et maker, frais et glissement par actif, coût d'emprunt, funding, impact de marché. |
 | Capacité | plafond de participation au volume de la barre, exécution partielle, reste reporté ou abandonné. |
-| Risque | levier maximal, vente à découvert interdite sur demande, liquidation quand le capital d'un compte tombe à zéro. |
+| Risque | levier maximal, vente à découvert interdite sur demande, marge de maintenance et liquidation dans la barre, fermeture des actifs qui cessent d'être cotés. |
 
 Une stratégie y accède de deux façons. `Orders` décrit les ordres par des matrices,
 comme des signaux :
@@ -135,9 +194,24 @@ def generate(self, data):
     )
 ```
 
+`OrderSlots` met plusieurs `Orders` en attente à la fois, un par emplacement, avec des
+groupes OCO. Entrée sur cassure des deux côtés, la première déclenchée annule l'autre :
+
+```python
+from backtest_lib import Orders, OrderSlots, indicators as ind
+
+def generate(self, data):
+    haut, bas = ind.rolling_max(data.high, 24), ind.rolling_min(data.low, 24)
+    achat = Orders(size=data.close * 0 + 1.0, stop=haut, valid_for=1)
+    vente = Orders(size=data.close * 0 - 1.0, stop=bas, valid_for=1)
+    return OrderSlots((achat, vente), oco=(1, 1))
+```
+
 `OrderRule` passe une fonction compilée, appelée à la clôture de chaque barre pour
 chaque actif avec l'état de sa position : c'est la voie pour une règle qui dépend de
-la position en cours (sortie au temps, renforts, taille selon le capital).
+la position en cours (sortie au temps, renforts, taille selon le capital). Avec
+`orders_per_bar=n` (au plus 4), elle renvoie un tuple de `n` ordres, chacun dans
+l'emplacement donné par son argument `slot` (`oe.limit(1.0, 95.0, slot=0, oco=1)`).
 
 ```python
 from numba import njit
@@ -154,6 +228,45 @@ def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, lo
 def generate(self, data):
     return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))
 ```
+
+#### Mémoire, stops déplacés et gain réalisé
+
+Avec `memory=k`, la règle garde `k` nombres par actif d'une barre à l'autre et reçoit deux
+arguments de plus, avant les siens : `realized`, le gain réalisé cumulé de l'actif (net des
+frais payés et du financement), et `memory`, à zéro au départ. `oe.set_exits(sl, tp, trail)`
+change les sorties de la position ouverte. Exemple : stop ramené au prix d'entrée après 3 %
+de gain, et 24 barres de pause après une perte :
+
+```python
+from numba import njit
+from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+
+@njit
+def prudente(i, col, position, cash, equity, entry, held, open_, high, low, close,
+             realized, memory, z, pause):
+    if realized < memory[col, 0]:                # le dernier trade a perdu
+        memory[col, 1] = i + pause
+    memory[col, 0] = realized
+    if position > 0.0:
+        if close[i, col] > entry * 1.03:
+            return oe.set_exits(sl=entry)        # 3 % de gain : stop au prix d'entrée
+        return oe.no_order()
+    if i < memory[col, 1] or z[i, col] > -2.0:
+        return oe.no_order()
+    return oe.market(1.0, oe.PERCENT, sl=0.03, tp=0.08)
+
+def generate(self, data):
+    return OrderRule(prudente, (ind.zscore(data.close, 12), 24), memory=2)
+```
+
+- `set_exits` prend des **prix** pour `sl` et `tp`, une fraction pour `trail` ; NaN (défaut)
+  laisse la sortie en place, `np.inf` la retire. Le changement vaut à partir de la barre
+  suivante ; un prix déjà franchi sort à l'ouverture. Il marche aussi sans `memory`.
+- En compte partagé, la règle est appelée actif par actif, dans l'ordre des colonnes, et voit
+  la mémoire de tous : `memory[:, 0].sum()` compte par exemple les positions ouvertes, et
+  `col == 0` marque le début d'une barre. Les premiers actifs sont donc servis d'abord ;
+  pour choisir les meilleurs, les classer quand `col == 0`.
+- En comptes séparés, chaque actif ne voit que ses propres cases.
 
 Règles d'exécution, différentes de celles du noyau rapide sur deux points signalés
 dans `result.assumptions()` :
