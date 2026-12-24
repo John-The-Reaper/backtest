@@ -71,6 +71,12 @@ fournit les snapshots bid/ask et leurs timestamps, sans profondeur négociable.
 Ne pas inventer un volume zéro, décaler la période ou convertir une erreur en
 résultat vide présenté comme réussi.
 
+L'historique de funding des perpétuels passe par `derivatives.FundingManager` et
+`CCXTFundingProvider` : un fichier par symbole et source, plages déjà demandées dans
+le `.meta.json`, dernière heure toujours redemandée. L'intervalle de funding n'est pas
+supposé. Ce chemin n'est testé que hors ligne : une première utilisation réseau doit
+vérifier dates min/max, nombre de règlements et écarts entre règlements.
+
 ## Comparaison de cotations
 
 Réutiliser `data_manager.quote_comparison` et

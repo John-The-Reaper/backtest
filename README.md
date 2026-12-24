@@ -490,10 +490,37 @@ constructeur ; elle n'est pas lue dans l'environnement.
 | `fmp` | Financial Modeling Prep (clé) |
 | `finnhub` | résultats et recommandations d'analystes (clé) |
 | `finra` | données de transparence de marché publiques |
-| `derivatives` | futures perpétuels multi-exchanges |
+| `derivatives` | futures perpétuels multi-exchanges : instantané (OI, funding) et historique de funding |
 | `etf` | flux quotidiens d'ETF institutionnels (Farside) |
 | `fundamentals` | fondamentaux best-effort (Yahoo) |
 | `ownership` | actionnariat et positions short (Yahoo) |
+
+### Historique de funding
+
+```python
+from data_manager.derivatives import CCXTFundingProvider, FundingManager
+
+funding = FundingManager(CCXTFundingProvider("binance"), data_dir="data")
+btc = funding.get("BTC/USDT", "2022-03-28", "2024-12-31")   # ou funding.get("BTC/USDT", "3mois")
+many = funding.get_many(["BTC/USDT", "ETH/USDT"], "2024-01-01", "2024-06-01")
+```
+
+`get` rend un DataFrame indexé par l'heure de règlement (UTC), colonne `funding_rate` :
+à cet instant, les positions longues paient ce taux fois leur notionnel aux positions
+courtes (taux négatif : l'inverse). `BTC/USDT` désigne le perpétuel linéaire
+`BTC/USDT:USDT` ; un symbole de contrat ccxt est pris tel quel. L'extra `ccxt` est requis.
+
+- **Intervalle** : il dépend du contrat et peut changer (8 h, 4 h, 1 h). Il n'est jamais
+  supposé : seuls les règlements publiés par la source sont conservés.
+- **Pagination** : une page pleine fait vérifier la plage avant son premier règlement et
+  celle après son dernier, pour ne pas tronquer en silence une source qui pagine dans
+  l'autre sens. Au-delà de 2 000 requêtes pour une plage, `FundingTruncated` est levée.
+- **Cache** : un fichier `<symbole>_funding_<source>.feather` et un `.meta.json` qui
+  retient les plages déjà demandées. Une plage sans règlement (avant la cotation du
+  contrat) n'est pas redemandée ; la dernière heure l'est toujours.
+- **Validation** : pagination et cache sont testés hors ligne avec une fausse source
+  (`tests/test_funding.py`). Aucune validation réseau n'a été faite ; les tailles de
+  page de Bybit et OKX viennent de leur documentation, non d'un essai.
 
 ## Workflow local avec backtest et Codex
 
