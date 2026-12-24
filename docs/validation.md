@@ -2,6 +2,46 @@
 
 [Retour au README](../README.md)
 
+## Le signal vaut-il mieux que le hasard ?
+
+À regarder avant tout balayage : si le signal ne fait pas mieux que le hasard, régler ses
+paramètres n'y changera rien.
+
+```python
+from backtest_lib import run_backtest, timing
+
+# 1. sans simulation : que fait le prix après chaque signal d'entrée ?
+print(timing.forward_returns(data, strategy.generate(data), horizons=(1, 4, 24)))
+
+# 2. avec simulation : le run bat-il les mêmes signaux placés au hasard ?
+result = run_backtest(data, strategy, config)
+print(timing.random_timing(result, n_random=500).table)
+```
+
+`forward_returns` donne, par sens et par horizon (en barres), le rendement moyen après un
+signal (`mean`), celui des mêmes actifs à n'importe quel moment (`baseline`) et l'écart
+(`excess`). `random_timing` donne la valeur du run (`observed`), ce que font les tirages au
+hasard (`random_median`, quantiles à 5 et 95 %) et la p-valeur de chaque métrique.
+
+Le hasard est le même dans les deux cas : la suite des signaux est décalée dans le temps, en
+boucle. Leur nombre, leur durée et leur regroupement ne changent pas, seul leur lien avec
+les prix est rompu. `p_value` est la part des décalages qui font au moins aussi bien : 0,03
+veut dire que 3 % y arrivent.
+
+À savoir avant de conclure :
+
+- `forward_returns` est brut de frais : `mean` doit aussi dépasser un aller-retour ;
+- chaque horizon est un test de plus. Sur vingt lignes sans aucun effet, une passe en moyenne
+  sous 0,05 ; choisir l'horizon avant de regarder ;
+- la p-valeur ne corrige pas le choix des paramètres : pour le meilleur d'un balayage,
+  utiliser `reality_check`, plus bas ;
+- une p-valeur élevée ne prouve pas l'absence d'effet, surtout avec peu de trades ;
+- `random_timing` accepte les stratégies à `Signals` ou à `Weights`, pas les ordres à prix
+  explicites ; `forward_returns` ne lit que les `Signals` et ignore les stops ;
+- ces mesures lisent le futur : ne jamais s'en servir dans une stratégie.
+
+## Balayage et walk-forward
+
 ```python
 from backtest_lib import run_sweep, walk_forward
 

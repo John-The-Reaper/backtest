@@ -488,6 +488,7 @@
   <a href="#bl-capacity" class="method">capacity (capacité)</a>
   <a href="#bl-portfolio" class="method">portfolio (construction)</a>
   <a href="#bl-validate" class="method">run_sweep / walk_forward</a>
+  <a href="#bl-timing" class="method">timing (signal face au hasard)</a>
   <a href="#bl-validation" class="method">validation (surapprentissage)</a>
   <a href="#bl-lob" class="method">lob (carnet d'ordres)</a>
   <a href="#bl-research" class="method">research (paires)</a>
@@ -1688,6 +1689,21 @@ print(sweep.ranked().head(), sweep.best_params(), sweep.deflated_sharpe())
 wf = walk_forward(data, strategy, grid, config, train_bars=4320, test_bars=1440)
 print(wf.folds)       # paramètres retenus, métrique train et test par pli
 print(wf.summary())   # métriques hors échantillon</code></pre>
+  </div></div>
+
+  <h3 id="bl-timing">timing (le signal face au hasard)</h3>
+  <div class="method-card"><div class="method-body">
+    <p class="method-desc"><code>backtest_lib.evaluation.timing</code> compare les signaux d'une stratégie aux mêmes signaux décalés dans le temps : leur nombre
+    et leur durée restent les mêmes, seul leur lien avec les prix est rompu. Ces mesures lisent le futur : elles ne doivent jamais nourrir une stratégie.</p>
+    <table class="dm-reference">
+      <tr><th>Fonction</th><th>Ce qu'elle mesure</th><th>Limite</th></tr>
+      <tr><td><code>forward_returns(data, signals, horizons=(1, 4, 24), execution="next_open")</code></td><td>Rendement dans les <code>h</code> barres après chaque signal d'entrée, écart à la moyenne des mêmes actifs et p-valeur, par sens et par horizon. Sans simulation.</td><td>Brut de frais ; ignore les stops et les signaux de sortie. Chaque horizon est un test de plus.</td></tr>
+      <tr><td><code>random_timing(result, n_random=500, seed=0)</code></td><td>Rendement total, Sharpe et drawdown du run face aux mêmes signaux placés au hasard, avec les mêmes frais et stops.</td><td><code>Signals</code> et <code>Weights</code> seulement. Peu sensible avec peu de trades ; ne corrige pas le choix des paramètres.</td></tr>
+    </table>
+<pre><code>from backtest_lib import timing
+
+print(timing.forward_returns(data, strategy.generate(data), horizons=(1, 4, 24)))
+print(timing.random_timing(run_backtest(data, strategy, config)).table)</code></pre>
   </div></div>
 
   <h3 id="bl-validation">validation (surapprentissage)</h3>

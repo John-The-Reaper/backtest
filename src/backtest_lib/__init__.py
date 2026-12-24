@@ -60,6 +60,7 @@ _SUBMODULES = {
     "strategy": "strategy",
     "sweep": "evaluation.sweep",
     "threads": "threads",
+    "timing": "evaluation.timing",
     "validation": "evaluation.validation",
     "walkforward": "evaluation.walkforward",
 }
@@ -102,6 +103,7 @@ __all__ = [
     "strategy",
     "sweep",
     "threads",
+    "timing",
     "validation",
     "walk_forward",
     "walkforward",

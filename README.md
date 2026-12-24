@@ -70,7 +70,7 @@ Mesures sur un Apple M5 Pro à 15 cœurs ; le détail et les réserves sont dans
    uv run --locked --group research pytest -q
    ```
 
-   Résultat attendu : `1163 passed, 6 skipped`. Le premier lancement compile les noyaux
+   Résultat attendu : `1180 passed, 6 skipped`. Le premier lancement compile les noyaux
    numba et prend environ quatre minutes ; les suivants, un peu plus d'une minute.
 
 Python 3.12 et `uv.lock` fixent l'environnement. Le groupe `research` ajoute statsmodels
@@ -183,6 +183,10 @@ Stratégies fournies, construction de portefeuille et indicateurs :
 
 Le meilleur résultat d'un balayage est choisi sur les données qui le mesurent : il est
 biaisé. Cette procédure dit ce qu'il vaut vraiment.
+
+Avant de balayer, vérifier que le signal bat les mêmes signaux placés au hasard :
+`timing.forward_returns` (sans simulation) et `timing.random_timing` (sur un run), décrits
+dans [docs/validation.md](docs/validation.md).
 
 ```python
 from backtest_lib import run_sweep, validation as v, walk_forward
@@ -449,7 +453,7 @@ Le rapport complet est dans [benchmarks/rapport_benchmark.pdf](benchmarks/rappor
 |---|---|
 | [docs/simulation.md](docs/simulation.md) | Hypothèses de simulation, funding, noyau rapide, moteur d'ordres, capacité et impact |
 | [docs/strategies.md](docs/strategies.md) | Stratégies fournies, construction de portefeuille, indicateurs, recherche de paires |
-| [docs/validation.md](docs/validation.md) | Balayage, walk-forward, surapprentissage, bootstrap |
+| [docs/validation.md](docs/validation.md) | Signal face au hasard, balayage, walk-forward, surapprentissage, bootstrap |
 | [docs/carnet-ordres.md](docs/carnet-ordres.md) | Simulation au niveau de la file d'attente |
 | [docs/runs.md](docs/runs.md) | Fichier d'expérience, commandes, contenu d'un run |
 | [docs/broker.md](docs/broker.md) | Envoi d'ordres paper ou réels (Binance, IBKR, Saxo) |
@@ -469,7 +473,7 @@ backtest/
 │   │   ├── strategies/      stratégies fournies
 │   │   ├── simulation/      engine (run_backtest), kernel (noyau rapide),
 │   │   │                    order_engine (ordres explicites), lob (carnet d'ordres)
-│   │   ├── evaluation/      metrics, report, sweep, walkforward, validation, capacity
+│   │   ├── evaluation/      metrics, report, sweep, walkforward, timing, validation, capacity
 │   │   ├── research/        recherche de paires : stats, hedge, pairs
 │   │   ├── runs/            experiment (fichier TOML), store (enregistrement des runs)
 │   │   ├── live/            LiveRunner (stratégie barre par barre contre un broker), PaperBroker
