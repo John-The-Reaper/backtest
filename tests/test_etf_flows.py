@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from data_manager.etf import FarsideETFFlowClient, parse_farside_html
+from data_manager.etf import FarsideETFFlowClient, dated_flows, parse_farside_html
 
 HTML = """
 <table class="etf"><tbody>
@@ -35,3 +35,14 @@ async def test_farside_client_supports_injected_transport() -> None:
     rows = await client.fetch_bitcoin_flows()
 
     assert rows[0].asset == "BTC"
+
+
+def test_dated_flows_wait_for_the_table_to_be_complete() -> None:
+    def rows(fetched_at: datetime):
+        return dated_flows(parse_farside_html(HTML, fetched_at=fetched_at))
+
+    assert rows(datetime(2026, 9, 1, 14, tzinfo=UTC)).empty
+    (row,) = rows(datetime(2026, 9, 1, 15, tzinfo=UTC)).to_dict("records")
+    assert row["timestamp"] == datetime(2026, 8, 31, tzinfo=UTC)
+    assert row["available_at"] == datetime(2026, 9, 1, 15, tzinfo=UTC)
+    assert row["value"] == 216.7

@@ -491,7 +491,8 @@ constructeur ; elle n'est pas lue dans l'environnement.
 | `finnhub` | résultats et recommandations d'analystes (clé) |
 | `finra` | données de transparence de marché publiques |
 | `derivatives` | futures perpétuels multi-exchanges : instantané (OI, funding) et historique de funding |
-| `etf` | flux quotidiens d'ETF institutionnels (Farside) |
+| `etf` | flux quotidiens d'ETF institutionnels (Farside), `dated_flows` pour un backtest |
+| `onchain` | MVRV, réserves, adresses (CoinMetrics), stablecoins, TVL, DEX (DefiLlama), Fear & Greed |
 | `fundamentals` | fondamentaux best-effort (Yahoo) |
 | `ownership` | actionnariat et positions short (Yahoo) |
 
@@ -521,6 +522,24 @@ courtes (taux négatif : l'inverse). `BTC/USDT` désigne le perpétuel linéaire
 - **Validation** : pagination et cache sont testés hors ligne avec une fausse source
   (`tests/test_funding.py`). Aucune validation réseau n'a été faite ; les tailles de
   page de Bybit et OKX viennent de leur documentation, non d'un essai.
+
+### Séries on-chain datées
+
+```python
+import asyncio
+from data_manager.onchain import OnchainClient, dated_rows
+
+rows = dated_rows(asyncio.run(OnchainClient().coinmetrics("btc")))
+rows["btc.CapMVRVCur"]   # timestamp, available_at, value
+```
+
+`available_at` est le premier instant où la valeur est utilisable. Les délais sont dans
+`onchain/history.py`, avec les mesures dont ils viennent ; une série sans délai mesuré est
+refusée, et une valeur encore provisoire est écartée. Sans clé ni cache : chaque appel
+retélécharge tout l'historique, tel que la source le publie aujourd'hui.
+Vérifié en réseau le 2026-12-24 : BTC depuis 2010 et ETH depuis 2015 pour le MVRV, stablecoins
+et TVL depuis 2017, flux ETF depuis le 2024-01-11. Fear & Greed n'a pas répondu ce jour-là
+depuis cette machine. CoinMetrics refuse SOL sans abonnement (403).
 
 ## Workflow local avec backtest et Codex
 
