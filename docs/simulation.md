@@ -158,7 +158,8 @@ achats, ils sont servis du plus petit au plus gros et le dernier est partiel.
 La première exécution après une installation ou une modification de `kernel.py` ou
 d'`order_engine.py` compile le noyau (une dizaine de secondes) ; le résultat est mis en
 cache. Une règle `OrderRule` propre est compilée avec sa boucle à chaque nouveau
-processus (quelques secondes).
+processus (deux à trois secondes). La définir au niveau du module, pas dans `generate` :
+une fonction recréée à chaque appel serait recompilée à chaque fois.
 
 ## Moteur d'ordres
 
@@ -227,6 +228,45 @@ def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, lo
 def generate(self, data):
     return OrderRule(sortie_au_temps, (ind.zscore(data.close, 12),))
 ```
+
+#### Mémoire, stops déplacés et gain réalisé
+
+Avec `memory=k`, la règle garde `k` nombres par actif d'une barre à l'autre et reçoit deux
+arguments de plus, avant les siens : `realized`, le gain réalisé cumulé de l'actif (net des
+frais payés et du financement), et `memory`, à zéro au départ. `oe.set_exits(sl, tp, trail)`
+change les sorties de la position ouverte. Exemple : stop ramené au prix d'entrée après 3 %
+de gain, et 24 barres de pause après une perte :
+
+```python
+from numba import njit
+from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+
+@njit
+def prudente(i, col, position, cash, equity, entry, held, open_, high, low, close,
+             realized, memory, z, pause):
+    if realized < memory[col, 0]:                # le dernier trade a perdu
+        memory[col, 1] = i + pause
+    memory[col, 0] = realized
+    if position > 0.0:
+        if close[i, col] > entry * 1.03:
+            return oe.set_exits(sl=entry)        # 3 % de gain : stop au prix d'entrée
+        return oe.no_order()
+    if i < memory[col, 1] or z[i, col] > -2.0:
+        return oe.no_order()
+    return oe.market(1.0, oe.PERCENT, sl=0.03, tp=0.08)
+
+def generate(self, data):
+    return OrderRule(prudente, (ind.zscore(data.close, 12), 24), memory=2)
+```
+
+- `set_exits` prend des **prix** pour `sl` et `tp`, une fraction pour `trail` ; NaN (défaut)
+  laisse la sortie en place, `np.inf` la retire. Le changement vaut à partir de la barre
+  suivante ; un prix déjà franchi sort à l'ouverture. Il marche aussi sans `memory`.
+- En compte partagé, la règle est appelée actif par actif, dans l'ordre des colonnes, et voit
+  la mémoire de tous : `memory[:, 0].sum()` compte par exemple les positions ouvertes, et
+  `col == 0` marque le début d'une barre. Les premiers actifs sont donc servis d'abord ;
+  pour choisir les meilleurs, les classer quand `col == 0`.
+- En comptes séparés, chaque actif ne voit que ses propres cases.
 
 Règles d'exécution, différentes de celles du noyau rapide sur deux points signalés
 dans `result.assumptions()` :

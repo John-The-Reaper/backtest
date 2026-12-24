@@ -140,7 +140,7 @@ class OrderRule:
     `rule(i, col, position, cash, equity, entry_price, bars_held, open, high, low,
     close, *args)` qui renvoie un ordre construit avec les fonctions de
     `order_engine` (`market`, `limit`, `stop`, `stop_limit`, `close_position`,
-    `cancel`, `no_order`). `open`, `high`, `low` et `close` sont les matrices
+    `cancel`, `set_exits`, `no_order`). `open`, `high`, `low` et `close` sont les matrices
     (barres, actifs) du panel : la règle ne doit lire que les lignes <= `i`.
     `args` porte ses indicateurs ; un DataFrame y est aligné sur le panel et passé en
     matrice. Chaque nouvelle règle fait compiler la boucle une fois (quelques secondes).
@@ -148,14 +148,29 @@ class OrderRule:
     `orders_per_bar` > 1 (au plus 4) : la règle renvoie à chaque appel un tuple de ce
     nombre d'ordres, chacun dans l'emplacement donné par son argument `slot` (voir
     `order_engine.market`) ; `no_order()` remplit les places inutilisées.
+
+    `memory` > 0 : nombre de cases que la règle garde d'une barre à l'autre, pour chaque
+    actif. Sa signature devient `rule(i, col, position, cash, equity, entry_price,
+    bars_held, open, high, low, close, realized, memory, *args)` :
+
+    - `memory[col, k]` est la case `k` de l'actif, à zéro au départ ;
+    - `realized` est le gain réalisé cumulé de l'actif, net des frais payés et du
+      financement : sa variation donne le résultat du dernier trade.
+
+    En compte partagé, la règle est appelée actif par actif, dans l'ordre des colonnes, et
+    voit la mémoire de tous : `col == 0` marque le début d'une barre. En comptes séparés,
+    les actifs s'ignorent : les cases des autres restent à zéro.
     """
 
     rule: Callable[..., tuple]
     args: tuple = ()
     indicators: dict[str, pd.DataFrame] = field(default_factory=dict)
     orders_per_bar: int = 1
+    memory: int = 0
 
     def __post_init__(self) -> None:
+        if self.memory < 0:
+            raise ValueError("memory doit être >= 0")
         if not 1 <= self.orders_per_bar <= 4:
             raise ValueError("orders_per_bar doit être entre 1 et 4")
 

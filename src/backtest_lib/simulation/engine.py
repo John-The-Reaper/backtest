@@ -910,10 +910,12 @@ def _simulate_orders(
     no_cancel = np.zeros((1, 1), dtype=np.bool_)
     emitted_most: int | None = None  # plus grand nombre d'ordres émis par un actif, si connu
     n_out = 1
+    memory = 0
     if isinstance(output, OrderRule):
         rule = output.rule
         args = tuple(_rule_argument(value, data) for value in output.args)
         n_out = output.orders_per_bar
+        memory = output.memory
     elif isinstance(output, OrderSlots):
         rule = order_engine.slots_rule
         args = _slot_arguments(output, config, data)
@@ -1029,6 +1031,7 @@ def _simulate_orders(
             float(config.delisting_loss),
             capacity,
             n_out=n_out,
+            memory=memory,
         )
         most = int(out[2].max()) if n_cols else 0
         if most <= capacity:

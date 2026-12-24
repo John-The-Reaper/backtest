@@ -58,11 +58,11 @@ import textwrap
 import numpy as np
 from numba import njit, prange
 
-from ..threads import column_kernel
+from ..threads import column_kernel, default_workers, in_worker, map_tasks
 from .kernel import BUY, MIN_SIZE, SELL
 
 # nature d'un ordre
-NONE, MARKET, LIMIT, STOP, STOP_LIMIT, CANCEL = 0, 1, 2, 3, 4, 5
+NONE, MARKET, LIMIT, STOP, STOP_LIMIT, CANCEL, EXITS = 0, 1, 2, 3, 4, 5, 6
 # unité de sa taille
 UNITS, VALUE, PERCENT, TARGET_UNITS, TARGET_VALUE, TARGET_PERCENT = 0, 1, 2, 3, 4, 5
 
@@ -237,6 +237,18 @@ def stop_limit(
 def close_position():  # pragma: no cover - numba
     """Ferme la position au marché (emplacement 0)."""
     return (MARKET, 0.0, TARGET_UNITS, np.nan, np.nan, 1, np.nan, np.nan, np.nan, 0, 0)
+
+
+@njit(cache=True)
+def set_exits(sl=np.nan, tp=np.nan, trail=np.nan):  # pragma: no cover - numba
+    """Change les sorties attachées à la position ouverte, à partir de la barre suivante.
+
+    `sl` et `tp` sont des PRIX (et non des fractions comme dans les ordres), `trail` une
+    fraction du meilleur prix atteint : depuis l'entrée si un stop suiveur était déjà posé,
+    sinon depuis cette clôture. NaN (défaut) laisse la sortie en place, `np.inf` la retire.
+    Un prix déjà franchi sort à l'ouverture suivante. Sans position, l'ordre est ignoré.
+    """
+    return (EXITS, np.nan, UNITS, float(tp), float(sl), 0, np.nan, np.nan, float(trail), 0, 0)
 
 
 # --------------------------------------------------------------------------- #
@@ -1277,13 +1289,41 @@ def _quote_slot(
 
 
 @njit(cache=True, inline="always")
-def _store_order(st, sc, i, delay, order):  # pragma: no cover - numba
-    """Range l'ordre émis à la clôture de `i` dans son emplacement.
+def _realized(st, sc):  # pragma: no cover - numba
+    """Gain réalisé cumulé de l'actif, net des frais payés et du financement."""
+    pos = st[sc, S_POS]
+    return st[sc, S_FLOW] if pos == 0.0 else st[sc, S_FLOW] + pos * st[sc, S_ENTRY]
+
+
+@njit(cache=True)
+def _set_exits(st, sc, last, sl, tp, trail):  # pragma: no cover - numba
+    """Applique un ordre `set_exits` à la position tenue à la clôture `last`."""
+    if st[sc, S_POS] == 0.0:
+        return
+    if not np.isnan(sl):
+        st[sc, S_SL] = np.nan if np.isinf(sl) else sl
+    if not np.isnan(tp):
+        st[sc, S_TP] = np.nan if np.isinf(tp) else tp
+    if np.isinf(trail):
+        st[sc, S_TRAIL] = np.nan
+        st[sc, S_PEAK] = np.nan
+    elif not np.isnan(trail):
+        st[sc, S_TRAIL] = trail
+        if np.isnan(st[sc, S_PEAK]):
+            st[sc, S_PEAK] = last
+
+
+@njit(cache=True, inline="always")
+def _store_order(st, sc, i, delay, last, order):  # pragma: no cover - numba
+    """Range l'ordre émis à la clôture `last` de la barre `i` dans son emplacement.
 
     Renvoie l'emplacement (son début dans `st`) s'il s'exécute tout de suite, -1 sinon.
     """
     kind = order[0]
     if kind == NONE:
+        return -1
+    if kind == EXITS:
+        _set_exits(st, sc, last, order[4], order[3], order[8])
         return -1
     slot = np.int64(order[9])
     if kind == CANCEL:
@@ -1344,25 +1384,26 @@ def _run_independent(
     liq_fee,
     last_bar,
     delisting_loss,
-    capacity,
+    first_col,
+    last_col,
+    position,
+    cash_cum,
+    n_orders,
+    o_idx,
+    o_size,
+    o_price,
+    o_fees,
+    o_side,
 ):  # pragma: no cover - numba
-    """Un compte de `init_cash` par actif, simulés en parallèle (gabarit : voir `driver`).
+    """Un compte de `init_cash` par actif, pour les colonnes `first_col` à `last_col` exclue.
 
-    Renvoie `(position, flux de trésorerie cumulé, nombre d'ordres par actif, idx,
-    quantité, prix, frais, sens)`. Si un actif passe plus de `capacity` ordres, son
-    compteur le dit et l'appelant relance avec la bonne capacité.
+    Écrit dans les tableaux donnés par `_outputs`, colonne par colonne : des appels sur
+    des colonnes différentes peuvent tourner en même temps (gabarit : voir `driver`).
     """
     # UNPACK
-    n_bars, n_cols = close.shape
-    position = np.empty((n_cols, n_bars)).T
-    cash_cum = np.empty((n_cols, n_bars)).T
-    o_idx = np.empty((n_cols, capacity), dtype=np.int64).T
-    o_size = np.empty((n_cols, capacity)).T
-    o_price = np.empty((n_cols, capacity)).T
-    o_fees = np.empty((n_cols, capacity)).T
-    o_side = np.empty((n_cols, capacity), dtype=np.int8).T
-    n_orders = np.zeros(n_cols, dtype=np.int64)
-    for col in prange(n_cols):
+    n_bars = close.shape[0]
+    for col in prange(first_col, last_col):
+        # MEMORY
         st = np.zeros((1, _N_STATE))
         st[0, S_ENTRY] = np.nan
         st[0, S_SL] = np.nan
@@ -1430,7 +1471,7 @@ def _run_independent(
                 )
                 for q in range(1):  # N_OUT
                     order = out  # PICK
-                    b = _store_order(st, 0, i, delay, order)
+                    b = _store_order(st, 0, i, delay, last, order)
                     if b < 0 or np.isnan(close[i, col]):
                         continue
                     wanted = _delta(
@@ -1529,7 +1570,6 @@ def _run_independent(
                     acct[A_DEAD] = 1.0
             position[i, col] = st[0, S_POS]
             cash_cum[i, col] = st[0, S_FLOW]
-    return position, cash_cum, n_orders, o_idx, o_size, o_price, o_fees, o_side
 
 
 def _run_shared(
@@ -1576,6 +1616,7 @@ def _run_shared(
     o_fees = np.empty((n_cols, capacity)).T
     o_side = np.empty((n_cols, capacity), dtype=np.int8).T
     n_orders = np.zeros(n_cols, dtype=np.int64)
+    # MEMORY
     st = np.zeros((n_cols, _N_STATE))
     for col in range(n_cols):
         st[col, S_ENTRY] = np.nan
@@ -1732,7 +1773,7 @@ def _run_shared(
                 immediate[col, :] = -1
                 for q in range(1):  # N_OUT
                     order = out  # PICK
-                    b = _store_order(st, col, i, delay, order)
+                    b = _store_order(st, col, i, delay, close_filled[i, col], order)
                     if b >= 0 and np.isnan(close[i, col]):
                         b = -1
                     immediate[col, q] = b
@@ -1853,7 +1894,9 @@ def _run_shared(
 
 
 @functools.cache
-def driver(shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1):
+def driver(
+    shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1, memory: bool = False
+):
     """Boucle de simulation compilée pour une règle à `n_args` arguments supplémentaires.
 
     Le gabarit appelle `rule(..., *args)` à chaque barre de chaque actif. Compilé tel quel,
@@ -1864,15 +1907,26 @@ def driver(shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1
     `builtin` nomme une règle de ce module (`signal_rule`, `frame_rule`) : elle est alors
     inscrite dans la boucle au lieu d'être passée en argument, ce qui permet à numba de
     garder la compilation en cache sur disque. Une règle utilisateur est compilée une
-    fois par processus (quelques secondes). `n_out` > 1 : la règle renvoie un tuple de
-    `n_out` ordres par appel, rangés chacun dans son emplacement.
+    fois par processus, sans `parallel=True` : cette option quadruple le temps de compilation
+    (8 s contre 2), et `run_independent` répartit lui-même les actifs sur des threads. `n_out` > 1 : la règle renvoie un tuple de
+    `n_out` ordres par appel, rangés chacun dans son emplacement. `memory` : le premier
+    élément d'`args` est le nombre de cases de mémoire par actif, et la règle reçoit en plus
+    son gain réalisé et cette mémoire ; sans elle, la boucle n'en porte aucune trace.
     """
     template = _run_shared if shared else _run_independent
     names = "".join(f"arg{k}, " for k in range(n_args))
     source = textwrap.dedent(inspect.getsource(template))
-    source = source.replace("# UNPACK", f"({names}) = args" if n_args else "pass", 1)
+    unpacked = f"n_memory, {names}" if memory else names
+    source = source.replace("# UNPACK", f"({unpacked}) = args" if unpacked else "pass", 1)
     if source.count("*args,  # ARGS") != 1 or source.count("    rule,\n") != 1:
         raise RuntimeError("gabarit du moteur d'ordres : appel de la règle introuvable")
+    if memory:
+        # en comptes séparés, chaque compte a sa propre matrice : même indice `memory[col]`
+        # qu'en compte partagé, sans qu'un actif puisse lire ou écrire celle d'un autre
+        if source.count("# MEMORY") != 1:
+            raise RuntimeError("gabarit du moteur d'ordres : place de la mémoire introuvable")
+        source = source.replace("# MEMORY", "memory = np.zeros((close.shape[1], n_memory))")
+        names = f"_realized(st, {'col' if shared else 0}), memory, {names}"
     source = source.replace("*args,  # ARGS", names)
     if n_out > 1:
         markers = ("for q in range(1):  # N_OUT", "order = out  # PICK")
@@ -1880,7 +1934,7 @@ def driver(shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1
             raise RuntimeError("gabarit du moteur d'ordres : boucle des ordres introuvable")
         source = source.replace(markers[0], f"for q in range({n_out}):")
         source = source.replace(markers[1], "order = out[q]")
-    name = f"{template.__name__}_{n_args}_{n_out}"
+    name = f"{template.__name__}_{n_args}_{n_out}{'_memory' if memory else ''}"
     if builtin is not None:
         if source.count("rule(\n") != 1:
             raise RuntimeError("gabarit du moteur d'ordres : appel de la règle introuvable")
@@ -1892,30 +1946,70 @@ def driver(shared: bool, n_args: int, builtin: str | None = None, n_out: int = 1
     exec(compile(source, __file__, "exec"), globals(), scope)  # noqa: S102
     function = scope[name]
     function.__module__ = __name__
-    cache = builtin is not None
-    if shared:
-        return njit(cache=cache, nogil=True)(function)
-    return column_kernel(cache=cache)(function)
+    if shared or builtin is None:
+        return njit(cache=builtin is not None, nogil=True)(function)
+    return column_kernel(function)
 
 
+_COMPILED = type(no_order)  # une boucle sans variante parallèle
 _BUILTIN_RULES = {"signal_rule": signal_rule, "frame_rule": frame_rule, "slots_rule": slots_rule}
 _BUILTIN_OUTPUTS = {"slots_rule": MAX_SLOTS}
 
 
-def _run(shared, rule, args, inputs, n_out=1):
+def _compiled(shared, rule, args, n_out, memory):
+    """Boucle compilée pour `rule`, et les premiers arguments à lui donner."""
     if not 1 <= n_out <= MAX_SLOTS:
         raise ValueError(f"une règle émet de 1 à {MAX_SLOTS} ordres par barre")
     for name, builtin in _BUILTIN_RULES.items():
         if rule is builtin:
-            return driver(shared, len(args), name, _BUILTIN_OUTPUTS.get(name, 1))(args, *inputs)
-    return driver(shared, len(args), None, n_out)(rule, args, *inputs)
+            return driver(shared, len(args), name, _BUILTIN_OUTPUTS.get(name, 1)), (args,)
+    if memory:
+        return driver(shared, len(args), None, n_out, True), (rule, (int(memory), *args))
+    return driver(shared, len(args), None, n_out), (rule, args)
 
 
-def run_independent(rule, args, *inputs, n_out=1):
-    """Un compte de `init_cash` par actif, simulés en parallèle : voir `_run_independent`."""
-    return _run(False, rule, args, inputs, n_out)
+def _outputs(n_bars, n_cols, capacity):
+    """Tableaux remplis par `_run_independent`, contigus par actif."""
+    return (
+        np.empty((n_bars, n_cols), order="F"),
+        np.empty((n_bars, n_cols), order="F"),
+        np.zeros(n_cols, dtype=np.int64),
+        np.empty((capacity, n_cols), dtype=np.int64, order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), order="F"),
+        np.empty((capacity, n_cols), dtype=np.int8, order="F"),
+    )
 
 
-def run_shared(rule, args, *inputs, n_out=1):
+def run_independent(rule, args, *inputs, n_out=1, memory=0):
+    """Un compte de `init_cash` par actif, simulés en parallèle.
+
+    `inputs` : les paramètres de `_run_independent`, de `open_` à `delisting_loss`, puis la
+    capacité des tampons d'ordres. Renvoie `(position, flux de trésorerie cumulé, nombre
+    d'ordres par actif, idx, quantité, prix, frais, sens)`. Si un actif passe plus d'ordres
+    que cette capacité, son compteur le dit et l'appelant relance avec la bonne.
+    """
+    *inputs, capacity = inputs
+    n_bars, n_cols = inputs[0].shape
+    out = _outputs(n_bars, n_cols, capacity)
+    kernel, leading = _compiled(False, rule, args, n_out, memory)
+
+    def simulate(columns):
+        kernel(*leading, *inputs, *columns, *out)
+
+    if isinstance(kernel, _COMPILED) and not in_worker():
+        # règle utilisateur : la boucle n'est pas parallèle, les actifs vont sur des threads.
+        # Des lots plus petits que la part d'un cœur équilibrent des actifs inégaux
+        workers = default_workers()
+        step = max(1, n_cols // (2 * workers))
+        map_tasks(simulate, [(a, min(a + step, n_cols)) for a in range(0, n_cols, step)], workers)
+    else:
+        simulate((0, n_cols))
+    return out
+
+
+def run_shared(rule, args, *inputs, n_out=1, memory=0):
     """Un seul compte pour tous les actifs : voir `_run_shared`."""
-    return _run(True, rule, args, inputs, n_out)
+    kernel, leading = _compiled(True, rule, args, n_out, memory)
+    return kernel(*leading, *inputs)

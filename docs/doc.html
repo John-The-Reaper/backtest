@@ -1589,7 +1589,11 @@ class Breakout(Strategy):
     <code>@njit</code> appelée à la clôture de chaque barre pour chaque actif, avec l'état de sa position :
     <code>rule(i, col, position, cash, equity, entry, held, open_, high, low, close, *args)</code>. Elle renvoie
     <code>no_order()</code>, <code>market(size, size_type)</code>, <code>limit(size, price, ...)</code>, <code>stop(size, trigger, ...)</code>,
-    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+    <code>stop_limit(size, trigger, price, ...)</code>, <code>close_position()</code>, <code>set_exits(sl, tp, trail)</code> ou <code>cancel()</code>, du module <code>order_engine</code>.</p>
+    <p class="method-desc"><code>set_exits</code> change les sorties de la position ouverte à partir de la barre suivante : <code>sl</code> et <code>tp</code> sont des prix,
+    <code>trail</code> une fraction ; NaN laisse la sortie en place, <code>np.inf</code> la retire. Avec <code>OrderRule(rule, args, memory=k)</code>, la règle reçoit
+    deux arguments de plus avant les siens, <code>realized</code> (gain réalisé cumulé de l'actif, net de frais) et <code>memory</code> : <code>memory[col, 0..k-1]</code>
+    est gardé d'une barre à l'autre. En compte partagé, elle voit la mémoire de tous les actifs. Exemple dans <code>docs/simulation.md</code>.</p>
 <pre><code>from numba import njit
 from backtest_lib import OrderRule, indicators as ind, order_engine as oe
 
