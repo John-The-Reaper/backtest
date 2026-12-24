@@ -70,7 +70,7 @@ Mesures sur un Apple M5 Pro à 15 cœurs ; le détail et les réserves sont dans
    uv run --locked --group research pytest -q
    ```
 
-   Résultat attendu : `1000 passed, 6 skipped`. Le premier lancement compile les noyaux
+   Résultat attendu : `1155 passed, 6 skipped`. Le premier lancement compile les noyaux
    numba et prend environ quatre minutes ; les suivants, un peu plus d'une minute.
 
 Python 3.12 et `uv.lock` fixent l'environnement. Le groupe `research` ajoute statsmodels

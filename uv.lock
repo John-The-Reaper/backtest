@@ -257,13 +257,13 @@ dependencies = [
     { name = "pyarrow" },
     { name = "python-dotenv" },
     { name = "requests" },
-    { name = "vectorbt" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
     { name = "ruff" },
+    { name = "vectorbt" },
 ]
 research = [
     { name = "statsmodels" },
@@ -281,13 +281,13 @@ requires-dist = [
     { name = "pyarrow" },
     { name = "python-dotenv" },
     { name = "requests" },
-    { name = "vectorbt" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.9" },
+    { name = "vectorbt" },
 ]
 research = [{ name = "statsmodels", specifier = ">=0.14,<0.16" }]
 

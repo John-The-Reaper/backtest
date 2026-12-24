@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import List, Optional
-
 import ccxt
 
 from ..base import Broker
@@ -25,7 +23,6 @@ from ..models import (
     Position,
     Quote,
 )
-
 
 _CCXT_STATUS_MAP = {
     "open": OrderStatus.NEW,
@@ -52,8 +49,8 @@ class BinanceBroker(Broker):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        api_secret: Optional[str] = None,
+        api_key: str | None = None,
+        api_secret: str | None = None,
         paper: bool = True,
     ) -> None:
         self.paper = paper
@@ -141,8 +138,8 @@ class BinanceBroker(Broker):
         side: OrderSide,
         quantity: float,
         order_type: OrderType = OrderType.MARKET,
-        price: Optional[float] = None,
-        client_order_id: Optional[str] = None,
+        price: float | None = None,
+        client_order_id: str | None = None,
         outside_rth: bool = False,  # ignore : crypto trade 24/7
     ) -> Order:
         if order_type == OrderType.MIDPRICE:
@@ -160,7 +157,7 @@ class BinanceBroker(Broker):
             raise self._wrap(e) from e
         return self._to_order(raw)
 
-    def get_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def get_order(self, order_id: str, symbol: str | None = None) -> Order:
         if symbol is None:
             raise InvalidOrder("Binance exige le symbole pour fetch_order")
         try:
@@ -185,7 +182,7 @@ class BinanceBroker(Broker):
             timestamp=int(ticker.get("timestamp") or 0),
         )
 
-    def cancel_order(self, order_id: str, symbol: Optional[str] = None) -> Order:
+    def cancel_order(self, order_id: str, symbol: str | None = None) -> Order:
         if symbol is None:
             raise InvalidOrder("Binance exige le symbole pour annuler un ordre")
         try:
@@ -194,7 +191,7 @@ class BinanceBroker(Broker):
             raise self._wrap(e) from e
         return self._to_order(raw)
 
-    def get_open_orders(self, symbol: Optional[str] = None) -> List[Order]:
+    def get_open_orders(self, symbol: str | None = None) -> list[Order]:
         try:
             raws = self._exchange.fetch_open_orders(symbol)
         except Exception as e:
@@ -216,7 +213,7 @@ class BinanceBroker(Broker):
             raw={"base": base, "balance": bal.get(base)},
         )
 
-    def get_balance(self) -> List[Balance]:
+    def get_balance(self) -> list[Balance]:
         try:
             bal = self._exchange.fetch_balance()
         except Exception as e:
@@ -224,7 +221,7 @@ class BinanceBroker(Broker):
         free = bal.get("free") or {}
         used = bal.get("used") or {}
         total = bal.get("total") or {}
-        out: List[Balance] = []
+        out: list[Balance] = []
         for cur, t in total.items():
             t = float(t or 0.0)
             if t == 0.0:

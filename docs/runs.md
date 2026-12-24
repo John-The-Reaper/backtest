@@ -8,7 +8,7 @@ porte ses hypothèses et l'empreinte de ses données, et n'est jamais réécrit.
 ## Fichier d'expérience
 
 Modèle complet : [`experiments/zscore_lead_spread_crypto.toml`](../experiments/zscore_lead_spread_crypto.toml).
-Une section inconnue, ou une clé inconnue de `[strategy]`, est refusée à la lecture.
+Une section ou une clé inconnue est refusée à la lecture.
 
 | Section | Clés | Règle |
 |---|---|---|
@@ -23,7 +23,7 @@ Une section inconnue, ou une clé inconnue de `[strategy]`, est refusée à la l
 | `[backtest]` | `init_cash`, `fees`, `slippage`, `execution` | Obligatoires : les coûts et l'exécution ne sont jamais laissés par défaut. |
 | `[backtest]` | autres champs de `BacktestConfig` | Voir [simulation.md](simulation.md). |
 | `[sweep]`, `[sweep.grid]` | `metric`, une liste de valeurs par paramètre | Facultatif. Une liste vide est refusée. |
-| `[walk_forward]` | `train_bars`, `test_bars` | Facultatif ; exige `[sweep.grid]`. |
+| `[walk_forward]` | `train_bars`, `test_bars`, `anchored` | Facultatif ; exige `[sweep.grid]`. |
 | `[output]` | `root` | Dossier des runs, `backtests/runs` par défaut. |
 
 Les chemins (`data_dir`, `[data.files]`, `root`) sont relatifs au dossier d'où la
@@ -42,12 +42,12 @@ commande est lancée : lancer `backtest` depuis la racine du dépôt.
 
 `backtests/runs/<date UTC>_<nom>_<empreinte>/` (hors Git) contient :
 
-- `manifest.json` : stratégie, paramètres, hypothèses, description et empreinte des données, symboles en échec, versions, révision Git ;
+- `manifest.json` : stratégie, paramètres, hypothèses, début de la période négociée (`trade_from`), description et empreinte des données, symboles en échec, versions, révision Git ;
 - `summary.json`, `per_asset.csv`, `equity.csv`, `trades.csv`, `coverage.csv` ;
 - `report.md` et ses graphiques (capital contre benchmark, drawdown, distribution, rendements mensuels, Sharpe glissant, vues par actif) ;
 - `sweep.csv`, `sweep_summary.json`, `walk_forward_folds.csv`, `walk_forward_summary.json` si l'expérience les demande.
 
-L'empreinte couvre paramètres, hypothèses et données : deux expériences différentes
+L'empreinte couvre paramètres, hypothèses, données et `trade_from` : deux expériences différentes
 n'écrivent jamais au même endroit, et un dossier existant n'est jamais réécrit. Deux
 runs identiques lancés dans la même seconde reçoivent chacun leur dossier (suffixe
 `-2`, `-3`...).

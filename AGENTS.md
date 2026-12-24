@@ -12,6 +12,8 @@ Le code est sous `src/`. La bibliothèque `src/backtest_lib/` est rangée par r�
 - `evaluation/` : `metrics`, `report`, `sweep`, `walkforward`, validation contre le
   surapprentissage (`validation`), capacité (`capacity`) ;
 - `research/` : recherche de paires ;
+- `live/` : exécution barre par barre contre un broker (`runner`), broker simulé (`paper`),
+  garde-fous (`risk`) ;
 - `runs/` : `experiment` (fichier TOML) et `store` (enregistrement des runs).
 
 Un nouveau module va dans le sous-paquet de son rôle, jamais à la racine du dépôt ; son

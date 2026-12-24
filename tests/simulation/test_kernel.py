@@ -158,12 +158,9 @@ def reference_targets(data, output, config, trade_from=None) -> pd.DataFrame:
     price = data.open if config.execution == "next_open" else data.close
     align = lambda frame: frame.reindex(index=data.index, columns=data.close.columns)
     if isinstance(output, Signals):
-        entries, exits = align(output.entries).fillna(False), align(output.exits).fillna(False)
-        tradable = (entries | exits).any()
-        if output.has_shorts:
-            tradable |= align(output.short_entries).fillna(False).any()
         size = config.position_size
-        size = size if size is not None else 1.0 / max(int(tradable.sum()), 1)
+        if size is None:
+            size = 1.0 / len(output.entries.columns.intersection(data.close.columns))
         target = align(output.positions()) * size
     else:
         target = align(output.weights)

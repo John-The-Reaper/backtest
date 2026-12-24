@@ -68,7 +68,7 @@ class BacktestConfig:
     execution: str = "next_open"
     portfolio: str = "independent"
     # mode `shared` avec des signaux : fraction du capital par position
-    # (défaut : 1 / nombre d'actifs négociables)
+    # (défaut : 1 / nombre d'actifs négociés, qu'ils reçoivent un signal ou non)
     position_size: float | None = None
     # poids cibles : écart minimal de poids déclenchant un ordre de rééquilibrage
     rebalance_tolerance: float = 0.0
@@ -388,11 +388,6 @@ class BacktestResult:
         return self._frame(self.sim.asset_value)
 
     @cached_property
-    def asset_pnl(self) -> pd.DataFrame:
-        """PnL cumulé par actif (valeur des titres + flux de trésorerie cumulés)."""
-        return self._frame(self.sim.asset_value + self.sim.cash_cum)
-
-    @cached_property
     def _benchmark(self) -> np.ndarray | None:
         name = self.config.benchmark
         if name is None:
@@ -509,7 +504,11 @@ class BacktestResult:
         return pd.Series(out, dtype="float64", name=self.strategy.name)
 
     def per_asset(self) -> pd.DataFrame:
-        """Métriques par actif négocié (rendements, trades, frais)."""
+        """Métriques par actif négocié (rendements, trades, frais).
+
+        `n_trades` et `win_rate` comptent les trades clos ; `fees` et `pnl` comptent aussi
+        la position encore ouverte.
+        """
         sim = self.sim
         keys, values = metrics.summary_arrays(
             self._asset_returns[self._start :], self.ppy, risk_free=self.config.risk_free
@@ -528,7 +527,7 @@ class BacktestResult:
             table["pnl"] = held + sim.cash_cum[-1]
         else:
             table["pnl"] = np.nan
-        table["fees"] = np.bincount(cols, weights=closed[4] + closed[7], minlength=n_cols)
+        table["fees"] = np.bincount(sim.order_col, weights=sim.order_fees, minlength=n_cols)
         table.index.name = "symbol"
         return table.drop(index=[s for s in self.untraded if s in table.index])
 
@@ -611,6 +610,9 @@ class BacktestResult:
             "symboles négociés": [s for s in self.data.symbols if s not in self.untraded],
             "symboles en échec": self.data.failures or "aucun",
             "période UTC": f"{index[0].isoformat()} -> {index[-1].isoformat()}",
+            "négociation à partir de": (
+                "début du panel" if self.trade_from is None else str(self.trade_from)
+            ),
             "timeframe": self.data.timeframe,
             "source": self.data.source or "non renseignée",
             "barres": len(index),
@@ -786,7 +788,9 @@ def simulate(
         "close": close,
     }
     if uses_orders(data, output, config):
-        position, cash_cum, orders = _simulate_orders(data, output, config, trade_from, shared)
+        position, cash_cum, orders = _simulate_orders(
+            data, output, config, trade_from, shared, untraded
+        )
         return Simulation(
             **base,
             position=position,
@@ -795,7 +799,9 @@ def simulate(
             **dict(zip(_ORDER_FIELDS, orders, strict=True)),
         )
     if config.uses_vectorbt:
-        portfolio = simulate_vectorbt(data, output, config, trade_from=trade_from)
+        portfolio = simulate_vectorbt(
+            data, output, config, trade_from=trade_from, untraded=untraded
+        )
         records = portfolio.orders.records_arr
         records = records[np.lexsort((records["idx"], records["col"]))]
         orders = (
@@ -837,7 +843,7 @@ def simulate(
         position, cash_cum = out[0], out[1]
     else:
         out = kernel.simulate_targets(
-            price, _target_matrix(data, output, config, trade_from), *costs
+            price, _target_matrix(data, output, config, trade_from, untraded), *costs
         )
         position, cash_cum, orders = out[0], out[1], out[2:]
     return Simulation(
@@ -883,6 +889,7 @@ def _simulate_orders(
     config: BacktestConfig,
     trade_from: pd.Timestamp | None,
     shared: bool,
+    untraded: Sequence[str] = (),
 ) -> tuple[np.ndarray, np.ndarray, tuple]:
     """Passe la sortie d'une stratégie au moteur d'ordres général."""
     if config.uses_vectorbt:
@@ -944,7 +951,7 @@ def _simulate_orders(
         # consignes du compte partagé, données à leur barre d'exécution : on les
         # remonte du délai, le moteur d'ordres le réapplique
         plain = dataclasses.replace(config, sl_stop=None, tp_stop=None)
-        target = _target_matrix(data, output, plain, trade_from)
+        target = _target_matrix(data, output, plain, trade_from, untraded)
         emitted = target
         if config.delay:
             emitted = np.full_like(target, nan)
@@ -1210,11 +1217,26 @@ def _stop_inputs(data: MarketData, config: BacktestConfig, price: np.ndarray) ->
     return (data.open_values, data.high_values, data.low_values, data.close_values, *stops)
 
 
+def shared_signal_size(
+    output: Signals, config: BacktestConfig, symbols: Sequence[str], untraded: Sequence[str] = ()
+) -> float:
+    """Fraction du capital par position d'une sortie `Signals` en compte partagé.
+
+    Par défaut 1 / nombre d'actifs négociés, connu dès la première barre : compter ceux
+    qui reçoivent un signal sur tout le panel ferait dépendre la taille du futur.
+    """
+    if config.position_size is not None:
+        return float(config.position_size)
+    traded = set(output.entries.columns) & set(symbols) - set(untraded)
+    return 1.0 / max(len(traded), 1)
+
+
 def _target_matrix(
     data: MarketData,
     output: Signals | Weights,
     config: BacktestConfig,
     trade_from: pd.Timestamp | None,
+    untraded: Sequence[str] = (),
 ) -> np.ndarray:
     """Consignes du compte partagé, barre par barre (NaN = aucun ordre), délai appliqué.
 
@@ -1232,15 +1254,9 @@ def _target_matrix(
         if output.has_shorts:
             frames += [output.short_entries, output.short_exits]
         signals = [_bool_matrix(frame, data) for frame in frames]
-        tradable = (signals[0] | signals[1]).any(axis=0)
-        if output.has_shorts:
-            tradable |= signals[2].any(axis=0)
-        else:
+        if not output.has_shorts:
             signals += [np.zeros_like(signals[0])] * 2
-        if config.position_size is not None:
-            scale = float(config.position_size)
-        else:
-            scale = 1.0 / max(int(tradable.sum()), 1)
+        scale = shared_signal_size(output, config, data.symbols, untraded)
         target = _position_state(*signals)
     elif isinstance(output, Weights):
         weights = output.weights
@@ -1275,7 +1291,13 @@ def simulate_vectorbt(
     untraded: Sequence[str] = (),
 ):
     """Même simulation avec vectorbt, moteur de référence du noyau numba."""
-    import vectorbt as vbt
+    try:
+        import vectorbt as vbt
+    except ImportError as exc:
+        raise ImportError(
+            "vectorbt n'est installé qu'avec les outils de développement : `uv sync --locked`"
+            " (sans --no-dev), ou choisir engine='native'"
+        ) from exc
 
     if untraded and config.portfolio == "independent":
         data = data.select([s for s in data.symbols if s not in set(untraded)])
@@ -1311,7 +1333,7 @@ def simulate_vectorbt(
             )
 
     orders = pd.DataFrame(
-        _target_matrix(data, output, config, trade_from),
+        _target_matrix(data, output, config, trade_from, untraded),
         index=data.index,
         columns=data.close.columns,
     )

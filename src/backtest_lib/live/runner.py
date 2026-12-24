@@ -59,10 +59,10 @@ from broker.exceptions import (
     RateLimited,
     SymbolNotFound,
 )
-from broker.models import OrderSide, OrderStatus
+from broker.models import Balance, OrderSide, OrderStatus
 
 from ..data import MarketData
-from ..simulation.engine import BacktestConfig
+from ..simulation.engine import BacktestConfig, shared_signal_size
 from ..strategy import Signals, Strategy, Weights, signals_to_positions
 from .risk import RiskLimits
 
@@ -71,6 +71,19 @@ logger = logging.getLogger(__name__)
 # erreurs qui prouvent que l'ordre n'est pas parti ; les autres laissent un doute
 _REFUSED = (AuthError, InsufficientFunds, InvalidOrder, RateLimited, SymbolNotFound)
 _STATE_VERSION = 1
+# réglages qui changent les ordres du moteur et que le runner n'applique pas ; les autres
+# hypothèses (impact, emprunt, liquidation...) décrivent le marché, que le broker subit déjà
+_UNSUPPORTED = (
+    "sl_stop",
+    "tp_stop",
+    "trail_stop",
+    "leverage",
+    "allow_short",
+    "rebalance_tolerance",
+    "max_participation",
+    "asset_fees",
+    "asset_slippage",
+)
 
 
 @dataclass
@@ -125,12 +138,22 @@ class LiveRunner:
                 "LiveRunner : un ordre décidé à la clôture est servi à la barre suivante,"
                 " seule l'hypothèse execution='next_open' est reproductible"
             )
+        default = BacktestConfig()
+        ignored = [
+            name for name in _UNSUPPORTED if getattr(self.config, name) != getattr(default, name)
+        ]
+        if ignored:
+            raise ValueError(
+                f"LiveRunner n'applique pas {', '.join(ignored)} : la simulation en tiendrait"
+                " compte, pas les ordres réels. Les retirer de la configuration."
+            )
         self._accounts: dict[str, _Account] = {}
         self._emitted: dict[str, float] = {}
         # poids cibles retenus par un ordre encore ouvert, à reprendre une fois celui-ci soldé
         self._deferred: dict[str, float] = {}
         # ordres envoyés et pas encore soldés, par identifiant client
         self._pending: dict[str, PlannedOrder] = {}
+        self._first_bar: pd.Timestamp | None = None
         self._last_bar: pd.Timestamp | None = None
         # motif de l'arrêt en cours, None quand le runner est libre d'ouvrir des positions
         self.halted: str | None = None
@@ -142,10 +165,14 @@ class LiveRunner:
 
     # ------------------------------------------------------------------------- #
     def step(self, data: MarketData) -> list[PlannedOrder]:
-        """Décide les ordres à la clôture de la dernière barre de `data`."""
+        """Décide les ordres à la clôture de la dernière barre de `data`.
+
+        `data` commence toujours à la même barre et s'allonge à chaque appel.
+        """
         closing = self.guard(data)
         if self.halted is not None and self.limits.on_halt == "flatten":
             return closing
+        self._check_history(data)
         if len(data) <= self.strategy.warmup:
             return []
         output = self.strategy.generate(data)
@@ -176,6 +203,9 @@ class LiveRunner:
             previous = self._emitted.get(symbol, 0.0)
             if weight is not None:
                 self._emitted[symbol] = weight
+            account = self._accounts.get(symbol)
+            if account is not None and target == account.units and held * target > 0:
+                continue  # position gardée : un écart de quantité ne vaut pas un ordre
             delta = target - held
             if not math.isfinite(price) or abs(delta) < self.min_quantity:
                 continue
@@ -215,6 +245,22 @@ class LiveRunner:
             self._reference_capital = self._capital(data.close.ffill().iloc[-1])
         self._save()
         return planned
+
+    def _check_history(self, data: MarketData) -> None:
+        """Refuse un historique qui ne commence plus à la même barre.
+
+        L'état de la stratégie est recalculé depuis la première barre : une fenêtre
+        glissante oublie les entrées anciennes et déplace les rééquilibrages.
+        """
+        first = data.index[0]
+        if self._first_bar is None:
+            self._first_bar = first
+        elif first != self._first_bar:
+            raise ValueError(
+                f"LiveRunner : l'historique commence le {first.isoformat()}, et non plus le"
+                f" {self._first_bar.isoformat()}. Une fenêtre glissante créerait de faux ordres :"
+                " toujours fournir l'historique depuis la même barre."
+            )
 
     # ------------------------------------------------------------------------- #
     def guard(self, data: MarketData) -> list[PlannedOrder]:
@@ -394,10 +440,7 @@ class LiveRunner:
     ) -> dict[str, float]:
         if isinstance(output, Signals):
             frames = [output.entries, output.exits, output.short_entries, output.short_exits]
-            tradable = output.entries.astype(bool).any() | output.exits.astype(bool).any()
-            if output.has_shorts:
-                tradable |= output.short_entries.astype(bool).any()
-            scale = self.config.position_size or 1.0 / max(int(tradable.sum()), 1)
+            scale = shared_signal_size(output, self.config, symbols)
             weights = signals_to_positions(*frames).iloc[-1] * scale
         else:
             rows = output.weights.reindex(columns=data.close.columns)
@@ -423,7 +466,7 @@ class LiveRunner:
 
     def _equity(self, close: pd.Series) -> float:
         balances = self.broker.get_balance()
-        currency = self.quote_currency or (balances[0].currency if balances else None)
+        currency = self.quote_currency or self._infer_currency(balances, close.index)
         cash = sum(b.total for b in balances if b.currency == currency)
         held = 0.0
         for symbol in close.index:
@@ -431,6 +474,21 @@ class LiveRunner:
             if quantity:
                 held += quantity * float(close[symbol])
         return cash + held
+
+    @staticmethod
+    def _infer_currency(balances: list[Balance], symbols: pd.Index) -> str:
+        """Devise du cash quand `quote_currency` n'est pas donné ; erreur au moindre doute."""
+        pairs = [str(s).split("/") for s in symbols if "/" in str(s)]
+        quotes = {pair[1] for pair in pairs}
+        currencies = {b.currency for b in balances}
+        if len(quotes) == 1 and quotes <= currencies:
+            return quotes.pop()
+        if len(currencies) == 1 and not currencies & {pair[0] for pair in pairs}:
+            return currencies.pop()
+        raise ValueError(
+            f"LiveRunner : devise du capital ambiguë parmi {sorted(currencies)},"
+            " préciser quote_currency"
+        )
 
     def _settle(self) -> None:
         """Reporte dans les sous-comptes les exécutions des ordres envoyés."""
@@ -443,6 +501,10 @@ class LiveRunner:
                     order = self.broker.get_order(planned.order_id, planned.symbol)
                 except OrderNotFound:
                     logger.warning("%s : ordre %s introuvable", planned.symbol, planned.order_id)
+                    found = self._find_open(planned)  # le broker a pu changer d'identifiant
+                    if found is not None:
+                        planned.order_id = found
+                        order = self.broker.get_order(found, planned.symbol)
             if order is not None:
                 planned.sent = True
                 if order.status in (OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED):
@@ -471,9 +533,24 @@ class LiveRunner:
                 fee = filled * price * self.config.fees + self.config.fixed_fees
             account = self._accounts.get(planned.symbol)
             if account is not None:
+                kept = self._kept_after_fee(planned, filled)
+                if kept < filled:  # frais pris sur les jetons achetés, pas sur le cash
+                    account.units -= filled - kept
+                    fee = 0.0
                 sign = 1.0 if planned.side == OrderSide.BUY else -1.0
                 account.cash -= sign * filled * price + fee
                 account.units += sign * filled
+
+    def _kept_after_fee(self, planned: PlannedOrder, filled: float) -> float:
+        """Quantité gardée d'un achat, quand le broker prend ses frais dans l'actif acheté.
+
+        Un manque de plus de 1 % n'est pas pris pour des frais : position pas encore à jour
+        chez le broker, ou modifiée à la main.
+        """
+        if planned.side != OrderSide.BUY:
+            return filled
+        kept = self.broker.get_position(planned.symbol).quantity - planned.held_before
+        return kept if 0.99 * filled <= kept <= filled - self.min_quantity else filled
 
     def _find_open(self, planned: PlannedOrder) -> str | None:
         """Identifiant broker d'un envoi incertain, s'il figure parmi les ordres ouverts."""
@@ -509,6 +586,7 @@ class LiveRunner:
         state = {
             "version": _STATE_VERSION,
             "identity": self._identity(),
+            "first_bar": None if self._first_bar is None else self._first_bar.isoformat(),
             "last_bar": None if self._last_bar is None else self._last_bar.isoformat(),
             "accounts": {symbol: asdict(account) for symbol, account in self._accounts.items()},
             "emitted": self._emitted,
@@ -541,6 +619,8 @@ class LiveRunner:
                 f"LiveRunner : {path} vient d'une autre stratégie, configuration ou d'un autre"
                 " broker ; choisir un autre fichier pour repartir de zéro"
             )
+        first_bar = state.get("first_bar")  # absent des états écrits avant cette vérification
+        self._first_bar = None if first_bar is None else pd.Timestamp(first_bar)
         last_bar = state["last_bar"]
         self._last_bar = None if last_bar is None else pd.Timestamp(last_bar)
         self._accounts = {s: _Account(**account) for s, account in state["accounts"].items()}

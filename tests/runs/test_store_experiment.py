@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 import json
+import tomllib
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -236,3 +238,35 @@ def test_a_failing_sweep_leaves_no_run_folder(experiment_file, tmp_path, monkeyp
 def test_fingerprint_is_computed_once(data):
     assert data.fingerprint() is data.fingerprint()
     assert data.bars(0, 500).fingerprint() != data.fingerprint()
+
+
+def test_start_of_trading_is_part_of_the_run(tmp_path, data):
+    """`trade_from` change le résultat : il change l'empreinte et figure dans le manifeste."""
+    whole = run_backtest(data, ZScoreReversion(window=12))
+    late = run_backtest(data, ZScoreReversion(window=12), trade_from=data.index[100])
+    later = run_backtest(data, ZScoreReversion(window=12), trade_from=data.index[200])
+    assert len({run_hash(whole), run_hash(late), run_hash(later)}) == 3
+    manifest = json.loads((save_run(late, tmp_path, tearsheet=False) / "manifest.json").read_text())
+    assert manifest["trade_from"] == data.index[100].isoformat()
+    assert str(data.index[100]) in late.assumptions()["négociation à partir de"]
+
+
+@pytest.mark.parametrize(
+    ("section", "line"),
+    [
+        ("data", 'strat = "2024-01-10"'),
+        ("sweep", 'metrics = "cagr"'),
+        ("walk_forward", "train_bar = 100"),
+        ("output", 'rot = "x"'),
+    ],
+)
+def test_misspelled_keys_are_refused(experiment_file, section, line):
+    raw = tomllib.loads(experiment_file.read_text())
+    raw.setdefault(section, {}).update(tomllib.loads(line))
+    with pytest.raises(ValueError, match=rf"\[{section}\].*{line.split()[0]}"):
+        Experiment.from_dict(raw)
+
+
+def test_shipped_experiments_are_valid():
+    for path in Path(__file__).parents[2].glob("experiments/*.toml"):
+        Experiment.from_toml(path)

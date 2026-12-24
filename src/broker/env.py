@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from typing import Optional
 
 from .exceptions import AuthError
 
@@ -21,7 +20,7 @@ def _ensure_dotenv() -> None:
     _dotenv_loaded = True
 
 
-def getenv(key: str, default: Optional[str] = None, required: bool = False) -> Optional[str]:
+def getenv(key: str, default: str | None = None, required: bool = False) -> str | None:
     """
     Lit une variable d'env. Charge .env (si python-dotenv installe) au premier appel.
 

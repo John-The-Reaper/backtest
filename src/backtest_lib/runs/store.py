@@ -58,7 +58,16 @@ def run_hash(result: BacktestResult) -> str:
         "config": jsonable(result.config.to_dict()),
         "data": result.data.fingerprint(),
     }
+    if result.trade_from is not None:  # absent sinon : l'empreinte des anciens runs reste valable
+        payload["trade_from"] = _trade_from(result)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _trade_from(result: BacktestResult) -> str | None:
+    """Première date négociable en UTC, None si tout le panel est négocié."""
+    if result.trade_from is None:
+        return None
+    return pd.to_datetime(result.trade_from, utc=True).isoformat()
 
 
 def environment() -> dict[str, Any]:
@@ -161,6 +170,7 @@ def _write_run(
         "strategy": {"name": result.strategy.name, "params": result.strategy.params()},
         "config": result.config.to_dict(),
         "data": result.data.describe(),
+        "trade_from": _trade_from(result),
         "untraded_symbols": result.untraded,
         "environment": environment(),
         **(extra or {}),

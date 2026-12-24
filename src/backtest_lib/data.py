@@ -310,8 +310,14 @@ class MarketData:
         return self._map(lambda frame: frame.loc[:, symbols])
 
     def between(self, start=None, end=None) -> MarketData:
-        """Sous-panel sur `[start, end]` (bornes incluses, UTC)."""
-        return self._map(lambda frame: frame.loc[_utc(start) : _utc(end)])
+        """Sous-panel sur `[start, end]` (bornes incluses, UTC) ; erreur s'il est vide."""
+        part = self._map(lambda frame: frame.loc[_utc(start) : _utc(end)])
+        if not len(part) and len(self):
+            raise ValueError(
+                f"Aucune barre entre {start} et {end} : le panel va de"
+                f" {self.index[0].isoformat()} à {self.index[-1].isoformat()}"
+            )
+        return part
 
     def bars(self, start: int | None = None, stop: int | None = None) -> MarketData:
         """Sous-panel par positions entières `[start, stop)`."""
@@ -321,8 +327,13 @@ class MarketData:
         """Rendements simples close à close, sans remplissage des trous."""
         return self.close.pct_change(fill_method=None)
 
-    def resample(self, timeframe: str) -> MarketData:
-        """Agrège vers un timeframe plus long (barres étiquetées par leur ouverture)."""
+    def resample(self, timeframe: str, *, drop_unclosed: bool = True) -> MarketData:
+        """Agrège vers un timeframe plus long (barres étiquetées par leur ouverture).
+
+        La dernière barre est retirée si le panel s'arrête avant sa fin : ses prix ne sont
+        pas définitifs. `drop_unclosed=False` la garde, pour un marché dont la séance finit
+        avant la barre (actions : la journée de bourse s'arrête avant minuit UTC).
+        """
         if timeframe_to_timedelta(timeframe) < timeframe_to_timedelta(self.timeframe):
             raise ValueError(f"{timeframe} est plus fin que {self.timeframe}")
         rule = timeframe_to_freq(timeframe)
@@ -335,6 +346,11 @@ class MarketData:
 
         frames = {name: aggregate(name) for name in FIELDS}
         keep = frames["close"].notna().any(axis=1)
+        if drop_unclosed:
+            known_until = self.index[-1] + timeframe_to_timedelta(self.timeframe)
+            keep &= keep.index + timeframe_to_timedelta(timeframe) <= known_until
+            if not keep.any():
+                raise ValueError(f"Aucune barre {timeframe} complète dans ce panel")
         changes = {n: f[keep] for n, f in frames.items()}
         if self.funding is not None:
             # même règle que `funding_per_bar` : le taux d'une barre fine va à la

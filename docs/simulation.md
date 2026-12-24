@@ -16,12 +16,13 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 | `fees`, `fixed_fees` | 0.001, 0 | Frais proportionnels et fixes par ordre. |
 | `slippage` | 0.0005 | Glissement défavorable sur le prix d'exécution. |
 | `portfolio` | `independent` | Un compte par actif doté de `init_cash`. `shared` : un seul compte, cash partagé (obligatoire pour les stratégies à poids cibles). |
+| `position_size` | 1 / N | Compte partagé avec des signaux : fraction du capital par position. N est le nombre d'actifs négociés, qu'ils reçoivent un signal ou non : la taille ne dépend pas de la suite du panel. |
 | `calendar` | `crypto` | Annualisation 365 j / 24 h ; `equity` : 252 j / 6,5 h. |
 | `sl_stop`, `tp_stop` | aucun | Stop-loss et take-profit en fraction du prix d'entrée. Ils passent par le moteur d'ordres (`stop_model="orders"`) : niveau calculé sur le prix d'exécution de l'entrée, stop-loss testé dès le reste de la barre d'entrée (le take-profit à partir de la barre suivante, l'ordre des prix dans une barre étant inconnu), stop-loss avant take-profit, glissement et frais taker sur le stop, frais maker sur le take-profit. |
 | `stop_model` | `orders` | `vectorbt` : convention du noyau rapide et de vectorbt, gardée pour comparer les deux moteurs. Niveau sur la clôture de la barre d'entrée, rien sur cette barre, stop exécuté sans glissement : optimiste. Comptes `independent` seulement. |
 | `delisting` | `close` | Un actif dont les cotations s'arrêtent avant la fin du panel est fermé à la première barre sans cotation, au dernier prix connu, avec glissement et frais taker ; plus aucun ordre n'y est servi et le capital est libéré. La fin n'est donc connue qu'en constatant l'absence de cotation. `hold` : la position reste ouverte, valorisée à son dernier prix indéfiniment (optimiste). Un tel panel passe par le moteur d'ordres. |
 | `delisting_loss` | 0 | Perte appliquée au dernier prix lors de cette fermeture (0,5 = moitié du prix perdue). |
-| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent. `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
+| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent, installé seulement avec les outils de développement (`uv sync --locked`, sans `--no-dev`). `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
 | `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
 
 Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
