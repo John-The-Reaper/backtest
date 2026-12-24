@@ -70,6 +70,56 @@ suivante. `with_funding_events` fait la même pose à partir de règlements horo
 Le funding est celui du contrat perpétuel de même sous-jacent, alors que les prix du
 panel sont ceux du spot : la base entre les deux n'est pas modélisée.
 
+## Données autres que les prix
+
+`data.with_extra(nom, lignes)` ajoute une série datée au panel (on-chain, flux d'ETF, macro...).
+La stratégie la lit dans `data.extra[nom]`, une matrice barres × symboles comme `data.close` :
+
+```python
+import asyncio
+from data_manager.etf import FarsideETFFlowClient, dated_flows
+from data_manager.onchain import OnchainClient, dated_rows
+
+client = OnchainClient()
+btc = dated_rows(asyncio.run(client.coinmetrics("btc")))
+eth = dated_rows(asyncio.run(client.coinmetrics("eth")))
+flows = dated_flows(asyncio.run(FarsideETFFlowClient().fetch_bitcoin_flows()))
+
+# une série par symbole, ou une seule pour tout le panel
+data = data.with_extra("mvrv", {"BTC/USDT": btc["btc.CapMVRVCur"], "ETH/USDT": eth["eth.CapMVRVCur"]})
+data = data.with_extra("flux_etf", flows, max_age="5D")
+
+class PasCher(Strategy):
+    def generate(self, data):
+        entrees = data.extra["mvrv"] < 1.0
+        return Signals(entrees, ~entrees)
+```
+
+Chaque ligne a trois colonnes : `timestamp` (la date décrite), `available_at` (l'instant de
+publication, obligatoire) et `value`. La ligne `t` ne montre que ce qui est publié à la clôture
+de la barre `t`. Une révision compte à partir de sa propre publication. Avant la première
+valeur, c'est NaN ; avec `max_age`, une source arrêtée redevient NaN au lieu de rester figée.
+La clôture est l'ouverture plus le timeframe : pour des actions en journalier, elle tombe à
+minuit UTC, après la séance. Une valeur publiée entre les deux serait donc vue trop tôt avec
+`execution="same_close"`.
+
+`dated_rows` et `dated_flows` posent `available_at` avec un délai :
+
+| Série | Utilisable après | D'où vient le délai |
+|---|---|---|
+| MVRV, réserves des plateformes, adresses, transactions (CoinMetrics) | 36 h | mesuré : publié entre 24 et 30 h |
+| stablecoins, TVL (DefiLlama) | 36 h | mesuré : stable à 0,1 % près dès 30 h |
+| volume DEX (DefiLlama) | 48 h | mesuré : encore 9 % d'écart à 30 h |
+| Fear & Greed | 6 h | mesuré : publié en moins de 20 min |
+| flux des ETF Bitcoin (Farside) | 39 h | supposé, avec marge |
+
+Le délai part du début du jour décrit. Les mesures portent sur une semaine (29 novembre au
+7 décembre 2026). Les sources ne donnent que l'historique **tel qu'il est aujourd'hui** : les
+réserves des plateformes et la TVL peuvent avoir été corrigées longtemps après, quand de
+nouvelles adresses ou de nouveaux protocoles ont été rattachés. Un résultat qui repose sur
+elles est à confirmer en papier. Les séries entrent dans l'empreinte du run, mais ne se
+déclarent pas encore dans un fichier TOML.
+
 ## Noyau rapide
 
 Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
