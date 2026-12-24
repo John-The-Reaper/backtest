@@ -23,6 +23,8 @@ class CCXTProvider(Provider):
     """
 
     FALLBACK_EXCHANGES = ["binance", "bybit", "kraken", "okx", "coinbase", "kucoin"]
+    # Le spot crypto cote 24 h/24 et 7 j/7: un trou interne du cache est anormal.
+    continuous = True
     RETRYABLE = (
         ccxt.NetworkError,
         ccxt.RequestTimeout,

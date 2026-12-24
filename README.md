@@ -54,6 +54,27 @@ retourne un `DatetimeIndex` UTC avec les cinq colonnes OHLCV, et conserve l'iden
 de la source dans le cache. Une absence de données, une erreur ou une pagination
 tronquée n'est pas un succès, et une fenêtre demandée n'est jamais décalée.
 
+Règles du cache OHLCV :
+
+- **Barre non close.** Une barre dont la clôture (`timestamp` + durée du timeframe)
+  est postérieure à l'instant présent est retournée à l'appelant mais jamais écrite :
+  elle est redemandée à l'appel suivant. La dernière barre d'un cache existant est
+  redemandée quand la plage s'étend, ce qui corrige une barre figée par une ancienne
+  version. Une barre figée au milieu d'un ancien cache ne peut pas être détectée :
+  en cas de doute, retélécharger dans un dossier neuf.
+- **Trous internes.** Pour une source cotée en continu (`provider.continuous`, vrai
+  pour `CCXTProvider`), deux barres espacées de plus d'un timeframe déclenchent une
+  nouvelle demande de l'intervalle. Elle n'a lieu qu'une fois : l'intervalle vérifié
+  est consigné dans `<cache>.feather.meta.json`, et un trou que la source ne comble
+  pas reste visible dans les données. `fill_gaps=True` sur `get`/`get_many` étend la
+  règle aux marchés à séances (où nuits et week-ends sont alors redemandés une fois),
+  `fill_gaps=False` la désactive. Supprimer le fichier `.meta.json` force une
+  nouvelle vérification.
+- **Écriture atomique.** Le fichier est écrit à côté puis renommé : un arrêt en cours
+  d'écriture laisse l'ancien cache intact. Il n'est pas réécrit quand rien n'a changé.
+- Un timeframe au format inconnu (`timeframe_ms` renvoie `None`) garde l'ancien
+  comportement : pas de filtre de barre non close, pas de détection de trous.
+
 ```python
 from data_manager import DataManager, YFinanceProvider
 

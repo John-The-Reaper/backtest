@@ -41,6 +41,9 @@ def automatic(monkeypatch):
         built.append(name)
         return exchanges[name]
 
+    # Les barres de test sont datees de 2027: horloge fixee apres elles, car une
+    # barre non close n'est jamais ecrite dans le cache.
+    monkeypatch.setattr(DataManager, "_now_ms", staticmethod(lambda: 1_800_000_100_000))
     monkeypatch.setattr(CCXTProvider, "FALLBACK_EXCHANGES", ["alpha", "beta"])
     monkeypatch.setattr(CCXTProvider, "_build", staticmethod(build))
     return CCXTProvider(), exchanges, built

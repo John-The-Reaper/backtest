@@ -14,6 +14,12 @@ class Provider(ABC):
 
     name: str  # identifiant court utilise dans le nom de fichier cache
 
+    # True si la source cote sans interruption (crypto 24/7): tout trou interne
+    # du cache est alors anormal et le DataManager le redemande a la source.
+    # False (defaut) pour les marches a seances, ou nuits et week-ends sont des
+    # trous attendus.
+    continuous: bool = False
+
     @abstractmethod
     def fetch(
         self,

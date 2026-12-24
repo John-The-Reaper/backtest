@@ -55,9 +55,11 @@ sans déduire disponibilité générale ou négociabilité d'un simple HTTP 200.
 
 ## Cache et couverture
 
-Le cache Feather sépare symbole, timeframe et source. Il complète principalement
-les bornes, pas les trous internes. En CCXT auto, résoudre l'exchange pour le
-symbole avant de choisir le fichier de cache.
+Le cache Feather sépare symbole, timeframe et source. Il complète les bornes et,
+pour une source continue (`provider.continuous`, ex. CCXT) ou avec `fill_gaps=True`,
+redemande une fois chaque trou interne ; les intervalles déjà vérifiés sont dans
+`<cache>.feather.meta.json`. Une barre non close est retournée mais jamais écrite.
+En CCXT auto, résoudre l'exchange pour le symbole avant de choisir le fichier de cache.
 Si un feed ou un mode d'ajustement change sans modifier le nom de source,
 utiliser un dossier de cache distinct plutôt que mélanger les séries.
 Avant une suppression de cache, identifier le fichier et préserver les données

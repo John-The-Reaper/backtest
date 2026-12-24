@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import copy
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple, Union
 
+import numpy as np
 import pandas as pd
 from rich.progress import (
     BarColumn,
@@ -17,9 +19,13 @@ from rich.progress import (
 
 from .cache import FeatherCache, OHLCV_COLS
 from .providers.base import Provider
-from .timeutils import parse_duration, to_ms
+from .timeutils import parse_duration, timeframe_ms, to_ms
 
 DateLike = Union[str, int, float, datetime]
+
+# Au-dela, les trous internes sont redemandes en une seule plage qui les englobe,
+# pour borner le nombre de requetes envoyees a la source.
+MAX_GAP_REQUESTS = 16
 
 
 class DataManager:
@@ -32,6 +38,14 @@ class DataManager:
 
     `start`/`end` peuvent etre soit deux dates, soit (start=duration, end=None)
     pour exprimer "les N derniers ...".
+
+    Cache:
+      - une barre qui n'est pas encore close est retournee mais jamais ecrite
+        dans le cache: elle est redemandee a l'appel suivant;
+      - les trous internes du cache sont redemandes a la source une fois. Par
+        defaut seulement pour les sources cotees en continu (`provider.continuous`,
+        ex. crypto via ccxt), ou les fermetures de marche n'existent pas;
+        `fill_gaps=True` l'impose pour les autres, `fill_gaps=False` le desactive.
 
     Exemples:
         dm = DataManager(CCXTProvider("binance"))
@@ -55,11 +69,14 @@ class DataManager:
         start: Union[DateLike, str],  # date OU duration string ("3mois")
         end: Optional[DateLike] = None,
         validate: bool = True,
+        fill_gaps: bool | None = None,
     ) -> pd.DataFrame:
         start_ms, end_ms = self._resolve_range(start, end)
         if validate:
             self.provider.validate(symbol)
-        return self._get_with_cache(self.provider, symbol, timeframe, start_ms, end_ms)
+        return self._get_with_cache(
+            self.provider, symbol, timeframe, start_ms, end_ms, fill_gaps=fill_gaps
+        )
 
     def get_many(
         self,
@@ -69,6 +86,7 @@ class DataManager:
         end: Optional[DateLike] = None,
         max_workers: int = 1,
         validate: bool = True,
+        fill_gaps: bool | None = None,
     ) -> Dict[str, pd.DataFrame]:
         start_ms, end_ms = self._resolve_range(start, end)
 
@@ -79,10 +97,12 @@ class DataManager:
         # Si le provider sait requeter plusieurs symboles par appel (alpaca),
         # on passe par le chemin batch: beaucoup moins de requetes HTTP.
         if hasattr(self.provider, "fetch_many"):
-            return self._get_many_batched(symbols, timeframe, start_ms, end_ms, max_workers)
+            return self._get_many_batched(
+                symbols, timeframe, start_ms, end_ms, max_workers, fill_gaps=fill_gaps
+            )
 
         def task(sym: str, prov: Provider) -> pd.DataFrame:
-            return self._get_with_cache(prov, sym, timeframe, start_ms, end_ms)
+            return self._get_with_cache(prov, sym, timeframe, start_ms, end_ms, fill_gaps=fill_gaps)
 
         return self._run_parallel(symbols, task, max_workers)
 
@@ -95,6 +115,7 @@ class DataManager:
         start_ms: int,
         end_ms: int,
         max_workers: int,
+        fill_gaps: bool | None = None,
     ) -> Dict[str, pd.DataFrame]:
         """
         Pipeline cache identique a _get_with_cache, mais les fetch sont
@@ -106,11 +127,18 @@ class DataManager:
         tol_ms = self._timeframe_tolerance(self.provider, timeframe)
         batch_size = max(1, int(getattr(self.provider, "batch_size", 20)))
 
+        bar_ms = timeframe_ms(timeframe)
+
         cached: Dict[str, pd.DataFrame] = {}
+        gaps: dict[str, list[tuple[int, int]]] = {}
         groups: Dict[Tuple[int, int], List[str]] = {}
         for s in symbols:
             cached[s] = self.cache.load(s, timeframe, source)
-            for rng in self.cache.missing_ranges(cached[s], start_ms, end_ms, tolerance_ms=tol_ms):
+            gaps[s] = self._gaps_to_check(
+                self.provider, s, timeframe, source, cached[s], start_ms, end_ms, bar_ms, fill_gaps
+            )
+            edges = self.cache.missing_ranges(cached[s], start_ms, end_ms, tolerance_ms=tol_ms)
+            for rng in edges + gaps[s]:
                 groups.setdefault(rng, []).append(s)
 
         # Un job = (plage manquante, lot de symboles).
@@ -173,22 +201,14 @@ class DataManager:
             if s in errors:
                 continue
             new = [p for p in pieces[s] if p is not None and not p.empty]
-            # cached[s] exclu s'il est vide pour eviter le FutureWarning pandas
-            # sur la concat de DataFrames vides.
-            parts = ([cached[s]] if not cached[s].empty else []) + new
-            full = pd.concat(parts, ignore_index=True) if parts else cached[s]
+            full = self._merge(cached[s], new)
             if full.empty:
                 errors[s] = ValueError(
                     f"Aucune donnee pour {s} ({timeframe}) sur la plage demandee."
                 )
                 continue
-            if new:
-                full = (
-                    full.drop_duplicates(subset=["timestamp"])
-                    .sort_values("timestamp")
-                    .reset_index(drop=True)
-                )
-                self.cache.save(s, timeframe, source, full)
+            self._persist(s, timeframe, source, cached[s], full, bar_ms)
+            self.cache.mark_checked(s, timeframe, source, gaps[s])
             results[s] = self._window(full, start_ms, end_ms)
 
         if errors:
@@ -223,6 +243,7 @@ class DataManager:
         timeframe: str,
         start_ms: int,
         end_ms: int,
+        fill_gaps: bool | None = None,
     ) -> pd.DataFrame:
         """Pipeline cache: load -> detect missing -> fetch -> merge -> save -> window."""
         # An auto CCXT provider may have been resolved for a different symbol
@@ -230,31 +251,106 @@ class DataManager:
         cache_source = getattr(provider, "cache_source", None)
         source = cache_source(symbol) if callable(cache_source) else provider.name
         cached = self.cache.load(symbol, timeframe, source)
+        bar_ms = timeframe_ms(timeframe)
 
         # Tolerance = 1 timeframe pour ignorer la bougie en cours non fermee.
         # On la calcule via le provider quand c'est ccxt, sinon 0 (yfinance gere
         # mal les requetes sur la barre courante de toute facon).
         tol_ms = self._timeframe_tolerance(provider, timeframe)
         missing = self.cache.missing_ranges(cached, start_ms, end_ms, tolerance_ms=tol_ms)
+        gaps = self._gaps_to_check(
+            provider, symbol, timeframe, source, cached, start_ms, end_ms, bar_ms, fill_gaps
+        )
 
-        if missing:
-            new_pieces = [provider.fetch(symbol, timeframe, a, b) for a, b in missing]
-            parts = ([cached] if not cached.empty else []) + [p for p in new_pieces if not p.empty]
-            full = pd.concat(parts, ignore_index=True) if parts else cached
-            if full.empty:
-                raise ValueError(
-                    f"Aucune donnee pour {symbol} ({timeframe}) sur la plage demandee."
-                )
-            full = (
-                full.drop_duplicates(subset=["timestamp"])
-                .sort_values("timestamp")
-                .reset_index(drop=True)
-            )
-            self.cache.save(symbol, timeframe, provider.name, full)
-        else:
-            full = cached
+        if not missing and not gaps:
+            return self._window(cached, start_ms, end_ms)
 
+        new_pieces = [provider.fetch(symbol, timeframe, a, b) for a, b in missing + gaps]
+        full = self._merge(cached, [p for p in new_pieces if not p.empty])
+        if full.empty:
+            raise ValueError(f"Aucune donnee pour {symbol} ({timeframe}) sur la plage demandee.")
+        self._persist(symbol, timeframe, source, cached, full, bar_ms)
+        # Seulement apres un fetch sans erreur: un trou qui subsiste est alors un
+        # trou de la source, a ne pas redemander a chaque appel.
+        self.cache.mark_checked(symbol, timeframe, source, gaps)
         return self._window(full, start_ms, end_ms)
+
+    def _gaps_to_check(
+        self,
+        provider: Provider,
+        symbol: str,
+        timeframe: str,
+        source: str,
+        cached: pd.DataFrame,
+        start_ms: int,
+        end_ms: int,
+        bar_ms: int | None,
+        fill_gaps: bool | None,
+    ) -> list[tuple[int, int]]:
+        """Trous internes du cache a redemander a la source (jamais verifies)."""
+        enabled = bool(getattr(provider, "continuous", False)) if fill_gaps is None else fill_gaps
+        if not enabled or not bar_ms or cached.empty:
+            return []
+        checked = self.cache.checked_ranges(symbol, timeframe, source)
+        gaps = [
+            g
+            for g in self.cache.internal_gaps(cached, start_ms, end_ms, bar_ms)
+            if not self.cache.is_covered(g, checked)
+        ]
+        if len(gaps) > MAX_GAP_REQUESTS:
+            return [(gaps[0][0], gaps[-1][1])]
+        return gaps
+
+    @staticmethod
+    def _merge(cached: pd.DataFrame, new_pieces: list[pd.DataFrame]) -> pd.DataFrame:
+        """
+        Fusionne cache et nouvelles pieces. Sur un timestamp present des deux
+        cotes, la piece la plus recente l'emporte: une barre enregistree avant sa
+        cloture est ainsi corrigee par sa version finale.
+        """
+        if not new_pieces:
+            return cached
+        # Le cache vide est exclu pour eviter le FutureWarning pandas sur la
+        # concat de DataFrames vides.
+        parts = ([cached] if not cached.empty else []) + list(new_pieces)
+        return (
+            pd.concat(parts, ignore_index=True)
+            .drop_duplicates(subset=["timestamp"], keep="last")
+            .sort_values("timestamp")
+            .reset_index(drop=True)
+        )
+
+    def _persist(
+        self,
+        symbol: str,
+        timeframe: str,
+        source: str,
+        cached: pd.DataFrame,
+        full: pd.DataFrame,
+        bar_ms: int | None,
+    ) -> None:
+        """
+        Ecrit dans le cache les barres closes de `full`, si elles different de
+        ce qu'il contient deja. Une barre dont la cloture (timestamp + duree)
+        est posterieure a maintenant est encore en formation: la figer dans le
+        cache la rendrait definitive avec des valeurs partielles.
+        """
+        closed = full
+        if bar_ms:
+            closed = full[full["timestamp"] + bar_ms <= self._now_ms()].reset_index(drop=True)
+        if closed.empty:
+            return
+        unchanged = len(closed) == len(cached) and np.array_equal(
+            closed[OHLCV_COLS].to_numpy(dtype="float64"),
+            cached[OHLCV_COLS].to_numpy(dtype="float64"),
+            equal_nan=True,
+        )
+        if not unchanged:
+            self.cache.save(symbol, timeframe, source, closed)
+
+    @staticmethod
+    def _now_ms() -> int:
+        return int(time.time() * 1000)
 
     @staticmethod
     def _timeframe_tolerance(provider: Provider, timeframe: str) -> int:
