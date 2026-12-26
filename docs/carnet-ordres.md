@@ -2,15 +2,15 @@
 
 [Retour au README](../README.md)
 
-`backtest_lib.simulation.lob` rejoue un carnet à profondeur fixe (instantanés L2) et le flux
+`noxa.simulation.lob` rejoue un carnet à profondeur fixe (instantanés L2) et le flux
 des transactions d'un symbole, et simule des ordres au niveau de la file d'attente.
 Les données sont à fournir (`BookData.from_frames`, `from_parquet`) : le
-`data_manager` ne télécharge pas d'historique de carnet. `synthetic_book` en
+`luce` ne télécharge pas d'historique de carnet. `synthetic_book` en
 fabrique un pour les tests ; il ne contient pas de sélection adverse et ne dit rien
 de la rentabilité d'une stratégie.
 
 ```python
-from backtest_lib import BookConfig, BookData, lob, run_book
+from noxa import BookConfig, BookData, lob, run_book
 
 data = BookData.from_frames(book, trades, symbol="BTC/USDT", tick_size=0.1)
 config = BookConfig(maker_fee=0.0, taker_fee=0.0004,

@@ -1,0 +1,203 @@
+<?xml version="1.0"?>
+<ownershipDocument>
+
+    <schemaVersion>X0508</schemaVersion>
+
+    <documentType>4</documentType>
+
+    <periodOfReport>2024-11-21</periodOfReport>
+
+    <notSubjectToSection16>0</notSubjectToSection16>
+
+    <issuer>
+        <issuerCik>0001713445</issuerCik>
+        <issuerName>Reddit, Inc.</issuerName>
+        <issuerTradingSymbol>RDDT</issuerTradingSymbol>
+    </issuer>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0002016043</rptOwnerCik>
+            <rptOwnerName>Advance Magazine Publishers Inc.</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>ONE WORLD TRADE CENTER</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10007</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>1</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0000914546</rptOwnerCik>
+            <rptOwnerName>ADVANCE PUBLICATIONS, INC</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>ONE WORLD TRADE CENTER</rptOwnerStreet1>
+            <rptOwnerStreet2></rptOwnerStreet2>
+            <rptOwnerCity>NEW YORK</rptOwnerCity>
+            <rptOwnerState>NY</rptOwnerState>
+            <rptOwnerZipCode>10007</rptOwnerZipCode>
+            <rptOwnerStateDescription></rptOwnerStateDescription>
+        </reportingOwnerAddress>
+        <reportingOwnerRelationship>
+            <isDirector>1</isDirector>
+            <isOfficer>0</isOfficer>
+            <isTenPercentOwner>1</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle></officerTitle>
+            <otherText></otherText>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+
+    <aff10b5One>0</aff10b5One>
+
+    <derivativeTable>
+        <derivativeTransaction>
+            <securityTitle>
+                <value>Call option (obligation to sell)</value>
+            </securityTitle>
+            <conversionOrExercisePrice>
+                <value>306.1084</value>
+            </conversionOrExercisePrice>
+            <transactionDate>
+                <value>2024-11-21</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>S</transactionCode>
+                <equitySwapInvolved>1</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>10000000</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                    <footnoteId id="F3"/>
+                    <footnoteId id="F4"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>D</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate>
+                <footnoteId id="F1"/>
+                <footnoteId id="F2"/>
+            </exerciseDate>
+            <expirationDate>
+                <footnoteId id="F1"/>
+                <footnoteId id="F2"/>
+            </expirationDate>
+            <underlyingSecurity>
+                <underlyingSecurityTitle>
+                    <value>Class A Common Stock</value>
+                </underlyingSecurityTitle>
+                <underlyingSecurityShares>
+                    <value>10000000</value>
+                </underlyingSecurityShares>
+            </underlyingSecurity>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>10000000</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </derivativeTransaction>
+        <derivativeTransaction>
+            <securityTitle>
+                <value>Put option (right to sell)</value>
+            </securityTitle>
+            <conversionOrExercisePrice>
+                <value>121.0196</value>
+            </conversionOrExercisePrice>
+            <transactionDate>
+                <value>2024-11-21</value>
+            </transactionDate>
+            <deemedExecutionDate></deemedExecutionDate>
+            <transactionCoding>
+                <transactionFormType>4</transactionFormType>
+                <transactionCode>P</transactionCode>
+                <equitySwapInvolved>1</equitySwapInvolved>
+            </transactionCoding>
+            <transactionTimeliness></transactionTimeliness>
+            <transactionAmounts>
+                <transactionShares>
+                    <value>10000000</value>
+                </transactionShares>
+                <transactionPricePerShare>
+                    <footnoteId id="F1"/>
+                    <footnoteId id="F2"/>
+                    <footnoteId id="F3"/>
+                    <footnoteId id="F4"/>
+                </transactionPricePerShare>
+                <transactionAcquiredDisposedCode>
+                    <value>A</value>
+                </transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate>
+                <footnoteId id="F1"/>
+                <footnoteId id="F2"/>
+            </exerciseDate>
+            <expirationDate>
+                <footnoteId id="F1"/>
+                <footnoteId id="F2"/>
+            </expirationDate>
+            <underlyingSecurity>
+                <underlyingSecurityTitle>
+                    <value>Class A Common Stock</value>
+                </underlyingSecurityTitle>
+                <underlyingSecurityShares>
+                    <value>10000000</value>
+                </underlyingSecurityShares>
+            </underlyingSecurity>
+            <postTransactionAmounts>
+                <sharesOwnedFollowingTransaction>
+                    <value>10000000</value>
+                </sharesOwnedFollowingTransaction>
+            </postTransactionAmounts>
+            <ownershipNature>
+                <directOrIndirectOwnership>
+                    <value>D</value>
+                </directOrIndirectOwnership>
+            </ownershipNature>
+        </derivativeTransaction>
+    </derivativeTable>
+
+    <footnotes>
+        <footnote id="F1">On 11/21/2024, Advance Magazine Publishers Inc. (&quot;AMPI&quot;) established a credit facility backed by costless equity collar transactions (the &quot;Transactions&quot;) and an aggregate of 10,000,000 shares of Class B common stock (the &quot;Class B Common Stock&quot;) of Reddit, Inc. (the &quot;Issuer&quot;). Pursuant to the Transactions, AMPI wrote European call options and purchased European put options over an aggregate of 10,000,000 shares of Class A common stock (the &quot;Class A Common Stock&quot;) of the Issuer. The Transactions will be settled in cash unless AMPI elects physical settlement, in which case it expects to convert Class B Common Stock for Class A Common Stock sufficient to satisfy its obligations under the Transactions.</footnote>
+        <footnote id="F2">The Transactions expire in 25 equal increments in respect of 400,000 shares each over a series of expiration dates from November 5, 2029 to December 11, 2029, inclusive.</footnote>
+        <footnote id="F3">On the relevant expiration date, the call option will automatically be exercised (and the put option will expire unexercised) if the volume weighted average price of the Common Stock on the relevant expiration date (the &quot;Reference Price&quot;) is greater than or equal to the call option strike price; the put option will automatically be exercised (and the call option will expire unexercised) if the Reference Price is less than or equal to the put option strike price; and the call option and the put option will each expire unexercised if the Reference Price is greater than the put option strike price but less than the call option strike price; provided that the applicable option buyer may elect to exercise the applicable options on the relevant expiration date regardless of whether or not the applicable options are in-the-money.</footnote>
+        <footnote id="F4">The Transactions are a &quot;zero-cost collar,&quot; in which no premium was exchanged for either the call option or the put option.</footnote>
+    </footnotes>
+
+    <remarks>Advance Publications, Inc., a New York corporation, may be deemed to beneficially own the securities held of record by AMPI due to its control of AMPI. AMPI has not, and is not, selling any shares in the Issuer as part of entering into the Transactions or otherwise, and intends to remain a long-term stockholder of the Issuer.</remarks>
+
+    <ownerSignature>
+        <signatureName>Advance Magazine Publishers Inc. /s/ Oren Klein, Chief Financial Officer</signatureName>
+        <signatureDate>2024-11-22</signatureDate>
+    </ownerSignature>
+
+    <ownerSignature>
+        <signatureName>Advance Publications, Inc. /s/ Oren Klein, Chief Financial Officer</signatureName>
+        <signatureDate>2024-11-22</signatureDate>
+    </ownerSignature>
+</ownershipDocument>

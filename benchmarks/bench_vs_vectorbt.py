@@ -1,4 +1,4 @@
-"""Noyau numba de backtest_lib contre vectorbt, mode par mode, sur les mêmes entrées.
+"""Noyau numba de noxa contre vectorbt, mode par mode, sur les mêmes entrées.
 
 Pour chaque mode, les sorties de la stratégie sont calculées une fois, puis chaque
 moteur est chronométré à chaud (médiane) sur trois périmètres :
@@ -25,11 +25,10 @@ from statistics import median
 import numpy as np
 import pandas as pd
 from gen_data import make
-
-from backtest_lib import BacktestConfig, MarketData, metrics
-from backtest_lib.simulation.engine import simulate, simulate_vectorbt
-from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
-from backtest_lib.strategy import Strategy, Weights
+from noxa import BacktestConfig, MarketData, metrics
+from noxa.simulation.engine import simulate, simulate_vectorbt
+from noxa.strategies import CrossSectionalMomentum, ZScoreReversion
+from noxa.strategy import Strategy, Weights
 
 warnings.filterwarnings("ignore")
 

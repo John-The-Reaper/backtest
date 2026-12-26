@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noxa"
+version = "0.3.0"
+description = "Multi-asset quantitative research and backtesting"
+requires-python = ">=3.12"
+dependencies = [
+    "luce[ccxt,yfinance,ibkr]>=0.2.0",
+    "ccxt",
+    "pandas",
+    "pyarrow",
+    "matplotlib",
+    "numpy",
+    "numba",
+    "ib-insync",
+    "requests",
+    "python-dotenv",
+]
+
+[project.scripts]
+noxa = "noxa.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+luce = { workspace = true }

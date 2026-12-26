@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "luce"
+version = "0.2.0"
+description = "Normalized OHLCV and Interactive Brokers market-data acquisition"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=18",
+    "pydantic>=2.10",
+    "rich>=13.9",
+]
+
+[project.optional-dependencies]
+crypto-options = ["websockets>=12,<14"]
+ibkr = ["ib_async>=2.0"]
+alpaca = ["alpaca-py>=0.30"]
+ccxt = ["ccxt>=4.4"]
+yfinance = ["yfinance>=0.2"]
+coinbase = ["coinbase-advanced-py>=1.8", "websockets>=12,<14"]
+all = [
+    "alpaca-py>=0.30",
+    "ccxt>=4.4",
+    "ib_async>=2.0",
+    "yfinance>=0.2",
+    "coinbase-advanced-py>=1.8",
+    "websockets>=12,<14",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.9",
+]
+
+[project.scripts]
+luce-ibkr = "luce.ibkr.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

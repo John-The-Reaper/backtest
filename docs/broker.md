@@ -1,11 +1,11 @@
 # Exécution live (paper / réel)
 
-Ce paquet envoie de vrais ordres. Seul `backtest_lib.live.LiveRunner` l'appelle depuis
-`backtest_lib`, et il n'envoie rien sans `send=True`.
+Ce paquet envoie de vrais ordres. Seul `noxa.live.LiveRunner` l'appelle depuis
+`noxa`, et il n'envoie rien sans `send=True`.
 
 [Retour au README](../README.md)
 
-Le package [`broker`](../src/broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
+Le package [`noxa.broker`](../packages/noxa/src/noxa/broker/) ajoute une couche d'execution d'ordres reels, totalement decouplee du backtest. Une interface unique (`Broker`) pour les 3 brokers supportes :
 
 - **`BinanceBroker`** (spot) via `ccxt` — testnet `binance.vision` quand `paper=True`
 - **`IBKRBroker`** via `ib_insync` — TWS / IB Gateway paper (port 7497 / 4002) quand `paper=True`
@@ -46,7 +46,7 @@ plusieurs places le cotent (l'erreur les liste).
 Exemple minimal (testnet Binance) :
 
 ```python
-from broker import BinanceBroker, OrderSide, OrderType
+from noxa.broker import BinanceBroker, OrderSide, OrderType
 
 bro = BinanceBroker(paper=True)              # lit .env
 bro.validate("BTC/USDT")
@@ -60,7 +60,7 @@ bro.cancel_order(lmt.id, symbol="BTC/USDT")
 print(bro.get_balance())
 ```
 
-Voir [`examples/live_broker_demo.py`](../examples/live_broker_demo.py).
+Voir [`examples/live_broker_demo.py`](../packages/noxa/examples/live_broker_demo.py).
 
 ## Smart entry (marchés illiquides)
 
@@ -81,16 +81,16 @@ Si `allow_market_fallback=False`, leve `InvalidOrder` si la quantite restante n'
 
 ## Faire tourner une stratégie contre un broker (`LiveRunner`)
 
-`backtest_lib.live.LiveRunner` relie une stratégie du backtest à n'importe quel `Broker`.
+`noxa.live.LiveRunner` relie une stratégie du backtest à n'importe quel `Broker`.
 À la clôture de chaque barre, `runner.step(data)` reçoit l'historique jusqu'à cette
 barre, appelle `strategy.generate` comme `run_backtest`, lit la dernière ligne et en
 déduit les ordres au marché qui amènent les positions du broker vers la cible. Ils sont
 servis à la barre suivante : c'est l'hypothèse `execution="next_open"`, la seule acceptée.
 
 ```python
-from backtest_lib import BacktestConfig
-from backtest_lib.live import LiveRunner, PaperBroker
-from backtest_lib.strategies import ZScoreReversion
+from noxa import BacktestConfig
+from noxa.live import LiveRunner, PaperBroker
+from noxa.strategies import ZScoreReversion
 
 config = BacktestConfig(init_cash=1000.0, fees=0.001, slippage=0.0005)
 broker = PaperBroker(cash=3000.0, fees=config.fees, slippage=config.slippage)
@@ -156,7 +156,7 @@ runners ne doivent pas partager un actif.
 ### Garde-fous de risque
 
 ```python
-from backtest_lib.live import RiskLimits
+from noxa.live import RiskLimits
 
 limits = RiskLimits(max_loss=0.10, max_order_value=500.0, kill_file="etat/STOP", on_halt="flatten")
 runner = LiveRunner(strategy, broker, config, send=True, state_path="etat/run.json", limits=limits)
@@ -185,11 +185,11 @@ d'ouverture du runner encore en attente sont annulés.
 - La perte finale peut dépasser `max_loss` : gap, délai entre deux contrôles, glissement. Si le
   processus ou le broker est en panne, rien n'est fermé : ce n'est pas un stop chez le broker.
 
-`tests/live/test_runner.py` vérifie la parité : la même stratégie, rejouée barre par
+`packages/noxa/tests/live/test_runner.py` vérifie la parité : la même stratégie, rejouée barre par
 barre sur le broker papier, passe les mêmes ordres aux mêmes barres que `run_backtest`,
 avec un capital final égal à quelques millièmes près. L'écart vient des quantités : le
 runner les calcule sur la clôture, le moteur sur l'ouverture suivante.
-`tests/live/test_open_orders.py` couvre les ordres servis en retard ou en plusieurs fois,
-`tests/live/test_recovery.py` la reprise et les envois en erreur,
-`tests/live/test_risk.py` les garde-fous, tous hors ligne.
+`packages/noxa/tests/live/test_open_orders.py` couvre les ordres servis en retard ou en plusieurs fois,
+`packages/noxa/tests/live/test_recovery.py` la reprise et les envois en erreur,
+`packages/noxa/tests/live/test_risk.py` les garde-fous, tous hors ligne.
 

@@ -1,0 +1,25 @@
+{
+ "moteur": "hftbacktest",
+ "machine": {
+  "processeur": "Apple M5 Pro",
+  "cœurs": 15,
+  "système": "Darwin 27.2.1",
+  "date": "2026-12-26"
+ },
+ "résultats": {
+  "carnet": {
+   "version": "2.4.4",
+   "préparation_ms": 623.9195829839446,
+   "froid_ms": 1647.0777920330875,
+   "chaud_ms": 187.40820797393098,
+   "mesures": 30,
+   "attente_ms": 0.0,
+   "mémoire_mo": 684.032,
+   "final": [
+    248.8849999998074
+   ],
+   "ordres": 131207,
+   "processus_s": 8.461979124986101
+  }
+ }
+}
