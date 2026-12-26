@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "market-data-manager"
+version = "0.1.0"
+description = "Normalized OHLCV and Interactive Brokers market-data acquisition"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=18",
+    "pydantic>=2.10",
+    "rich>=13.9",
+]
+
+[project.optional-dependencies]
+crypto-options = ["websockets>=12,<14"]
+ibkr = ["ib_async>=2.0"]
+alpaca = ["alpaca-py>=0.30"]
+ccxt = ["ccxt>=4.4"]
+yfinance = ["yfinance>=0.2"]
+coinbase = ["coinbase-advanced-py>=1.8", "websockets>=12,<14"]
+all = [
+    "alpaca-py>=0.30",
+    "ccxt>=4.4",
+    "ib_async>=2.0",
+    "yfinance>=0.2",
+    "coinbase-advanced-py>=1.8",
+    "websockets>=12,<14",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.9",
+]
+
+[project.scripts]
+data-manager-ibkr = "data_manager.ibkr.cli:main"
+
+[tool.setuptools]
+packages = ["data_manager", "data_manager.providers", "data_manager.ibkr", "data_manager.options", "data_manager.coinbase", "data_manager.derivatives", "data_manager.alpaca", "data_manager.etf", "data_manager.finra", "data_manager.news", "data_manager.ownership", "data_manager.fred", "data_manager.fmp", "data_manager.sec", "data_manager.finnhub", "data_manager.fundamentals", "data_manager.onchain"]
+package-dir = {data_manager = ".", "data_manager.providers" = "providers", "data_manager.ibkr" = "ibkr", "data_manager.options" = "options", "data_manager.coinbase" = "coinbase", "data_manager.derivatives" = "derivatives", "data_manager.alpaca" = "alpaca", "data_manager.etf" = "etf", "data_manager.finra" = "finra", "data_manager.news" = "news", "data_manager.ownership" = "ownership", "data_manager.fred" = "fred", "data_manager.fmp" = "fmp", "data_manager.sec" = "sec", "data_manager.finnhub" = "finnhub", "data_manager.fundamentals" = "fundamentals", "data_manager.onchain" = "onchain"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
