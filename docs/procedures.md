@@ -156,6 +156,10 @@ Détail du modèle : [docs/simulation.md](simulation.md#capacité-et-impact-de-m
    Le script s'arrête si les deux moteurs ne passent pas le même nombre d'ordres ou ne
    finissent pas au même capital.
 
+   Pour refaire la comparaison avec les autres moteurs, suivre
+   [benchmarks/README.md](../benchmarks/README.md) : `run_all.py` mesure, `make_report.py`
+   réécrit les tableaux.
+
 4. Mettre à jour le README et le guide concerné dans `docs/` si une API ou un
    comportement documenté a changé.
 

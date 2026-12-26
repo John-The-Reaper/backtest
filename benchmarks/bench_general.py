@@ -30,13 +30,72 @@ from numba import njit
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from bench_full_native import CASH, FEES, SLIPPAGE, grid, native_modes, panel
 from noxa import BacktestConfig, lob, run_backtest, run_sweep, threads
 from noxa import indicators as ind
 from noxa import order_engine as oe
 from noxa.simulation.engine import simulate
 from noxa.strategies import CrossSectionalMomentum
 from noxa.strategy import OrderRule, Orders, Strategy
+
+WINDOW, ENTRY, CASH, FEES, SLIPPAGE = 12, 2.0, 100.0, 0.001, 0.0005
+SL_STOP, TP_STOP = 0.02, 0.03
+
+
+def panel(n_symbols, n_bars):
+    from gen_data import make
+    from noxa import MarketData
+
+    long = make(n_symbols, n_bars)
+    frames = {
+        symbol: group.drop(columns="symbol").set_index("timestamp")
+        for symbol, group in long.groupby("symbol", sort=True)
+    }
+    return MarketData.from_frames(frames, "1h", source="synthétique")
+
+
+def grid(n_combos):
+    windows = {12: [12, 24, 48, 96], 48: list(range(12, 108, 12)), 192: list(range(12, 108, 6))}
+    entries = {
+        12: [1.5, 2.0, 2.5],
+        48: [1.0, 1.4, 1.8, 2.2, 2.6, 3.0],
+        192: [1 + 0.2 * k for k in range(12)],
+    }
+    return {"window": windows[n_combos], "entry": entries[n_combos]}
+
+
+def native_modes():
+    import pandas as pd
+    from bench_vs_vectorbt import DriftingWeights
+    from noxa import BacktestConfig
+    from noxa.research.stats import zscore
+    from noxa.strategies import ZScoreReversion
+    from noxa.strategy import Signals, Strategy
+
+    @dataclass(frozen=True)
+    class BandReversal(Strategy):
+        """Long sous la bande basse, short au-dessus de la bande haute, sinon position conservée."""
+
+        window: int = WINDOW
+        entry: float = ENTRY
+
+        def generate(self, data):
+            z = zscore(data.close, self.window)
+            never = pd.DataFrame(False, index=data.index, columns=data.close.columns)
+            return Signals(z < -self.entry, never, z > self.entry, never)
+
+    costs = {"init_cash": CASH, "fees": FEES, "slippage": SLIPPAGE}
+    return {
+        "signaux long": (ZScoreReversion(window=WINDOW, entry=ENTRY), BacktestConfig(**costs)),
+        "signaux long/short": (BandReversal(), BacktestConfig(**costs)),
+        "signaux long/short avec stops": (
+            BandReversal(),
+            BacktestConfig(sl_stop=SL_STOP, tp_stop=TP_STOP, stop_model="vectorbt", **costs),
+        ),
+        "poids en coupe à chaque barre": (
+            DriftingWeights(),
+            BacktestConfig(init_cash=CASH * 36, fees=0.0, slippage=0.0, portfolio="shared"),
+        ),
+    }
 
 
 def warm_ms(fn, reps):

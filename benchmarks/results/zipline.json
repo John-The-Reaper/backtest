@@ -1,0 +1,25 @@
+{
+ "moteur": "zipline",
+ "machine": {
+  "processeur": "Apple M5 Pro",
+  "cœurs": 15,
+  "système": "Darwin 27.2.1",
+  "date": "2026-12-26"
+ },
+ "résultats": {
+  "coupe": {
+   "version": "3.2.1",
+   "préparation_ms": 126.78491702536121,
+   "froid_ms": 1407.6024999958463,
+   "chaud_ms": 1325.3134165133815,
+   "mesures": 16,
+   "attente_ms": 0.0,
+   "mémoire_mo": 573.800448,
+   "final": [
+    0.7895310315859807
+   ],
+   "ordres": 7874,
+   "processus_s": 25.191665790975094
+  }
+ }
+}

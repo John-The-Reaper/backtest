@@ -74,6 +74,24 @@ stratégie ne décale jamais ses sorties : seul le moteur applique ce délai.
 ## Benchmarks
 
 <!-- benchmarks:début -->
+![Temps par moteur](docs/img/benchmark_moteurs.png)
+
+36 actifs × 24 000 barres horaires, mêmes signaux pour tous (Apple M5 Pro, 15 cœurs) :
+
+| Moteur | À chaud | Noxa plus rapide de | Ordres | Résultat |
+|---|---:|---:|---:|---|
+| **noxa** | 1,83 ms |  | 41 322 | référence |
+| noxa, un seul cœur | 5,94 ms | ×3,2 | 41 322 | identique |
+| quantwave | 28,6 ms | non comparable | 41 322 | différent, négocie une quantité fixe, sans réinvestir |
+| vectorbt | 40,0 ms | ×22 | 41 322 | identique |
+| raptorbt | 48,6 ms | ×27 | 41 322 | identique |
+| fast-trade | 146 ms | ×80 | 41 322 | proche, écart 0,14 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
+| polars-backtest | 155 ms | ×85 | 41 322 | proche, écart 0,14 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
+| manifoldbt | 230 ms | ×126 | 41 322 | proche, écart 0,43 % : investit 100 % du capital, frais en plus, donc un léger levier |
+| backtesting.py | 1,49 s | ×813 | 41 322 | identique |
+| nautilus_trader | 15,2 s | ×8 316 | 41 322 | identique |
+| backtrader | 21,3 s | ×11 644 | 41 322 | identique |
+| bt | 43,7 s | ×23 900 | 41 322 | identique |
 <!-- benchmarks:fin -->
 
 Méthode, tableaux complets et réserves : [benchmarks/README.md](benchmarks/README.md).

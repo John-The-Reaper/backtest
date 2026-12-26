@@ -58,85 +58,85 @@
  "indicateurs": [
   {
    "indicateur": "sma(20)",
-   "backtest_lib_ms": 0.611,
+   "noxa_ms": 0.611,
    "pandas_ms": 4.265,
    "facteur": 7.0
   },
   {
    "indicateur": "ema(20)",
-   "backtest_lib_ms": 0.692,
+   "noxa_ms": 0.692,
    "pandas_ms": 3.691,
    "facteur": 5.3
   },
   {
    "indicateur": "rolling_std(20)",
-   "backtest_lib_ms": 0.936,
+   "noxa_ms": 0.936,
    "pandas_ms": 9.323,
    "facteur": 10.0
   },
   {
    "indicateur": "zscore(20)",
-   "backtest_lib_ms": 0.588,
+   "noxa_ms": 0.588,
    "pandas_ms": 14.302,
    "facteur": 24.3
   },
   {
    "indicateur": "bollinger(20)",
-   "backtest_lib_ms": 4.472,
+   "noxa_ms": 4.472,
    "pandas_ms": 13.632,
    "facteur": 3.0
   },
   {
    "indicateur": "rsi(14)",
-   "backtest_lib_ms": 4.532,
+   "noxa_ms": 4.532,
    "pandas_ms": 11.138,
    "facteur": 2.5
   },
   {
    "indicateur": "macd(12, 26, 9)",
-   "backtest_lib_ms": 2.394,
+   "noxa_ms": 2.394,
    "pandas_ms": 11.137,
    "facteur": 4.7
   },
   {
    "indicateur": "atr(14)",
-   "backtest_lib_ms": 1.444,
+   "noxa_ms": 1.444,
    "pandas_ms": 5.808,
    "facteur": 4.0
   },
   {
    "indicateur": "rolling_max(50)",
-   "backtest_lib_ms": 1.739,
+   "noxa_ms": 1.739,
    "pandas_ms": 10.567,
    "facteur": 6.1
   },
   {
    "indicateur": "rolling_median(21)",
-   "backtest_lib_ms": 5.011,
+   "noxa_ms": 5.011,
    "pandas_ms": 137.629,
    "facteur": 27.5
   },
   {
    "indicateur": "rolling_quantile(50, 0.9)",
-   "backtest_lib_ms": 6.765,
+   "noxa_ms": 6.765,
    "pandas_ms": 172.825,
    "facteur": 25.5
   },
   {
    "indicateur": "rolling_corr(50)",
-   "backtest_lib_ms": 2.277,
+   "noxa_ms": 2.277,
    "pandas_ms": 35.333,
    "facteur": 15.5
   },
   {
    "indicateur": "rolling_skew(30)",
-   "backtest_lib_ms": 1.561,
+   "noxa_ms": 1.561,
    "pandas_ms": 9.772,
    "facteur": 6.3
   },
   {
    "indicateur": "cs_rank",
-   "backtest_lib_ms": 12.35,
+   "noxa_ms": 12.35,
    "pandas_ms": 9.234,
    "facteur": 0.7
   }
