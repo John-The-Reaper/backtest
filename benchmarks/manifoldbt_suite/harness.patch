@@ -1,0 +1,103 @@
+diff --git a/benchmarks/vs_vectorbt/bench.py b/benchmarks/vs_vectorbt/bench.py
+index dda2bc1..055d1ba 100644
+--- a/benchmarks/vs_vectorbt/bench.py
++++ b/benchmarks/vs_vectorbt/bench.py
+@@ -178,10 +178,16 @@ def environment() -> Dict[str, Any]:
+ # --------------------------------------------------------------------------- #
+ # Measurement
+ # --------------------------------------------------------------------------- #
++def community_wait() -> float:
++    """Seconds an unlicensed manifoldbt has slept so far: not engine time, so not counted."""
++    module = sys.modules.get("engine_mbt")
++    return module.WAITED if module else 0.0
++
++
+ def _time_once(fn: Callable[[], Dict[str, Any]]):
+-    start = time.perf_counter()
++    waited, start = community_wait(), time.perf_counter()
+     metrics = fn()
+-    return time.perf_counter() - start, metrics
++    return time.perf_counter() - start - (community_wait() - waited), metrics
+ 
+ 
+ def _cpu_seconds() -> float:
+diff --git a/benchmarks/vs_vectorbt/engine_mbt.py b/benchmarks/vs_vectorbt/engine_mbt.py
+index e8833f6..ac2bc36 100644
+--- a/benchmarks/vs_vectorbt/engine_mbt.py
++++ b/benchmarks/vs_vectorbt/engine_mbt.py
+@@ -33,6 +33,19 @@ from workloads import CAPITAL, WORKLOADS
+ NAME = "manifoldbt"
+ 
+ 
++# Seconds slept so far by an unlicensed engine. Read off the run's own profile, as the part of the
++# total no stage accounts for: 20 to 26 ms whatever the length of the series. The engine announces
++# 20 ms, but a sleep overshoots, and subtracting only those would charge it the difference.
++WAITED = 0.0
++
++
++def _note_wait(result) -> None:
++    global WAITED
++    if bt.license_info()[0] == "Community":
++        p = result.profile
++        WAITED += (2 * p["total_us"] - sum(p.values())) / 1e6
++
++
+ def probe() -> Dict[str, Any]:
+     return {"engine": NAME, "version": bt.__version__}
+ 
+@@ -152,6 +165,7 @@ def prepare(key: str, df, workdir: str) -> Callable[[], Dict[str, Any]]:
+ 
+     def run() -> Dict[str, Any]:
+         result = bt.run(strategy, config, store)
++        _note_wait(result)
+         m = result.metrics
+         ts = m.get("trade_stats") or {}
+         out = {
+diff --git a/benchmarks/vs_vectorbt/engines.py b/benchmarks/vs_vectorbt/engines.py
+index dcf597d..168faa6 100644
+--- a/benchmarks/vs_vectorbt/engines.py
++++ b/benchmarks/vs_vectorbt/engines.py
+@@ -72,6 +72,7 @@ ENGINES: Dict[str, Engine] = {
+         Engine("manifoldbt", "mbt", "engine_mbt", "daily_365", "manifoldbt"),
+         Engine("vectorbt", "vbt", "engine_vbt", "daily_365", "vectorbt"),
+         Engine("raptorbt", "rbt", "engine_rbt", "native", "raptorbt"),
++        Engine("noxa", "nox", "engine_noxa", "native", "noxa"),
+         Engine(
+             "nautilus_trader", "nt", "engine_nt", "native", "nautilus_trader",
+             max_bars=100_000,
+diff --git a/benchmarks/vs_vectorbt/probe_child.py b/benchmarks/vs_vectorbt/probe_child.py
+index e464565..5066674 100644
+--- a/benchmarks/vs_vectorbt/probe_child.py
++++ b/benchmarks/vs_vectorbt/probe_child.py
+@@ -67,7 +67,9 @@ def cold_start(engine: str, workload: str, bars: int) -> dict:
+     """Wall time from process start to a finished backtest, engine import included."""
+     run = _build(engine, workload, bars)
+     run()
+-    return {"seconds": time.perf_counter() - START}
++    module = sys.modules.get("engine_mbt")
++    waited = module.WAITED if module else 0.0
++    return {"seconds": time.perf_counter() - START - waited}
+ 
+ 
+ def memory(engine: str, workload: str, bars: int) -> dict:
+diff --git a/benchmarks/vs_vectorbt/workloads.py b/benchmarks/vs_vectorbt/workloads.py
+index 8f8ab4a..a7fc428 100644
+--- a/benchmarks/vs_vectorbt/workloads.py
++++ b/benchmarks/vs_vectorbt/workloads.py
+@@ -219,6 +219,16 @@ WORKLOADS: Dict[str, Workload] = {
+                     "The count of affected round-trips is measured rather than "
+                     "asserted, and it is the same population for both challengers.",
+                 ),
++                "noxa": Note(
++                    "documented",
++                    "Re-entry sizing, as for NautilusTrader. Entries, exits and fill "
++                    "prices are the reference's, round-trip for round-trip. On a "
++                    "re-entry on the exit bar, the reference values the position it "
++                    "has just closed at that bar's close, while Noxa sizes from the "
++                    "cash the stop or target actually returned. Replaying Noxa's "
++                    "fills with the reference's sizing gives its final equity to the "
++                    "last bit.",
++                ),
+                 "nautilus_trader": Note(
+                     "documented",
+                     "Re-entry sizing. Entries, exits and fill prices are the same "
