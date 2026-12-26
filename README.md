@@ -1,3 +1,8 @@
+<p>
+  <img src="docs/img/noxa.svg" width="96" alt="Logo de Noxa">
+  <a href="packages/luce/README.md"><img src="docs/img/luce.svg" width="96" alt="Logo de Luce"></a>
+</p>
+
 # Noxa
 
 > Replay the market. Trust what survives.

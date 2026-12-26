@@ -1,3 +1,5 @@
+<img src="../../docs/img/luce.svg" width="96" alt="Logo de Luce">
+
 # Luce
 
 Récupérer des données de marché sous une forme unique : normalisation, cache, respect des

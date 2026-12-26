@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Noxa">
+  <defs><mask id="m"><rect width="512" height="512" fill="#000"/><circle cx="244" cy="268" r="160" fill="#fff"/><circle cx="304" cy="208" r="128" fill="#000"/></mask></defs>
+  <rect width="512" height="512" rx="112" fill="#11142D"/>
+  <rect width="512" height="512" fill="#F4F0E6" mask="url(#m)"/>
+  <circle cx="304" cy="208" r="44" fill="#F5A524"/>
+</svg>
