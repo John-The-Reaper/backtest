@@ -250,6 +250,9 @@ def main():
         f"\n![Temps par moteur](docs/img/benchmark_moteurs.png)\n\n"
         f"36 actifs × 24 000 barres horaires, mêmes signaux pour tous ({box['processeur']},"
         f" {box['cœurs']} cœurs) :\n\n{table(results, 'panel_24000')}\n"
+        "\nCes épreuves sont les nôtres. Dans [le banc d'essai conçu par manifoldbt]"
+        "(benchmarks/manifoldbt_suite/README.md), indicateurs compris, c'est lui qui devance Noxa sur"
+        " plusieurs épreuves.\n"
     )
     head, rest = text.split(start)
     readme.write_text(head + start + summary + end + rest.split(end)[1])

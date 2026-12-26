@@ -29,6 +29,8 @@ Limites :
 - **manifoldbt** est mesuré dans son édition gratuite, attente imposée déduite. Son éditeur
   précise que ces temps ne sont pas la vitesse du moteur et demande l'édition Pro pour un
   benchmark : lire ses chiffres comme un ordre de grandeur.
+- Ces épreuves sont les nôtres. Dans [le banc d'essai de manifoldbt](manifoldbt_suite/README.md),
+  indicateurs compris, manifoldbt devance Noxa sur plusieurs épreuves.
 - Une seule machine, et des adaptateurs écrits par les auteurs de Noxa. Corrections bienvenues :
   chaque adaptateur tient dans un fichier de [engines/](engines/).
 
@@ -52,11 +54,11 @@ Signaux longs sur un seul actif.
 | Moteur | À chaud | Noxa plus rapide de | Ordres | Résultat |
 |---|---:|---:|---:|---|
 | **noxa** | 0,43 ms |  | 1 164 | référence |
+| manifoldbt | 0,61 ms | ×1,4 | 1 164 | proche, écart 0,18 % : investit 100 % du capital, frais en plus, donc un léger levier |
 | quantwave | 0,83 ms | non comparable | 1 164 | différent, négocie une quantité fixe, sans réinvestir |
 | raptorbt | 1,51 ms | ×3,5 | 1 164 | identique |
 | fast-trade | 3,85 ms | ×8,9 | 1 164 | proche, écart 0,13 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
 | polars-backtest | 4,37 ms | ×10 | 1 164 | proche, écart 0,13 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
-| manifoldbt | 7,39 ms | ×17 | 1 164 | proche, écart 0,18 % : investit 100 % du capital, frais en plus, donc un léger levier |
 | vectorbt | 12,9 ms | ×30 | 1 164 | identique |
 | backtesting.py | 42,4 ms | ×98 | 1 164 | identique |
 | nautilus_trader | 395 ms | ×915 | 1 164 | identique |
@@ -72,11 +74,11 @@ Les mêmes signaux sur 36 comptes indépendants.
 | **noxa** | 1,83 ms |  | 41 322 | référence |
 | noxa, un seul cœur | 5,94 ms | ×3,2 | 41 322 | identique |
 | quantwave | 28,6 ms | non comparable | 41 322 | différent, négocie une quantité fixe, sans réinvestir |
+| manifoldbt | 31,6 ms | ×17 | 41 322 | proche, écart 0,43 % : investit 100 % du capital, frais en plus, donc un léger levier |
 | vectorbt | 40,0 ms | ×22 | 41 322 | identique |
 | raptorbt | 48,6 ms | ×27 | 41 322 | identique |
 | fast-trade | 146 ms | ×80 | 41 322 | proche, écart 0,14 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
 | polars-backtest | 155 ms | ×85 | 41 322 | proche, écart 0,14 % : frais retenus sur le montant (1 - f) au lieu d'un prix majoré 1 / (1 + f) |
-| manifoldbt | 230 ms | ×126 | 41 322 | proche, écart 0,43 % : investit 100 % du capital, frais en plus, donc un léger levier |
 | backtesting.py | 1,49 s | ×813 | 41 322 | identique |
 | nautilus_trader | 15,2 s | ×8 316 | 41 322 | identique |
 | backtrader | 21,3 s | ×11 644 | 41 322 | identique |
@@ -90,7 +92,7 @@ Retournement à ±2 écarts-types, stop à 2 %, objectif à 3 %. Chaque moteur a
 |---|---:|---:|---:|---|
 | **noxa** | 2,01 ms |  | 85 018 | référence |
 | vectorbt | 40,0 ms | ×20 | 85 018 | identique |
-| manifoldbt | 257 ms | non comparable | 87 508 | différent, autres règles de stop |
+| manifoldbt | 85,8 ms | non comparable | 87 508 | différent, autres règles de stop |
 | backtesting.py | 2,64 s | non comparable | 95 748 | différent, autres règles de stop |
 
 ## Portefeuille en coupe, 36 actifs, 2 520 jours
@@ -123,11 +125,11 @@ Teneur de marché sur 200 000 instantanés de profondeur 5 et leurs transactions
 |---|---:|---:|---:|---:|
 | noxa | 0,44 ms | 1,83 ms | 5,30 ms | 14,1 ms |
 | quantwave | 9,60 ms | 28,6 ms | 82,5 ms | 259 ms |
+| manifoldbt | 16,7 ms | 31,6 ms | 100 ms | 297 ms |
 | vectorbt | 4,41 ms | 40,0 ms | 136 ms | 468 ms |
 | raptorbt | 4,05 ms | 48,6 ms | 163 ms | 505 ms |
 | fast-trade | 69,4 ms | 146 ms | 279 ms | 710 ms |
 | polars-backtest | 10,4 ms | 155 ms | 1,01 s | 7,24 s |
-| manifoldbt | 183 ms | 230 ms | 349 ms | 520 ms |
 | backtesting.py | 206 ms | 1,49 s | 4,83 s | 14,3 s |
 | nautilus_trader | 1,01 s | 15,2 s | 79,0 s | trop lent |
 | backtrader | 1,78 s | 21,3 s | trop lent | trop lent |
@@ -142,7 +144,7 @@ Teneur de marché sur 200 000 instantanés de profondeur 5 et leurs transactions
 | noxa | 9,29 ms | 28,0 ms | 104 ms |
 | raptorbt | 134 ms | 390 ms | 1,36 s |
 | vectorbt | 653 ms | 2,56 s | 10,4 s |
-| manifoldbt | 48,6 ms | 202 ms | — |
+| manifoldbt | 30,0 ms | 168 ms | — |
 
 ## Premier run et mémoire
 
@@ -150,10 +152,10 @@ Teneur de marché sur 200 000 instantanés de profondeur 5 et leurs transactions
 
 | Moteur | Préparation des données | Premier run | Mémoire maximale |
 |---|---:|---:|---:|
+| manifoldbt | 444 ms | 33,3 ms | 249 Mo |
 | quantwave | 23,6 ms | 33,5 ms | 188 Mo |
 | raptorbt | 8,27 ms | 50,2 ms | 132 Mo |
 | polars-backtest | 45,2 ms | 179 ms | 180 Mo |
-| manifoldbt | 279 ms | 288 ms | 247 Mo |
 | noxa | 31,4 ms | 366 ms | 399 Mo |
 | noxa, un seul cœur | 32,4 ms | 392 ms | 399 Mo |
 | fast-trade | 23,7 ms | 463 ms | 311 Mo |

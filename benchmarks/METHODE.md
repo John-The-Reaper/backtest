@@ -19,6 +19,8 @@ Limites :
 - **manifoldbt** est mesuré dans son édition gratuite, attente imposée déduite. Son éditeur
   précise que ces temps ne sont pas la vitesse du moteur et demande l'édition Pro pour un
   benchmark : lire ses chiffres comme un ordre de grandeur.
+- Ces épreuves sont les nôtres. Dans [le banc d'essai de manifoldbt](manifoldbt_suite/README.md),
+  indicateurs compris, manifoldbt devance Noxa sur plusieurs épreuves.
 - Une seule machine, et des adaptateurs écrits par les auteurs de Noxa. Corrections bienvenues :
   chaque adaptateur tient dans un fichier de [engines/](engines/).
 

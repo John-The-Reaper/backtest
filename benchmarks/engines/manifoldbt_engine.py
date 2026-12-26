@@ -4,7 +4,8 @@
 # ///
 """manifoldbt : les signaux sont importés comme colonnes, un compte par actif.
 
-L'édition Community s'impose une attente à chaque run : elle est mesurée à part. Pour les balayages,
+L'édition Community s'impose une attente à chaque run. Elle annonce 20 ms, mais la pause dure de 20 à
+26 ms sur Mac : on retire la partie du profil du run qu'aucune étape n'explique. Pour les balayages,
 où le moteur ne la déclare pas, `balayage_1` (une seule combinaison) en donne la durée. Le balayage
 tient un compte commun à tous les actifs, au lieu d'un compte par actif. Chaque run relit
 les barres dans le magasin de données : ce temps est compris.
@@ -60,7 +61,13 @@ def config(universe, d, interval, *, short=False, slip=SLIP, price="AtOpen"):
     )
 
 
+WAITED = 0.0
+
+
 def outcome(result):
+    global WAITED
+    profile = result.profile
+    WAITED += (2 * profile["total_us"] - sum(profile.values())) / 1e6
     stats = result.metrics.get("trade_stats") or {}
     return 1 + result.metrics["total_return"], stats.get("total_trades")
 
@@ -116,7 +123,7 @@ def sweep(n):
 
 
 def waited():
-    return float(mbt._run_wait_stats_native()[1])
+    return WAITED
 
 
 if __name__ == "__main__":
