@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from data_manager.fmp.models import FMPAnalystConsensus, FMPEarningsEvent
+from luce.fmp.models import FMPAnalystConsensus, FMPEarningsEvent
 
 FINNHUB_API_URL = "https://finnhub.io/api/v1"
 

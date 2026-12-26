@@ -1,7 +1,8 @@
 from datetime import date
 
 import pytest
-from data_manager.fred import FredClient
+
+from luce.fred import FredClient
 
 
 async def test_fred_client_normalizes_observations_and_skips_missing_values() -> None:

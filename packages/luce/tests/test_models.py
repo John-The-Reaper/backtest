@@ -1,8 +1,8 @@
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
-from data_manager.ibkr.client import _option_snapshot_from_ticker
-from data_manager.ibkr.models import (
+from luce.ibkr.client import _option_snapshot_from_ticker
+from luce.ibkr.models import (
     Instrument,
     MarketDataType,
     OptionChainSnapshot,

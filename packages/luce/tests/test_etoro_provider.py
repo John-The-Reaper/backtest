@@ -7,10 +7,11 @@ from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 import pytest
-from data_manager import DataManager, EToroProvider
-from data_manager.cache import OHLCV_COLS
-from data_manager.providers import EToroProvider as ExportedProvider
-from data_manager.providers.etoro_provider import EToroDataError
+
+from luce import DataManager, EToroProvider
+from luce.cache import OHLCV_COLS
+from luce.providers import EToroProvider as ExportedProvider
+from luce.providers.etoro_provider import EToroDataError
 
 START = 1_791_158_400_000  # 2026-10-05T00:00:00Z
 DAY = 86_400_000
@@ -233,7 +234,7 @@ def test_repeated_cursor_and_page_limit_fail_before_caching(tmp_path):
 
 def test_429_retry_after_and_auth_errors_do_not_leak(monkeypatch):
     sleeps, attempts = [], []
-    monkeypatch.setattr("data_manager.providers.etoro_provider.time.sleep", sleeps.append)
+    monkeypatch.setattr("luce.providers.etoro_provider.time.sleep", sleeps.append)
     headers = Message()
     headers["Retry-After"] = "2"
 

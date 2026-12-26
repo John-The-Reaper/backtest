@@ -2,8 +2,9 @@ import copy
 from urllib.error import HTTPError
 
 import pytest
-from data_manager import MassiveProvider
-from data_manager.providers.massive_provider import MassiveDataError
+
+from luce import MassiveProvider
+from luce.providers.massive_provider import MassiveDataError
 
 START = 1792157400000
 

@@ -73,7 +73,7 @@ def _trade_from(result: BacktestResult) -> str | None:
 def environment() -> dict[str, Any]:
     """Versions et révision Git, pour pouvoir rejouer le run."""
     versions = {}
-    for package in ("backtest-lib", "vectorbt", "pandas", "numpy", "numba", "market-data-manager"):
+    for package in ("noxa", "vectorbt", "pandas", "numpy", "numba", "luce"):
         try:
             versions[package] = metadata.version(package)
         except metadata.PackageNotFoundError:

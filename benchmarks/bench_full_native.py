@@ -1,4 +1,4 @@
-"""Mesures du rapport de benchmark : backtest_lib et vectorbt appelé directement.
+"""Mesures du rapport de benchmark : noxa et vectorbt appelé directement.
 
 Pendant de `bench_full_mbt.py` : mêmes panels synthétiques (`gen_data.make`), mêmes
 règles (signal connu à la clôture, exécuté à l'ouverture suivante, frais 10 bps,
@@ -7,7 +7,7 @@ glissement 5 bps, 100 de capital par actif).
 - `simulation` : le noyau et vectorbt reçoivent les mêmes signaux ou poids (voir
   `bench_vs_vectorbt.py`) ; les deux doivent passer les mêmes ordres.
 - `complet` : des prix en mémoire jusqu'aux métriques, indicateurs compris. Pour
-  backtest_lib : `run_backtest`, `summary()` et `per_asset()`. Pour vectorbt :
+  noxa : `run_backtest`, `summary()` et `per_asset()`. Pour vectorbt :
   indicateurs pandas, `Portfolio`, puis rendement, Sharpe, drawdown et trades par actif.
 
     uv run --locked --group research python benchmarks/bench_full_native.py <résultats.json> <dossier de travail> [rapide]
@@ -46,8 +46,7 @@ def clock(fn, reps):
 
 def panel(n_symbols, n_bars):
     from gen_data import make
-
-    from backtest_lib import MarketData
+    from noxa import MarketData
 
     long = make(n_symbols, n_bars)
     frames = {
@@ -68,16 +67,15 @@ def grid(n_combos):
 
 
 # --------------------------------------------------------------------------- #
-# backtest_lib
+# noxa
 # --------------------------------------------------------------------------- #
 def native_modes():
     import pandas as pd
     from bench_vs_vectorbt import DriftingWeights
-
-    from backtest_lib import BacktestConfig
-    from backtest_lib.research.stats import zscore
-    from backtest_lib.strategies import ZScoreReversion
-    from backtest_lib.strategy import Signals, Strategy
+    from noxa import BacktestConfig
+    from noxa.research.stats import zscore
+    from noxa.strategies import ZScoreReversion
+    from noxa.strategy import Signals, Strategy
 
     @dataclass(frozen=True)
     class BandReversal(Strategy):
@@ -107,7 +105,7 @@ def native_modes():
 
 
 def native_run(data, strategy, config):
-    from backtest_lib import run_backtest
+    from noxa import run_backtest
 
     result = run_backtest(data, strategy, config)
     summary = result.summary()
@@ -175,24 +173,23 @@ def vectorbt_run(data, mode, window=WINDOW, entry=ENTRY):
 
 
 def zscore_check(data, window=WINDOW, entry=ENTRY):
-    """Signaux d'entrée qui diffèrent entre le z-score de pandas et celui de backtest_lib.
+    """Signaux d'entrée qui diffèrent entre le z-score de pandas et celui de noxa.
 
     Chaque désaccord est tranché par un calcul direct sur la fenêtre.
     """
     import numpy as np
-
-    from backtest_lib.research.stats import zscore
+    from noxa.research.stats import zscore
 
     close = data.close
     rolling = (close - close.rolling(window).mean()) / close.rolling(window).std(ddof=0)
     compiled = zscore(close, window)
     differs = ((rolling < -entry) != (compiled < -entry)).to_numpy()
     values = close.to_numpy()
-    right = {"backtest_lib": 0, "pandas": 0}
+    right = {"noxa": 0, "pandas": 0}
     for row, col in zip(*np.nonzero(differs), strict=True):
         sample = values[row - window + 1 : row + 1, col]
         exact = (values[row, col] - sample.mean()) / np.sqrt(((sample - sample.mean()) ** 2).mean())
-        right["backtest_lib"] += bool((compiled.iat[row, col] < -entry) == (exact < -entry))
+        right["noxa"] += bool((compiled.iat[row, col] < -entry) == (exact < -entry))
         right["pandas"] += bool((rolling.iat[row, col] < -entry) == (exact < -entry))
     return {"signaux": int(close.size), "désaccords": int(differs.sum()), "conformes": right}
 
@@ -200,8 +197,7 @@ def zscore_check(data, window=WINDOW, entry=ENTRY):
 def cold(engine, parquet, started):
     """Processus neuf : imports, panel depuis un fichier Parquet, un run complet."""
     import pandas as pd
-
-    from backtest_lib import MarketData
+    from noxa import MarketData
 
     if engine == "vectorbt":
         import vectorbt  # noqa: F401
@@ -231,8 +227,7 @@ if __name__ == "__main__":
     import vectorbt as vbt
     from bench_vs_vectorbt import MODES, bench
     from gen_data import make
-
-    from backtest_lib import run_sweep
+    from noxa import run_sweep
 
     out_path, root = sys.argv[1], sys.argv[2]
     quick = len(sys.argv) > 3
@@ -280,7 +275,7 @@ if __name__ == "__main__":
         results["complet"].append(
             {
                 "mode": name,
-                "backtest_lib": {**ours, **ours_out},
+                "noxa": {**ours, **ours_out},
                 "vectorbt": {**theirs, **theirs_out},
             }
         )
@@ -312,7 +307,7 @@ if __name__ == "__main__":
             {
                 "symboles": n_symbols,
                 "barres": n_bars,
-                "backtest_lib": {**ours, **ours_out},
+                "noxa": {**ours, **ours_out},
                 "vectorbt": {**theirs, **theirs_out},
             }
         )
@@ -338,7 +333,7 @@ if __name__ == "__main__":
         results["balayage"].append(
             {
                 "combinaisons": n_combos,
-                "backtest_lib": ours,
+                "noxa": ours,
                 "vectorbt": theirs,
                 "meilleur": sweep.best_params(),
             }
@@ -354,7 +349,7 @@ if __name__ == "__main__":
     parquet = os.path.join(root, "panel_36x24000.parquet")
     make(36, 24_000).to_parquet(parquet, index=False)
     results["démarrage"] = {}
-    for engine in ("backtest_lib", "vectorbt"):
+    for engine in ("noxa", "vectorbt"):
         runs = []
         for _ in range(4):
             start = time.time()

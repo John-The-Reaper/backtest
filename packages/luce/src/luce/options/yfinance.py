@@ -76,7 +76,7 @@ class YFinanceOptionsProvider:
             import yfinance as yf
         except ImportError as exc:
             raise ImportError(
-                "Yahoo options support requires: pip install 'market-data-manager[yfinance]'"
+                "Yahoo options support requires: pip install 'luce[yfinance]'"
             ) from exc
         return yf.Ticker(symbol.strip().upper())
 

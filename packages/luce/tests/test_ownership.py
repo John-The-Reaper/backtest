@@ -1,8 +1,9 @@
 from datetime import date
 
 import pandas as pd
-from data_manager.ownership import YahooOwnershipClient
-from data_manager.sec import parse_ownership_document
+
+from luce.ownership import YahooOwnershipClient
+from luce.sec import parse_ownership_document
 
 
 class FakeTicker:

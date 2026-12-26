@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from data_manager.quotes import YahooGlobalQuoteClient
+from luce.quotes import YahooGlobalQuoteClient
 
 
 class FakeTicker:

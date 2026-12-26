@@ -1,6 +1,6 @@
 from datetime import UTC
 
-from data_manager.alpaca.client import _news
+from luce.alpaca.client import _news
 
 
 def test_alpaca_news_is_normalized() -> None:

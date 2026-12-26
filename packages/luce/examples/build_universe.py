@@ -31,7 +31,7 @@ from datetime import date
 import pandas as pd
 import requests
 
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) data_manager/1.0"}
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) luce/1.0"}
 
 WIKI_PAGES = {
     "large": "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",

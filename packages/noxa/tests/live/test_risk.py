@@ -5,14 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from noxa import BacktestConfig, MarketData
+from noxa.broker.exceptions import BrokerConnectionError
+from noxa.broker.models import OrderStatus
+from noxa.live import LiveRunner, RiskLimits
+from noxa.strategies import ZScoreReversion
+from noxa.strategy import Signals, Strategy
 from test_recovery import FaultyBroker, WeightPlan, feed
-
-from backtest_lib import BacktestConfig, MarketData
-from backtest_lib.live import LiveRunner, RiskLimits
-from backtest_lib.strategies import ZScoreReversion
-from backtest_lib.strategy import Signals, Strategy
-from broker.exceptions import BrokerConnectionError
-from broker.models import OrderStatus
 
 CONFIG = BacktestConfig(init_cash=1000.0, fees=0.0, slippage=0.0, benchmark=None)
 

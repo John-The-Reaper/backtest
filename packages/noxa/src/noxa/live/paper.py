@@ -19,9 +19,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from broker.base import Broker
-from broker.exceptions import InvalidOrder, OrderNotFound
-from broker.models import Balance, Order, OrderSide, OrderStatus, OrderType, Position, Quote
+from noxa.broker.base import Broker
+from noxa.broker.exceptions import InvalidOrder, OrderNotFound
+from noxa.broker.models import Balance, Order, OrderSide, OrderStatus, OrderType, Position, Quote
 
 _OPEN = (OrderStatus.NEW, OrderStatus.PARTIALLY_FILLED)
 

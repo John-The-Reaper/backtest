@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "backtest-lib"
-version = "0.2.0"
+name = "noxa"
+version = "0.3.0"
+description = "Multi-asset quantitative research and backtesting"
 requires-python = ">=3.12"
 dependencies = [
-    "market-data-manager[ccxt,yfinance,ibkr]>=0.1.0",
+    "luce[ccxt,yfinance,ibkr]>=0.2.0",
     "ccxt",
     "pandas",
     "pyarrow",
@@ -20,23 +21,10 @@ dependencies = [
 ]
 
 [project.scripts]
-backtest = "backtest_lib.cli:main"
+noxa = "noxa.cli:main"
 
 [tool.setuptools.packages.find]
-# backtest_lib (la bibliothèque) et broker (exécution d'ordres).
 where = ["src"]
 
 [tool.uv.sources]
-market-data-manager = { path = "../data_manager", editable = true }
-
-[dependency-groups]
-# vectorbt : moteur de référence des tests et des benchmarks (engine="vectorbt")
-dev = ["pytest>=8.3", "ruff>=0.9", "vectorbt"]
-research = ["statsmodels>=0.14,<0.16"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py312"
+luce = { workspace = true }

@@ -8,14 +8,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from data_manager import DataManager
-from data_manager.derivatives import FundingManager
-from data_manager.providers.base import Provider
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest
-from backtest_lib.data import funding_per_bar
-from backtest_lib.runs.experiment import Experiment
-from backtest_lib.strategy import Orders, Strategy
+from luce import DataManager
+from luce.derivatives import FundingManager
+from luce.providers.base import Provider
+from noxa import BacktestConfig, MarketData, run_backtest
+from noxa.data import funding_per_bar
+from noxa.runs.experiment import Experiment
+from noxa.strategy import Orders, Strategy
 
 HOUR = pd.Timedelta("1h")
 INDEX = pd.date_range("2024-01-01", periods=24, freq="1h", tz="UTC")
@@ -138,7 +137,7 @@ def test_resample_moves_each_rate_to_the_first_coarse_bar_open_at_or_after_it():
 
 
 # --------------------------------------------------------------------------- #
-# Chargement depuis data_manager
+# Chargement depuis luce
 # --------------------------------------------------------------------------- #
 class SyntheticBars(Provider):
     name = "offline_bars"

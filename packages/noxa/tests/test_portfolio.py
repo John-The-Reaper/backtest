@@ -8,11 +8,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import BacktestConfig, MarketData, Strategy, Weights, run_backtest, run_sweep
-from backtest_lib.evaluation.sweep import sweep_workers
-from backtest_lib.evaluation.walkforward import walk_forward
-from backtest_lib.portfolio import (
+from noxa import BacktestConfig, MarketData, Strategy, Weights, run_backtest, run_sweep
+from noxa.evaluation.sweep import sweep_workers
+from noxa.evaluation.walkforward import walk_forward
+from noxa.portfolio import (
     PortfolioStrategy,
     asset_betas,
     asset_returns,
@@ -29,8 +28,8 @@ from backtest_lib.portfolio import (
     smooth_weights,
     target_volatility,
 )
-from backtest_lib.runs.experiment import Experiment, run_experiment
-from backtest_lib.strategies import CrossSectionalMomentum, LeadSpreadReversion, ZScoreReversion
+from noxa.runs.experiment import Experiment, run_experiment
+from noxa.strategies import CrossSectionalMomentum, LeadSpreadReversion, ZScoreReversion
 
 PPY = 24 * 365.0
 LATE = "A5/USD"

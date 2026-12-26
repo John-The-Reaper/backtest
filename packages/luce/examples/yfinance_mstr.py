@@ -1,4 +1,4 @@
-from data_manager import DataManager, YFinanceProvider
+from luce import DataManager, YFinanceProvider
 
 dm = DataManager(YFinanceProvider())
 df = dm.get("MSTR", "1d", "1y")

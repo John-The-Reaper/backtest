@@ -1,0 +1,32 @@
+# Espace de travail : deux paquets installables séparément, un seul environnement et un seul lock.
+[project]
+name = "noxa-workspace"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["noxa", "luce"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+noxa = { workspace = true }
+luce = { workspace = true }
+
+[dependency-groups]
+# vectorbt : moteur de référence des tests et des benchmarks (engine="vectorbt")
+dev = ["luce[all]", "pytest>=8.3", "pytest-asyncio>=0.24", "ruff>=0.9", "vectorbt"]
+research = ["statsmodels>=0.14,<0.16"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/noxa/tests", "packages/luce/tests"]
+asyncio_mode = "auto"
+# les deux paquets ont des fichiers de test de même nom
+addopts = "--import-mode=importlib"
+pythonpath = ["packages/noxa/tests", "packages/noxa/tests/live", "packages/luce/tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

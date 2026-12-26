@@ -11,7 +11,7 @@ taille de l'ordre). Ce module mesure ce qu'ils changent.
 - `capacity_curve(...)` : la même stratégie rejouée à plusieurs capitaux.
 
 Le volume est celui des barres du panel, dans l'unité de la source (quantité d'actif
-de base pour les sources crypto de `data_manager`). C'est le volume de la place dont
+de base pour les sources crypto de `luce`). C'est le volume de la place dont
 viennent les barres, pas celui du marché entier.
 """
 

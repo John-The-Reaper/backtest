@@ -1,7 +1,8 @@
 from datetime import UTC, datetime
 
 import pytest
-from data_manager.calendar_consensus import parse_week
+
+from luce.calendar_consensus import parse_week
 
 
 def test_weekly_consensus_preserves_units_zero_and_timezone():

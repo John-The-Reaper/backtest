@@ -17,7 +17,7 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 
-from .cache import FeatherCache, OHLCV_COLS
+from .cache import OHLCV_COLS, FeatherCache
 from .providers.base import Provider
 from .timeutils import parse_duration, timeframe_ms, to_ms
 

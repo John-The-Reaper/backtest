@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-from data_manager.news.sec import SecFilingsClient
-from data_manager.news.yahoo import _normalize_yahoo_article
+from luce.news.sec import SecFilingsClient
+from luce.news.yahoo import _normalize_yahoo_article
 
 
 def test_yahoo_nested_news_is_normalized() -> None:

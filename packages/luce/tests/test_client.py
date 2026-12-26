@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
-from data_manager.ibkr import IBKRDataClient, IBKRSettings, OptionChainSelection
+from luce.ibkr import IBKRDataClient, IBKRSettings, OptionChainSelection
 
 
 class FakeIB:

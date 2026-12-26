@@ -2,7 +2,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from data_manager.quote_comparison import (
+
+from luce.quote_comparison import (
     BidAskQuote,
     coinbase_quote,
     compare_quotes,

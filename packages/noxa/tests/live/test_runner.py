@@ -7,10 +7,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest
-from backtest_lib.live import LiveRunner, PaperBroker
-from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
+from noxa import BacktestConfig, MarketData, run_backtest
+from noxa.live import LiveRunner, PaperBroker
+from noxa.strategies import CrossSectionalMomentum, ZScoreReversion
 
 
 def replay(data: MarketData, strategy, config: BacktestConfig, cash: float):

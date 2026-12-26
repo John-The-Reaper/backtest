@@ -10,12 +10,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, kernel, metrics, run_backtest, run_sweep
-from backtest_lib.research.stats import zscore
-from backtest_lib.simulation.engine import _target_matrix, simulate, simulate_returns
-from backtest_lib.strategies import REGISTRY, ZScoreReversion
-from backtest_lib.strategy import Signals, Strategy, Weights
+from noxa import BacktestConfig, MarketData, kernel, metrics, run_backtest, run_sweep
+from noxa.research.stats import zscore
+from noxa.simulation.engine import _target_matrix, simulate, simulate_returns
+from noxa.strategies import REGISTRY, ZScoreReversion
+from noxa.strategy import Signals, Strategy, Weights
 
 STRATEGY_KWARGS = {
     "PairsSpread": {"pairs": (("A1/USD", "A2/USD"),), "hedge_window": 100},

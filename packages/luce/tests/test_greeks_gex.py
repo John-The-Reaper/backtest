@@ -1,7 +1,8 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from data_manager.ibkr.models import (
+
+from luce.ibkr.models import (
     Instrument,
     OptionChainSnapshot,
     OptionContract,
@@ -9,8 +10,8 @@ from data_manager.ibkr.models import (
     OptionSnapshot,
     UnderlyingQuote,
 )
-from data_manager.options import calculate_gex, fill_missing_greeks
-from data_manager.options.greeks import black_scholes, implied_volatility
+from luce.options import calculate_gex, fill_missing_greeks
+from luce.options.greeks import black_scholes, implied_volatility
 
 
 def test_black_scholes_reference_values() -> None:

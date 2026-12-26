@@ -4,9 +4,10 @@ import json
 from collections import deque
 
 import pytest
-from data_manager.options.crypto import CryptoOptionsError
-from data_manager.options.crypto_stream import DeribitOptionsStream
 from test_crypto_options import client, metadata, ticker
+
+from luce.options.crypto import CryptoOptionsError
+from luce.options.crypto_stream import DeribitOptionsStream
 
 
 class Socket:

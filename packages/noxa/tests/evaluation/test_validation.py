@@ -12,9 +12,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, metrics, run_backtest, run_sweep
-from backtest_lib.evaluation.validation import (
+from noxa import BacktestConfig, MarketData, metrics, run_backtest, run_sweep
+from noxa.evaluation.validation import (
     bootstrap_backtest,
     bootstrap_metrics,
     combinatorial_purged_splits,
@@ -26,8 +25,8 @@ from backtest_lib.evaluation.validation import (
     reality_check,
     stationary_bootstrap_indices,
 )
-from backtest_lib.strategies import ZScoreReversion
-from backtest_lib.threads import serial_kernels
+from noxa.strategies import ZScoreReversion
+from noxa.threads import serial_kernels
 
 GRID = {"window": [8, 16, 32], "entry": [1.0, 2.0]}
 CONFIG = BacktestConfig(fees=0.0005, slippage=0.0002)

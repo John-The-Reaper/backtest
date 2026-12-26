@@ -5,10 +5,11 @@ import os
 
 import pandas as pd
 import pytest
-from data_manager import DataManager
-from data_manager.cache import FeatherCache
-from data_manager.providers.base import Provider
-from data_manager.timeutils import timeframe_ms
+
+from luce import DataManager
+from luce.cache import FeatherCache
+from luce.providers.base import Provider
+from luce.timeutils import timeframe_ms
 
 HOUR = 3_600_000
 T0 = 1_800_000_000_000 - 1_800_000_000_000 % HOUR  # aligne sur l'heure

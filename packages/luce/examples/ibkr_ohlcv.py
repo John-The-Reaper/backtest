@@ -1,4 +1,4 @@
-from data_manager import DataManager, IBKRProvider
+from luce import DataManager, IBKRProvider
 
 provider = IBKRProvider(port=4002)
 dm = DataManager(provider)

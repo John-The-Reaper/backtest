@@ -1,4 +1,4 @@
-"""`python -m backtest_lib` équivaut à la commande `backtest`."""
+"""`python -m noxa` équivaut à la commande `noxa`."""
 
 import sys
 

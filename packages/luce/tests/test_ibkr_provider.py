@@ -6,9 +6,10 @@ import pytest
 
 pytest.importorskip("ib_async")
 
-from data_manager.providers import ibkr_provider as mod
-from data_manager.providers.ibkr_provider import IBKRDataError, IBKRProvider
 from ib_async import BarData, Forex
+
+from luce.providers import ibkr_provider as mod
+from luce.providers.ibkr_provider import IBKRDataError, IBKRProvider
 
 H = 3_600_000
 D = 24 * H

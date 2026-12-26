@@ -15,8 +15,7 @@ import inspect
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import indicators as ind
+from noxa import indicators as ind
 
 N_BARS = 500
 LATE = 60

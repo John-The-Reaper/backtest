@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
-from data_manager import DataManager
+
+from luce import DataManager
 
 pytest.importorskip("ccxt")
-from data_manager.providers.ccxt_provider import CCXTProvider
+from luce.providers.ccxt_provider import CCXTProvider
 
 
 class FakeExchange:

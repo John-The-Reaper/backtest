@@ -11,9 +11,9 @@ import math
 from decimal import Decimal
 from pathlib import Path
 
-from data_manager import EToroProvider
-from data_manager.coinbase import CoinbaseMarketDataClient
-from data_manager.quote_comparison import number, sample_quotes
+from luce import EToroProvider
+from luce.coinbase import CoinbaseMarketDataClient
+from luce.quote_comparison import number, sample_quotes
 
 
 def nonnegative(value: str) -> Decimal:

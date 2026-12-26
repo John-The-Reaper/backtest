@@ -182,7 +182,7 @@ class Strategy(ABC):
     """Base des stratégies : une dataclass dont les champs sont les paramètres.
 
     `thread_safe` : un balayage lance `generate` dans plusieurs threads à la fois. C'est
-    sans risque avec pandas, numpy et `backtest_lib.indicators`. Une stratégie qui appelle
+    sans risque avec pandas, numpy et `noxa.indicators`. Une stratégie qui appelle
     ses propres noyaux numba `parallel=True` doit mettre `thread_safe = False` : numba
     arrête le processus quand deux threads entrent ensemble dans un tel noyau.
     """

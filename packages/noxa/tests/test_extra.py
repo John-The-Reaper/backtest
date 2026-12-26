@@ -8,8 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, Signals, Strategy, run_backtest
+from noxa import BacktestConfig, MarketData, Signals, Strategy, run_backtest
 
 
 def rows(*entries: tuple[str, str, float]) -> pd.DataFrame:

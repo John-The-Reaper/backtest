@@ -22,7 +22,7 @@ décale jamais ses sorties, c'est le moteur qui applique le délai d'exécution.
 
 ```python
 from dataclasses import dataclass
-from backtest_lib import MarketData, Signals, Strategy, indicators as ind
+from noxa import MarketData, Signals, Strategy, indicators as ind
 
 @dataclass(frozen=True)
 class Breakout(Strategy):
@@ -43,15 +43,15 @@ class Breakout(Strategy):
 
 ## Construction de portefeuille
 
-`src/backtest_lib/portfolio.py` sépare le signal du dimensionnement. `PortfolioStrategy`
+`packages/noxa/src/noxa/portfolio.py` sépare le signal du dimensionnement. `PortfolioStrategy`
 enveloppe une stratégie à signaux ou à poids et applique, dans cet ordre : poids tenus
 de la base, pondération en inverse de la volatilité, neutralité (dollar ou bêta),
 ciblage de volatilité, lissage, plafonds (par actif, net, brut).
 
 ```python
-from backtest_lib import BacktestConfig, run_backtest, run_sweep
-from backtest_lib.portfolio import PortfolioStrategy
-from backtest_lib.strategies import CrossSectionalMomentum
+from noxa import BacktestConfig, run_backtest, run_sweep
+from noxa.portfolio import PortfolioStrategy
+from noxa.strategies import CrossSectionalMomentum
 
 strategy = PortfolioStrategy(
     CrossSectionalMomentum(lookback=48, top=0.25),
@@ -86,7 +86,7 @@ Les mêmes briques existent en fonctions sur des matrices de poids, toutes causa
 
 ## Indicateurs
 
-`backtest_lib.indicators` fournit 76 indicateurs compilés. Chacun prend des `Series`
+`noxa.indicators` fournit 76 indicateurs compilés. Chacun prend des `Series`
 ou des `DataFrame` (lignes = barres, colonnes = symboles) et renvoie le même format ;
 les indicateurs à plusieurs sorties renvoient un tuple nommé (`bollinger(...).upper`).
 
@@ -101,7 +101,7 @@ les indicateurs à plusieurs sorties renvoient un tuple nommé (`bollinger(...).
 | Coupe transversale | `cs_rank`, `cs_zscore`, `cs_demean`, `cs_scale`, `cs_winsorize` |
 | Signaux | `crossover`, `crossunder`, `bars_since` |
 
-Conventions, vérifiées par `tests/test_indicators.py` sur tout le registre
+Conventions, vérifiées par `packages/noxa/tests/test_indicators.py` sur tout le registre
 `indicators.INDICATORS` :
 
 - **causalité** : la valeur à la ligne `t` n'utilise que les barres jusqu'à `t`, et
@@ -119,8 +119,8 @@ Conventions, vérifiées par `tests/test_indicators.py` sur tout le registre
 ## Recherche de paires
 
 ```python
-from backtest_lib.research import PairScanConfig, scan_pairs
-from backtest_lib.strategies import PairsSpread
+from noxa.research import PairScanConfig, scan_pairs
+from noxa.strategies import PairsSpread
 
 scan = scan_pairs(data.close, PairScanConfig(train_frac=0.6, min_abs_corr=0.5))
 top = scan[scan.eligible].head(5)                       # sélection sur l'entraînement seul
@@ -130,6 +130,6 @@ result = run_backtest(test, strategy, BacktestConfig(portfolio="shared"))
 ```
 
 `scan_pairs` teste la cointégration (Engle-Granger sur log-prix), corrige les tests
-multiples et garde les paires exclues avec leur raison. `backtest_lib.research`
+multiples et garde les paires exclues avec leur raison. `noxa.research`
 expose aussi `half_life`, `hurst_exponent`, `variance_ratio`, `adf_pvalue`,
 `rolling_hedge_ratio` et `kalman_hedge_ratio`.

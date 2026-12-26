@@ -1,14 +1,14 @@
 """Fetch read-only eToro candles using credentials exported by your shell.
 
-Run from outside the old backtest/data_manager package:
-    cd /home/faucheur/code/data_manager
+Run from outside the old backtest/luce package:
+    cd /home/faucheur/code/luce
     uv run python examples/etoro_ohlcv.py AAPL --period 30d
 """
 
 import argparse
 
-from data_manager import DataManager, EToroProvider
-from data_manager.providers.etoro_provider import EToroDataError
+from luce import DataManager, EToroProvider
+from luce.providers.etoro_provider import EToroDataError
 
 
 def main() -> int:

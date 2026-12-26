@@ -1,4 +1,4 @@
-from data_manager.sec import SecFundamentalsClient
+from luce.sec import SecFundamentalsClient
 
 
 async def test_sec_company_facts_normalize_standalone_quarters() -> None:

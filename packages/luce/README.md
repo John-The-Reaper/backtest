@@ -1,20 +1,26 @@
-# data_manager
+# Luce
 
-Couche commune d'acquisition de données de marché du projet Market Intelligence.
-Paquet Python `market-data-manager` (import `data_manager`) : normalisation, cache,
-pacing et couverture. Les stratégies, simulations et analyses vivent dans `../backtest`.
+Récupérer des données de marché sous une forme unique : normalisation, cache, respect des
+quotas et couverture. Luce s'utilise seul ; [Noxa](../../README.md) s'en sert pour ses backtests.
 
 - [Installation et vérification](#installation-et-vérification)
 - [OHLCV](#ohlcv) — API commune, providers : Massive, Dukascopy, eToro, Coinbase
 - [Options](#options) — IBKR, Alpaca, Yahoo, Cboe, crypto Deribit (REST, WebSocket, microstructure)
 - [SEC EDGAR](#sec-edgar)
 - [News et autres sources](#news-et-autres-sources)
-- [Workflow local avec backtest et Codex](#workflow-local-avec-backtest-et-codex)
 
 ## Installation et vérification
 
+Depuis la racine du dépôt, avec tous les providers :
+
 ```bash
-uv sync --extra ibkr --extra dev
+uv sync --locked
+```
+
+Dans un autre projet, avec les seuls extras utiles :
+
+```bash
+uv add "luce[ibkr] @ git+https://github.com/John-The-Reaper/noxa#subdirectory=packages/luce"
 ```
 
 Les providers sont chargés à la demande : chaque intégration optionnelle a son extra.
@@ -36,8 +42,7 @@ aucun extra (HTTP standard).
 Vérification :
 
 ```bash
-uv run python -c "import data_manager; print(data_manager.__file__)"  # doit pointer ici
-uv run --extra dev --extra all --extra crypto-options pytest -q       # suite offline complète
+uv run --locked pytest -q packages/luce/tests
 ```
 
 Sans les extras, les tests des providers correspondants échouent à la collecte
@@ -76,14 +81,13 @@ Règles du cache OHLCV :
   comportement : pas de filtre de barre non close, pas de détection de trous.
 
 ```python
-from data_manager import DataManager, YFinanceProvider
+from luce import DataManager, YFinanceProvider
 
 manager = DataManager(YFinanceProvider())
 bars = manager.get("NVDA", "1d", "1an")
 ```
 
-Les corrections de CCXT auto présentes dans l'ancienne copie backtest ont été
-reportées ici : un exchange déjà compatible est réutilisé, et la source est
+Avec CCXT auto, un exchange déjà compatible est réutilisé, et la source est
 résolue pour chaque symbole avant toute lecture/écriture de cache. Les tests
 offline vérifient le choix d'exchange et l'isolation des caches multi-symboles.
 
@@ -100,7 +104,7 @@ offline vérifient le choix d'exchange et l'isolation des caches multi-symboles.
 ### Massive — actions US, historique explicite
 
 ```python
-from data_manager import MassiveProvider
+from luce import MassiveProvider
 provider = MassiveProvider(adjusted=False)  # MASSIVE_API_KEY dans l'environnement
 bars = provider.fetch("AAPL", "15m", 1792108800000, 1792195199999)
 ```
@@ -119,12 +123,12 @@ L'accès historique n'établit pas un droit au temps réel. Le plan Basic annonc
 Références : https://massive.com/docs/rest/stocks/aggregates/custom-bars et
 https://massive.com/pricing?product=stocks.
 
-Test hors réseau : `uv run --extra dev pytest -q tests/test_massive_provider.py`.
+Test hors réseau : `uv run --locked pytest -q packages/luce/tests/test_massive_provider.py`.
 
 ### Dukascopy — FX, métaux, CFD d'indices (BID)
 
 ```python
-from data_manager import DukascopyProvider
+from luce import DukascopyProvider
 
 provider = DukascopyProvider()
 bars = provider.fetch("EURUSD", "5m", start_ms, end_ms)  # 1m agrégé en 5m
@@ -146,7 +150,7 @@ Les prix sont publiés en entiers : le diviseur par symbole est dans la table
 vérifié le niveau de prix. Les diviseurs fournis ont été contrôlés le 2026-11-15
 contre les niveaux de marché du 2024-03-06. Pacing 0,4 s entre requêtes.
 
-Test hors réseau : `uv run --extra dev pytest -q tests/test_dukascopy_provider.py`.
+Test hors réseau : `uv run --locked pytest -q packages/luce/tests/test_dukascopy_provider.py`.
 
 ### eToro
 
@@ -168,14 +172,13 @@ Les variables doivent être exportées dans le shell qui lance Python ; le provi
 ne charge pas automatiquement `.zshrc` ni `.env`.
 
 ```python
-from data_manager import DataManager, EToroProvider
+from luce import DataManager, EToroProvider
 
 manager = DataManager(EToroProvider(side="bid"))
 bars = manager.get("AAPL", "1d", "30d")
 ```
 
-Pour utiliser l'environnement Python du projet et éviter l'ancienne copie du
-paquet dans `backtest`, depuis `/home/faucheur/code/data_manager` :
+Depuis `packages/luce` :
 
 ```bash
 uv run python examples/etoro_ohlcv.py AAPL --period 30d
@@ -296,7 +299,7 @@ API. Le port par défaut est `4002` (paper) et peut être modifié avec
 `IBKR_PORT`.
 
 ```bash
-uv run data-manager-ibkr NVDA \
+uv run luce-ibkr NVDA \
   --market-data-type delayed \
   --yfinance-fallback \
   --calculate-greeks \
@@ -341,7 +344,7 @@ sont marqués `calculated` et ne remplacent jamais une valeur fournisseur.
 
 ### Complément options Alpaca
 
-`data_manager.options.AlpacaOptionsProvider` interroge la chaîne d'options
+`luce.options.AlpacaOptionsProvider` interroge la chaîne d'options
 `feed=indicative` et les contrats Alpaca (paper puis live selon la clé), avec
 pagination et sélection exacte des échéances, strikes et racines OCC.
 `fill_missing_from_alpaca()` ne comble que l'IV et l'open interest laissés vides
@@ -367,7 +370,7 @@ Ces métadonnées optionnelles n'ajoutent aucun appel fournisseur.
 API publique de production, sans clé ni nouvel extra :
 
 ```python
-from data_manager.options import DeribitOptionsClient
+from luce.options import DeribitOptionsClient
 
 client = DeribitOptionsClient()
 contracts = client.discover("BTC")  # métadonnées actives, inverse uniquement
@@ -393,7 +396,7 @@ Probe bornée BTC/ETH (C/P proches ATM, deux tours, 12 appels maximum) :
 ```sh
 uv run python examples/crypto_options_poc.py             # plan sans réseau
 uv run python examples/crypto_options_poc.py --execute   # JSON sur stdout
-uv run --extra dev pytest -q tests/test_crypto_options.py  # offline
+uv run --locked pytest -q packages/luce/tests/test_crypto_options.py  # offline
 ```
 
 #### Flux WebSocket (M5b)
@@ -401,7 +404,7 @@ uv run --extra dev pytest -q tests/test_crypto_options.py  # offline
 Extra `crypto-options` (websockets 12–13, déjà présent avec Coinbase) :
 
 ```python
-from data_manager.options import DeribitOptionsClient, DeribitOptionsStream
+from luce.options import DeribitOptionsClient, DeribitOptionsStream
 import asyncio
 
 async def observe():
@@ -450,15 +453,15 @@ au plus 10 requêtes/s.
   dérivées (options, RSU, collars) ne sont jamais des transactions de marché même
   codées P ou S : n'agréger que `table_kind == "non_derivative"`. `fetch_insider_transactions`
   reste la vue historique (Form 4 non dérivés). Pacing process-wide à 8 requêtes/s.
-- `data_manager.sec.edgar_feed.EdgarFeedClient` : flux de marché entier (index
+- `luce.sec.edgar_feed.EdgarFeedClient` : flux de marché entier (index
   quotidien `form.AAAAMMJJ.idx` et liste Atom en direct) des dépôts d'initiés, à
-  rapprocher des émetteurs via `fetch_entries`. Non exporté par `data_manager.sec`.
+  rapprocher des émetteurs via `fetch_entries`. Non exporté par `luce.sec`.
 - `SecFilingsClient` : index des dépôts d'une société avec l'**heure d'acceptation**
   exacte en UTC.
 
 ```python
 from datetime import date
-from data_manager.sec import SecFilingsClient
+from luce.sec import SecFilingsClient
 
 client = SecFilingsClient(user_agent="MonProjet moi@exemple.fr")
 rows = client.filings("JPM", forms={"8-K"}, since=date(2018, 1, 1))
@@ -470,11 +473,11 @@ Source : `data.sec.gov/submissions` et ses fichiers de pagination (`filings.file
 correspondant. Une réponse inattendue lève `SecFilingsError`. Le User-Agent par
 défaut est un exemple : le remplacer.
 
-Test hors réseau : `uv run --extra dev pytest -q tests/test_sec_filings.py`.
+Test hors réseau : `uv run --locked pytest -q packages/luce/tests/test_sec_filings.py`.
 
 ## News et autres sources
 
-- **News Alpaca** : `data_manager.alpaca.AlpacaMarketDataClient.fetch_news()` récupère
+- **News Alpaca** : `luce.alpaca.AlpacaMarketDataClient.fetch_news()` récupère
   les articles actions et crypto, suit la pagination et retourne des `NewsArticle`
   immuables avec identifiant, source, timestamps et symboles normalisés. Nécessite
   `APCA_API_KEY_ID` et `APCA_API_SECRET_KEY`.
@@ -499,7 +502,7 @@ constructeur ; elle n'est pas lue dans l'environnement.
 ### Historique de funding
 
 ```python
-from data_manager.derivatives import CCXTFundingProvider, FundingManager
+from luce.derivatives import CCXTFundingProvider, FundingManager
 
 funding = FundingManager(CCXTFundingProvider("binance"), data_dir="data")
 btc = funding.get("BTC/USDT", "2022-03-28", "2024-12-31")   # ou funding.get("BTC/USDT", "3mois")
@@ -527,7 +530,7 @@ courtes (taux négatif : l'inverse). `BTC/USDT` désigne le perpétuel linéaire
 
 ```python
 import asyncio
-from data_manager.onchain import OnchainClient, dated_rows
+from luce.onchain import OnchainClient, dated_rows
 
 rows = dated_rows(asyncio.run(OnchainClient().coinmetrics("btc")))
 rows["btc.CapMVRVCur"]   # timestamp, available_at, value
@@ -540,21 +543,3 @@ retélécharge tout l'historique, tel que la source le publie aujourd'hui.
 Vérifié en réseau le 2026-12-24 : BTC depuis 2010 et ETH depuis 2015 pour le MVRV, stablecoins
 et TVL depuis 2017, flux ETF depuis le 2024-01-11. Fear & Greed n'a pas répondu ce jour-là
 depuis cette machine. CoinMetrics refuse SOL sans abonnement (403).
-
-## Workflow local avec backtest et Codex
-
-Ce dépôt est la source unique du paquet `market-data-manager`. Le projet voisin
-`backtest` le référence en editable dans son `pyproject.toml` ; son ancienne copie
-est archivée dans `backtest/legacy/` et ne doit pas être importée.
-
-Vérifier que le chemin affiché par la commande d'installation pointe dans ce dépôt
-et ajouter les extras des providers utilisés. `AGENTS.md` contient les conventions
-du projet. Le skill à jour est dans `.agents/skills/data-manager/SKILL.md`,
-également exposé au projet backtest et à l'ancien chemin
-`.claude/skills/data-manager/SKILL.md` par des liens symboliques, pour conserver
-une seule version des instructions.
-
-```bash
-# Régressions CCXT sans accès réseau :
-uv run --extra dev --extra ccxt pytest -q tests/test_ccxt_provider.py
-```

@@ -7,7 +7,7 @@ porte ses hypothèses et l'empreinte de ses données, et n'est jamais réécrit.
 
 ## Fichier d'expérience
 
-Modèle complet : [`experiments/zscore_lead_spread_crypto.toml`](../experiments/zscore_lead_spread_crypto.toml).
+Modèle complet : [`packages/noxa/experiments/zscore_lead_spread_crypto.toml`](../packages/noxa/experiments/zscore_lead_spread_crypto.toml).
 Une section ou une clé inconnue est refusée à la lecture.
 
 | Section | Clés | Règle |
@@ -17,8 +17,8 @@ Une section ou une clé inconnue est refusée à la lecture.
 | `[data]` | `start`, `end` | Dates UTC, obligatoires sauf avec `files`. Avec ou sans guillemets. |
 | `[data]` | `exchange`, `data_dir`, `max_workers`, `adjusted`, `funding` | `exchange` pour ccxt ; `data_dir` vaut `data` par défaut ; `adjusted` pour yfinance ; `funding = true` demande ccxt et un `exchange`. |
 | `[data.files]` | `"SYMBOLE" = "chemin"` | Avec `provider = "files"` : un fichier Feather, Parquet ou CSV par symbole, lu sans réseau. |
-| `[strategy]` | `name` | Une stratégie de `backtest strategies`. |
-| `[strategy.params]` | paramètres de la stratégie | Ceux affichés par `backtest strategies`. |
+| `[strategy]` | `name` | Une stratégie de `noxa strategies`. |
+| `[strategy.params]` | paramètres de la stratégie | Ceux affichés par `noxa strategies`. |
 | `[strategy.base]` | `name`, `[strategy.base.params]` | Stratégie de base d'une enveloppe `PortfolioStrategy`. |
 | `[backtest]` | `init_cash`, `fees`, `slippage`, `execution` | Obligatoires : les coûts et l'exécution ne sont jamais laissés par défaut. |
 | `[backtest]` | autres champs de `BacktestConfig` | Voir [simulation.md](simulation.md). |
@@ -33,10 +33,10 @@ commande est lancée : lancer `backtest` depuis la racine du dépôt.
 
 | Commande | Effet |
 |---|---|
-| `uv run --locked backtest strategies` | Liste les stratégies et leurs paramètres. |
-| `uv run --locked backtest coverage <expérience.toml>` | Charge les données et affiche leur couverture, sans simuler. |
-| `uv run --locked backtest run <expérience.toml>` | Simule, puis balaie et valide si le fichier le demande, et enregistre le run. |
-| `uv run --locked backtest run <expérience.toml> --no-tearsheet` | Même chose, sans les graphiques. |
+| `uv run --locked noxa strategies` | Liste les stratégies et leurs paramètres. |
+| `uv run --locked noxa coverage <expérience.toml>` | Charge les données et affiche leur couverture, sans simuler. |
+| `uv run --locked noxa run <expérience.toml>` | Simule, puis balaie et valide si le fichier le demande, et enregistre le run. |
+| `uv run --locked noxa run <expérience.toml> --no-tearsheet` | Même chose, sans les graphiques. |
 
 ## Sorties d'un run
 
@@ -54,7 +54,7 @@ runs identiques lancés dans la même seconde reçoivent chacun leur dossier (su
 
 Un run s'écrit dans `<dossier>.partial` et ne prend son nom qu'une fois tous ses
 fichiers écrits, balayage et walk-forward compris : un dossier sans ce suffixe est
-complet, et un `.partial` qui traîne vient d'un processus interrompu. `backtest run`
+complet, et un `.partial` qui traîne vient d'un processus interrompu. `noxa run`
 calcule tout avant d'écrire : si le balayage ou le walk-forward échoue, aucun dossier
 ne reste. Une grille vide, ou `[walk_forward]` sans `[sweep.grid]`, est refusée à la
 lecture du fichier. Le nom d'une expérience ne garde que lettres, chiffres, `.`, `-`

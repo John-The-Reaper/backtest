@@ -6,9 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import MarketData
-from backtest_lib.data import normalize_bars, read_ohlcv_file, timeframe_to_freq
+from noxa import MarketData
+from noxa.data import normalize_bars, read_ohlcv_file, timeframe_to_freq
 
 
 def test_alignment_keeps_missing_bars_as_nan(frames):

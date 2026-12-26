@@ -6,10 +6,9 @@ import json
 
 import pytest
 import requests
-
-from broker.brokers.saxo_broker import SaxoBroker
-from broker.exceptions import BrokerConnectionError, BrokerError, InvalidOrder, SymbolNotFound
-from broker.models import OrderSide, OrderStatus
+from noxa.broker.brokers.saxo_broker import SaxoBroker
+from noxa.broker.exceptions import BrokerConnectionError, BrokerError, InvalidOrder, SymbolNotFound
+from noxa.broker.models import OrderSide, OrderStatus
 
 TESLA = {"Identifier": 111, "Symbol": "TSLA:xnas"}
 ATT = {"Identifier": 222, "Symbol": "T:xnys"}

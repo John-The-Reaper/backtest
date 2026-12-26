@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import ccxt
 import pytest
-
-from broker.brokers.binance_broker import BinanceBroker
-from broker.exceptions import (
+from noxa.broker.brokers.binance_broker import BinanceBroker
+from noxa.broker.exceptions import (
     AuthError,
     BrokerConnectionError,
     BrokerError,
@@ -16,7 +15,7 @@ from broker.exceptions import (
     RateLimited,
     SymbolNotFound,
 )
-from broker.models import OrderSide, OrderStatus, OrderType
+from noxa.broker.models import OrderSide, OrderStatus, OrderType
 
 SYMBOL = "BTC/USDT"
 RAW = {

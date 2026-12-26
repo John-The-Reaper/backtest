@@ -12,12 +12,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
+from noxa import BacktestConfig, MarketData, run_backtest
+from noxa import order_engine as oe
+from noxa.strategies import CrossSectionalMomentum, ZScoreReversion
+from noxa.strategy import OrderRule, Orders, OrderSlots, Strategy, Weights
 from numba import njit
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest
-from backtest_lib import order_engine as oe
-from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
-from backtest_lib.strategy import OrderRule, Orders, OrderSlots, Strategy, Weights
 
 FREE = {"init_cash": 1000.0, "fees": 0.0, "slippage": 0.0, "benchmark": None}
 
@@ -607,7 +606,7 @@ def flip_every_bar(i, col, position, cash, equity, entry, held, open_, high, low
 
 def test_more_orders_than_the_first_capacity_are_all_recorded(monkeypatch):
     """Une règle compilée n'annonce pas ses ordres : le tampon déborde, la simulation repart."""
-    from backtest_lib import engine
+    from noxa import engine
 
     @dataclass(frozen=True)
     class Flip(Strategy):

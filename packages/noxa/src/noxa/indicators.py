@@ -802,7 +802,7 @@ def rolling_std(x: Frame, window: int, ddof: int = 1) -> Frame:
 def zscore(x: Frame, window: int) -> Frame:
     """Z-score glissant (x - moyenne) / écart-type (ddof=0) ; écart-type nul -> NaN.
 
-    Enveloppe de `backtest_lib.research.stats.zscore` (noyau `kernel.rolling_zscore`).
+    Enveloppe de `noxa.research.stats.zscore` (noyau `kernel.rolling_zscore`).
     """
     from .research.stats import zscore as _zscore
 

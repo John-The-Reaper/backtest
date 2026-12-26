@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-from data_manager.ownership import (
+from luce.ownership import (
     Form144Notice,
     InsiderFiling,
     InsiderHolding,

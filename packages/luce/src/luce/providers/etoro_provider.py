@@ -320,7 +320,7 @@ class EToroProvider(Provider):
                 "x-user-key": self._user_key,
                 "x-request-id": str(uuid4()),
                 "Accept": "application/json",
-                "User-Agent": "market-data-manager/0.1.0",
+                "User-Agent": "luce/0.1.0",
             }
             try:
                 if self._transport is not None:

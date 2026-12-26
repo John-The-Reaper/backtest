@@ -1,6 +1,6 @@
 """Stratégies vectorisées fournies avec la bibliothèque.
 
-`PortfolioStrategy` (module `backtest_lib.portfolio`) est une enveloppe : elle prend une
+`PortfolioStrategy` (module `noxa.portfolio`) est une enveloppe : elle prend une
 stratégie de base du registre et lui applique une construction de portefeuille.
 """
 

@@ -1,9 +1,10 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from data_manager.ibkr.models import MarketDataType, OptionRight
-from data_manager.options import standalone_yfinance_chain
-from data_manager.options.models import DataSource, ExternalOptionChainSnapshot, ExternalOptionQuote
+
+from luce.ibkr.models import MarketDataType, OptionRight
+from luce.options import standalone_yfinance_chain
+from luce.options.models import DataSource, ExternalOptionChainSnapshot, ExternalOptionQuote
 
 
 def _quote(strike: float, right: OptionRight, *, root: str = "APP") -> ExternalOptionQuote:

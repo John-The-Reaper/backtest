@@ -1,5 +1,5 @@
 # Retour à la moyenne du spread log(alt / BTC) sur un univers crypto spot.
-# Lancer : uv run --locked backtest run experiments/zscore_lead_spread_crypto.toml
+# Lancer : uv run --locked noxa run packages/noxa/experiments/zscore_lead_spread_crypto.toml
 # Ce fichier télécharge les données manquantes via ccxt (réseau requis).
 
 name = "zscore_lead_spread_crypto"

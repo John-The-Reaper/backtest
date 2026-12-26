@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from data_manager.sec import SecOwnershipClient, parse_form144, parse_ownership_document
+from luce.sec import SecOwnershipClient, parse_form144, parse_ownership_document
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sec"
 APPLE = 320193

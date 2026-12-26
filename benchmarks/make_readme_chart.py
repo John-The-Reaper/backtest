@@ -3,7 +3,7 @@
     uv run --locked --group research python benchmarks/make_readme_chart.py benchmarks/results docs/img/benchmark_echelle.png
 
 Un run complet (indicateurs, simulation, métriques) selon la longueur du panel, pour
-backtest_lib, manifoldbt et vectorbt. Tout point vient des deux fichiers JSON.
+noxa, manifoldbt et vectorbt. Tout point vient des deux fichiers JSON.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def build(results: Path, out: Path) -> None:
     series = [
         ("vectorbt", VBT, [r["vectorbt"]["chaud_ms"] for r in rows]),
         ("manifoldbt", MBT, [other[n] for n in x]),
-        ("backtest_lib", LIB, [r["backtest_lib"]["chaud_ms"] for r in rows]),
+        ("noxa", LIB, [r["noxa"]["chaud_ms"] for r in rows]),
     ]
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10})
@@ -61,7 +61,7 @@ def build(results: Path, out: Path) -> None:
             clip_on=False,
             zorder=3,
         )
-        weight = "bold" if name == "backtest_lib" else "normal"
+        weight = "bold" if name == "noxa" else "normal"
         ax.annotate(
             f"{name}  {duration(round(y[-1], -2 if y[-1] >= 1000 else 0 if y[-1] >= 100 else 1))}",
             (x[-1], y[-1]),

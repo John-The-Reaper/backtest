@@ -136,7 +136,7 @@
  "complet": [
   {
    "mode": "signaux long",
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 20.783166997716762,
     "chaud_ms": 6.566916003066581,
     "rendement_total": -0.7765839526274865,
@@ -154,7 +154,7 @@
   },
   {
    "mode": "signaux long/short",
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 13.700208997761365,
     "chaud_ms": 7.370874998741783,
     "rendement_total": -0.8469178431859308,
@@ -172,7 +172,7 @@
   },
   {
    "mode": "signaux long/short avec stops",
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 8.951000003435183,
     "chaud_ms": 8.87233299727086,
     "rendement_total": -0.5633150505328622,
@@ -190,7 +190,7 @@
   },
   {
    "mode": "poids en coupe à chaque barre",
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 66.36616700416198,
     "chaud_ms": 60.971666003752034,
     "rendement_total": 0.10331328205854318,
@@ -211,7 +211,7 @@
   {
    "symboles": 36,
    "barres": 2000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 2.7344999980414286,
     "chaud_ms": 2.1611664997180924,
     "rendement_total": -0.11437932020806951,
@@ -230,7 +230,7 @@
   {
    "symboles": 36,
    "barres": 8000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 4.371250004624017,
     "chaud_ms": 3.3648534990788903,
     "rendement_total": -0.4144935148043294,
@@ -249,7 +249,7 @@
   {
    "symboles": 36,
    "barres": 24000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 7.8980420003063045,
     "chaud_ms": 6.391145503584994,
     "rendement_total": -0.7765839526274865,
@@ -268,7 +268,7 @@
   {
    "symboles": 36,
    "barres": 80000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 23.592749996169005,
     "chaud_ms": 16.198125002119923,
     "rendement_total": -0.9926716991876449,
@@ -287,7 +287,7 @@
   {
    "symboles": 36,
    "barres": 240000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 70.77662499796133,
     "chaud_ms": 44.07454149986734,
     "rendement_total": -0.999999678527196,
@@ -306,7 +306,7 @@
   {
    "symboles": 5,
    "barres": 8000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 2.631292001751717,
     "chaud_ms": 2.223625502665527,
     "rendement_total": -0.4432930665813585,
@@ -325,7 +325,7 @@
   {
    "symboles": 150,
    "barres": 8000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 9.876667005300988,
     "chaud_ms": 8.061104497755878,
     "rendement_total": -0.40853101837995065,
@@ -344,7 +344,7 @@
   {
    "symboles": 400,
    "barres": 8000,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 27.663665998261422,
     "chaud_ms": 18.444375000399305,
     "rendement_total": -0.3937010949165044,
@@ -364,7 +364,7 @@
  "balayage": [
   {
    "combinaisons": 12,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 24.16145800088998,
     "chaud_ms": 10.08216699847253
    },
@@ -379,7 +379,7 @@
   },
   {
    "combinaisons": 48,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 30.611125002906192,
     "chaud_ms": 29.12691700475989
    },
@@ -394,7 +394,7 @@
   },
   {
    "combinaisons": 192,
-   "backtest_lib": {
+   "noxa": {
     "froid_ms": 161.25779100548243,
     "chaud_ms": 103.01104200334521
    },
@@ -414,12 +414,12 @@
   "signaux": 8640000,
   "désaccords": 52,
   "conformes": {
-   "backtest_lib": 52,
+   "noxa": 52,
    "pandas": 0
   }
  },
  "démarrage": {
-  "backtest_lib": [
+  "noxa": [
    {
     "imports_s": 0.6664378643035889,
     "premier_run_s": 0.7425379753112793,

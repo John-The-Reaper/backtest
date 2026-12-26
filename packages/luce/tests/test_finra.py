@@ -2,7 +2,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from data_manager.finra import FinraShortVolumeClient, parse_short_volume_file
+
+from luce.finra import FinraShortVolumeClient, parse_short_volume_file
 
 SAMPLE = """Date|Symbol|ShortVolume|ShortExemptVolume|TotalVolume|Market
 20260831|NVDA|1234.500000|20|3000.750000|B,Q,N

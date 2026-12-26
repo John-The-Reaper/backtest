@@ -22,7 +22,7 @@ Elles sont portées par `BacktestConfig`, affichées par `result.assumptions()` 
 | `stop_model` | `orders` | `vectorbt` : convention du noyau rapide et de vectorbt, gardée pour comparer les deux moteurs. Niveau sur la clôture de la barre d'entrée, rien sur cette barre, stop exécuté sans glissement : optimiste. Comptes `independent` seulement. |
 | `delisting` | `close` | Un actif dont les cotations s'arrêtent avant la fin du panel est fermé à la première barre sans cotation, au dernier prix connu, avec glissement et frais taker ; plus aucun ordre n'y est servi et le capital est libéré. La fin n'est donc connue qu'en constatant l'absence de cotation. `hold` : la position reste ouverte, valorisée à son dernier prix indéfiniment (optimiste). Un tel panel passe par le moteur d'ordres. |
 | `delisting_loss` | 0 | Perte appliquée au dernier prix lors de cette fermeture (0,5 = moitié du prix perdue). |
-| `engine` | `native` | Noyau numba de `src/backtest_lib/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent, installé seulement avec les outils de développement (`uv sync --locked`, sans `--no-dev`). `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
+| `engine` | `native` | Noyau numba de `packages/noxa/src/noxa/simulation/kernel.py`. `vectorbt` : moteur de référence, mêmes résultats, plus lent, installé seulement avec les outils de développement (`uv sync --locked`, sans `--no-dev`). `orders` : moteur d'ordres général, pris d'office dès qu'une stratégie ou une hypothèse le demande. |
 | `benchmark` | `equal_weight` | Univers négocié équipondéré ; ou un symbole, ou `None`. Un actif compte de sa première à sa dernière clôture connue ; le mouvement à travers une barre manquante est compté à la barre de reprise, comme pour les positions. |
 
 Hypothèses propres au moteur d'ordres (en fixer une suffit à le sélectionner) :
@@ -53,7 +53,7 @@ matrice de taux par barre (positif : les longs paient les shorts), appliquée au
 notionnel signé de chaque position. L'historique réel se charge avec le panel :
 
 ```python
-from data_manager.derivatives import CCXTFundingProvider, FundingManager
+from luce.derivatives import CCXTFundingProvider, FundingManager
 
 funding = FundingManager(CCXTFundingProvider("binance"), data_dir="data")
 data = MarketData.from_manager(manager, symbols, "1h", "2022-03-28", "2024-12-31", funding=funding)
@@ -77,8 +77,8 @@ La stratégie la lit dans `data.extra[nom]`, une matrice barres × symboles comm
 
 ```python
 import asyncio
-from data_manager.etf import FarsideETFFlowClient, dated_flows
-from data_manager.onchain import OnchainClient, dated_rows
+from luce.etf import FarsideETFFlowClient, dated_flows
+from luce.onchain import OnchainClient, dated_rows
 
 client = OnchainClient()
 btc = dated_rows(asyncio.run(client.coinmetrics("btc")))
@@ -125,7 +125,7 @@ déclarent pas encore dans un fichier TOML.
 Le moteur par défaut est un noyau numba parallèle (une colonne par cœur) qui
 reproduit les règles de vectorbt : entrée avec tout le cash, sortie de toute la
 position, retournement sur signal opposé, poids cibles sur un compte à cash partagé
-avec les ventes avant les achats. `tests/simulation/test_kernel.py` vérifie que les ordres, le
+avec les ventes avant les achats. `packages/noxa/tests/simulation/test_kernel.py` vérifie que les ordres, le
 capital, les trades et les métriques sont ceux de vectorbt pour chaque stratégie du
 registre, avec ou sans cotations manquantes, stops compris. vectorbt n'est plus importé au
 démarrage ; `result.portfolio` le charge à la demande et rejoue la simulation pour
@@ -134,7 +134,7 @@ un audit.
 Les matrices sont rangées colonne par colonne en mémoire (ordre Fortran, celui de
 pandas) : chaque noyau parcourt un actif à la fois sur une plage contiguë. Chaque
 noyau parallèle existe aussi en variante série sans verrou de l'interpréteur
-(`src/backtest_lib/threads.py`), que les balayages utilisent pour répartir les
+(`packages/noxa/src/noxa/threads.py`), que les balayages utilisent pour répartir les
 combinaisons, et non plus les actifs, sur les cœurs.
 
 `result.orders`, `result.asset_value` et `result.sim` (tableaux numpy : positions,
@@ -164,7 +164,7 @@ une fonction recréée à chaque appel serait recompilée à chaque fois.
 ## Moteur d'ordres
 
 Le noyau rapide ne connaît que deux gestes : tout investir ou tout vendre sur un
-signal, et viser un poids. `src/backtest_lib/simulation/order_engine.py` simule des ordres explicites,
+signal, et viser un poids. `packages/noxa/src/noxa/simulation/order_engine.py` simule des ordres explicites,
 jusqu'à quatre ordres en attente par actif, un par emplacement (un nouvel ordre remplace
 celui de son emplacement) :
 
@@ -183,7 +183,7 @@ Une stratégie y accède de deux façons. `Orders` décrit les ordres par des ma
 comme des signaux :
 
 ```python
-from backtest_lib import Orders, indicators as ind
+from noxa import Orders, indicators as ind
 
 def generate(self, data):
     creux = data.close <= ind.rolling_min(data.close, 48)
@@ -198,7 +198,7 @@ def generate(self, data):
 groupes OCO. Entrée sur cassure des deux côtés, la première déclenchée annule l'autre :
 
 ```python
-from backtest_lib import Orders, OrderSlots, indicators as ind
+from noxa import Orders, OrderSlots, indicators as ind
 
 def generate(self, data):
     haut, bas = ind.rolling_max(data.high, 24), ind.rolling_min(data.low, 24)
@@ -215,7 +215,7 @@ l'emplacement donné par son argument `slot` (`oe.limit(1.0, 95.0, slot=0, oco=1
 
 ```python
 from numba import njit
-from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+from noxa import OrderRule, indicators as ind, order_engine as oe
 
 @njit
 def sortie_au_temps(i, col, position, cash, equity, entry, held, open_, high, low, close, z):
@@ -239,7 +239,7 @@ de gain, et 24 barres de pause après une perte :
 
 ```python
 from numba import njit
-from backtest_lib import OrderRule, indicators as ind, order_engine as oe
+from noxa import OrderRule, indicators as ind, order_engine as oe
 
 @njit
 def prudente(i, col, position, cash, equity, entry, held, open_, high, low, close,
@@ -284,7 +284,7 @@ dans `result.assumptions()` :
   pour retrouver ce comportement. Les hypothèses d'un run en compte partagé sur le
   noyau rapide le disent : `levier maximal : non plafonné`.
 
-`tests/simulation/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
+`packages/noxa/tests/simulation/test_order_engine.py` vérifie que ce moteur passe exactement les mêmes ordres
 que le noyau rapide (donc que vectorbt) sur les stratégies à signaux, et en compte
 partagé quand le levier ne rogne rien ; chaque règle a son scénario calculé à la main.
 
@@ -295,8 +295,8 @@ alors le même rendement à 1 000 ou à 100 millions de capital. Deux hypothèse
 le résultat dépendant de la taille ; en fixer une sélectionne le moteur d'ordres.
 
 ```python
-from backtest_lib import BacktestConfig, run_backtest
-from backtest_lib.evaluation.capacity import capacity_curve, participation
+from noxa import BacktestConfig, run_backtest
+from noxa.evaluation.capacity import capacity_curve, participation
 
 result = run_backtest(data, strategy, config)
 print(participation(result))   # part du volume des barres prise par les ordres, par actif

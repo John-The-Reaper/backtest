@@ -8,11 +8,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
-from numba import njit, prange
-
-from backtest_lib import BacktestConfig, indicators, kernel, run_backtest, run_sweep, threads
-from backtest_lib.evaluation.sweep import sweep_workers
-from backtest_lib.strategies import (
+from noxa import BacktestConfig, indicators, kernel, run_backtest, run_sweep, threads
+from noxa.evaluation.sweep import sweep_workers
+from noxa.strategies import (
     BollingerRocReversion,
     CrossSectionalMomentum,
     MovingAverageCross,
@@ -20,7 +18,8 @@ from backtest_lib.strategies import (
     PortfolioStrategy,
     ZScoreReversion,
 )
-from backtest_lib.strategy import Signals, Strategy
+from noxa.strategy import Signals, Strategy
+from numba import njit, prange
 
 
 def test_both_variants_of_a_kernel_agree(data):

@@ -1,4 +1,4 @@
-from data_manager.fmp import FMPClient
+from luce.fmp import FMPClient
 
 
 async def test_fmp_client_normalizes_earnings() -> None:

@@ -1,4 +1,4 @@
-"""Ligne de commande : `backtest run|coverage|strategies`."""
+"""Ligne de commande : `noxa run|coverage|strategies`."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ _HEADLINE = [
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="backtest", description="Simulations quantitatives")
+    parser = argparse.ArgumentParser(prog="noxa", description="Simulations quantitatives")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="exécute une expérience TOML et enregistre le run")
     run.add_argument("experiment")

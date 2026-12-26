@@ -5,8 +5,9 @@ from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 
 import pytest
-from data_manager.options.crypto import CryptoOptionsError, DeribitOptionsClient
 from pydantic import ValidationError
+
+from luce.options.crypto import CryptoOptionsError, DeribitOptionsClient
 
 NOW = datetime(2026, 10, 22, 10, tzinfo=UTC)
 EXPIRY = datetime(2026, 10, 23, 8, tzinfo=UTC)
@@ -53,7 +54,7 @@ def ticker():
 
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
-    monkeypatch.setattr("data_manager.options.crypto.time.sleep", lambda _: None)
+    monkeypatch.setattr("luce.options.crypto.time.sleep", lambda _: None)
 
 
 def client(rows=None, quote=None):
@@ -176,8 +177,8 @@ def test_http_429_no_retry():
 
 def test_index_and_pacing(monkeypatch):
     sleeps = []
-    monkeypatch.setattr("data_manager.options.crypto.time.sleep", sleeps.append)
-    monkeypatch.setattr("data_manager.options.crypto.time.monotonic", lambda: 10)
+    monkeypatch.setattr("luce.options.crypto.time.sleep", sleeps.append)
+    monkeypatch.setattr("luce.options.crypto.time.monotonic", lambda: 10)
     c = DeribitOptionsClient(fetcher=lambda _: {"jsonrpc": "2.0", "result": {"index_price": 80000}})
     assert c.index_price("BTC") == c.index_price("ETH") == 80000
     assert sleeps == [1]

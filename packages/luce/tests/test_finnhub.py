@@ -1,4 +1,4 @@
-from data_manager.finnhub import FinnhubClient
+from luce.finnhub import FinnhubClient
 
 
 async def test_finnhub_normalizes_calendar_and_recommendations() -> None:

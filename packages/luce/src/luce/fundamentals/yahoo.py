@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from math import isfinite
 from typing import Any
 
-from data_manager.fmp.models import (
+from luce.fmp.models import (
     FMPAnalystConsensus,
     FMPBalanceSheetStatement,
     FMPCashFlowStatement,

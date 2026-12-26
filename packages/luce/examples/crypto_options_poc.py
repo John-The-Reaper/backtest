@@ -9,7 +9,7 @@ import argparse
 import json
 from datetime import UTC, datetime
 
-from data_manager.options.crypto import CryptoOptionsError, DeribitOptionsClient
+from luce.options.crypto import CryptoOptionsError, DeribitOptionsClient
 
 
 def main() -> int:

@@ -8,9 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, Signals, Strategy, Weights, run_backtest
-from backtest_lib.evaluation.timing import _shift_output, forward_returns, random_timing
+from noxa import BacktestConfig, MarketData, Signals, Strategy, Weights, run_backtest
+from noxa.evaluation.timing import _shift_output, forward_returns, random_timing
 
 FREE = BacktestConfig(fees=0.0, slippage=0.0, benchmark=None)
 

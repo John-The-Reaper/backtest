@@ -4,7 +4,8 @@ import struct
 from datetime import UTC, datetime
 
 import pytest
-from data_manager.providers.dukascopy_provider import DukascopyError, DukascopyProvider
+
+from luce.providers.dukascopy_provider import DukascopyError, DukascopyProvider
 
 
 def _bi5(rows):
@@ -115,7 +116,7 @@ def test_http_erreur_non_reessayable_leve(monkeypatch):
 def test_http_5xx_persistant_leve_apres_retries(monkeypatch):
     import urllib.request
 
-    from data_manager.providers import dukascopy_provider as mod
+    from luce.providers import dukascopy_provider as mod
 
     monkeypatch.setattr(mod.time, "sleep", lambda s: None)
     calls = []
@@ -133,7 +134,7 @@ def test_http_5xx_persistant_leve_apres_retries(monkeypatch):
 def test_http_reussit_apres_un_5xx(monkeypatch):
     import urllib.request
 
-    from data_manager.providers import dukascopy_provider as mod
+    from luce.providers import dukascopy_provider as mod
 
     monkeypatch.setattr(mod.time, "sleep", lambda s: None)
     seq = [_http_error(500), _Resp(b"ok")]

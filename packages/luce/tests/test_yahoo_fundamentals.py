@@ -2,7 +2,8 @@ from datetime import date
 from typing import ClassVar
 
 import pandas as pd
-from data_manager.fundamentals import YahooFundamentalsClient
+
+from luce.fundamentals import YahooFundamentalsClient
 
 
 class FakeTicker:

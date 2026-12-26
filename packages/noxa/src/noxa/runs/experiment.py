@@ -179,14 +179,14 @@ def load_data(spec: dict[str, Any]) -> MarketData:
             data = data.between(spec.get("start"), spec.get("end"))
         return data
 
-    from data_manager import DataManager
+    from luce import DataManager
 
     if spec["provider"] == "ccxt":
-        from data_manager import CCXTProvider
+        from luce import CCXTProvider
 
         provider = CCXTProvider(spec.get("exchange"))
     else:
-        from data_manager import YFinanceProvider
+        from luce import YFinanceProvider
 
         provider = YFinanceProvider(adjusted=bool(spec.get("adjusted", False)))
     data_dir = spec.get("data_dir", "data")
@@ -194,7 +194,7 @@ def load_data(spec: dict[str, Any]) -> MarketData:
     funding = None
     if spec.get("funding"):
         # funding du contrat perpétuel de même sous-jacent, sur le même exchange
-        from data_manager.derivatives import CCXTFundingProvider, FundingManager
+        from luce.derivatives import CCXTFundingProvider, FundingManager
 
         funding = FundingManager(CCXTFundingProvider(spec["exchange"]), data_dir=data_dir)
     return MarketData.from_manager(

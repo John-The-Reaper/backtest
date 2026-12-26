@@ -5,7 +5,7 @@ Données synthétiques (marches aléatoires de `gen_data.make`, carnet de
 
 - `moteur_ordres` : la même stratégie à signaux par le noyau rapide et par le moteur
   d'ordres général (mêmes ordres attendus), puis des ordres que seul ce dernier simule.
-- `indicateurs` : `backtest_lib.indicators` contre l'équivalent pandas.
+- `indicateurs` : `noxa.indicators` contre l'équivalent pandas.
 - `balayage` : un thread (noyaux parallèles par colonne) contre un thread par cœur.
 - `carnet` : débit du simulateur sur carnet avec le teneur de marché fourni.
 
@@ -31,13 +31,12 @@ warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from bench_full_native import CASH, FEES, SLIPPAGE, grid, native_modes, panel
-
-from backtest_lib import BacktestConfig, lob, run_backtest, run_sweep, threads
-from backtest_lib import indicators as ind
-from backtest_lib import order_engine as oe
-from backtest_lib.simulation.engine import simulate
-from backtest_lib.strategies import CrossSectionalMomentum
-from backtest_lib.strategy import OrderRule, Orders, Strategy
+from noxa import BacktestConfig, lob, run_backtest, run_sweep, threads
+from noxa import indicators as ind
+from noxa import order_engine as oe
+from noxa.simulation.engine import simulate
+from noxa.strategies import CrossSectionalMomentum
+from noxa.strategy import OrderRule, Orders, Strategy
 
 
 def warm_ms(fn, reps):
@@ -209,10 +208,10 @@ def indicator_times(data, reps):
     for name, (ours, pandas_way) in indicator_cases(data).items():
         row = {
             "indicateur": name,
-            "backtest_lib_ms": warm_ms(ours, reps),
+            "noxa_ms": warm_ms(ours, reps),
             "pandas_ms": warm_ms(pandas_way, reps),
         }
-        row["facteur"] = round(row["pandas_ms"] / row["backtest_lib_ms"], 1)
+        row["facteur"] = round(row["pandas_ms"] / row["noxa_ms"], 1)
         rows.append(row)
         print(row, flush=True)
     return rows

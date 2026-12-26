@@ -8,7 +8,7 @@
 paramètres n'y changera rien.
 
 ```python
-from backtest_lib import run_backtest, timing
+from noxa import run_backtest, timing
 
 # 1. sans simulation : que fait le prix après chaque signal d'entrée ?
 print(timing.forward_returns(data, strategy.generate(data), horizons=(1, 4, 24)))
@@ -43,7 +43,7 @@ veut dire que 3 % y arrivent.
 ## Balayage et walk-forward
 
 ```python
-from backtest_lib import run_sweep, walk_forward
+from noxa import run_sweep, walk_forward
 
 grid = {"window": [12, 24, 48, 96], "entry": [1.5, 2.0, 2.5]}
 sweep = run_sweep(data, strategy, grid, config)
@@ -60,11 +60,11 @@ donne la probabilité que ce Sharpe soit réel compte tenu du nombre d'essais. S
 walk-forward (paramètres choisis sur le passé, appliqués à la suite) mesure une
 performance hors échantillon.
 
-`src/backtest_lib/evaluation/validation.py` mesure ce que vaut le meilleur d'un balayage, à partir
+`packages/noxa/src/noxa/evaluation/validation.py` mesure ce que vaut le meilleur d'un balayage, à partir
 des rendements par barre que le balayage conserve :
 
 ```python
-from backtest_lib import run_backtest, validation as v
+from noxa import run_backtest, validation as v
 
 pbo = v.probability_of_backtest_overfitting(sweep, n_blocks=16)
 print(pbo.summary())          # PBO, pente hors échantillon / en échantillon, probabilité de perte

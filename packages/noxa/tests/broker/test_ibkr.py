@@ -8,10 +8,9 @@ pytest.importorskip("ib_insync")
 
 from ib_insync import IB, AccountValue, LimitOrder, Position, Stock, Trade
 from ib_insync import OrderStatus as IBStatus
-
-from broker.brokers.ibkr_broker import IBKRBroker
-from broker.exceptions import BrokerError, OrderNotFound
-from broker.models import OrderSide, OrderStatus, OrderType
+from noxa.broker.brokers.ibkr_broker import IBKRBroker
+from noxa.broker.exceptions import BrokerError, OrderNotFound
+from noxa.broker.models import OrderSide, OrderStatus, OrderType
 
 ENTRIES = {"midprice": {}, "climb": {"outside_rth": True, "steps": 1}}
 

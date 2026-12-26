@@ -1,4 +1,4 @@
-"""Tests hors ligne de backtest_lib.evaluation.metrics (valeurs vérifiées par formules indépendantes)."""
+"""Tests hors ligne de noxa.evaluation.metrics (valeurs vérifiées par formules indépendantes)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ from statistics import NormalDist
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import metrics
+from noxa import metrics
 
 NAN = float("nan")
 

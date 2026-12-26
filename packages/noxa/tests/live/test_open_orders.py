@@ -7,11 +7,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import BacktestConfig, MarketData
-from backtest_lib.live import LiveRunner, PaperBroker
-from backtest_lib.strategy import Signals, Strategy, Weights
-from broker.models import OrderSide, OrderStatus
+from noxa import BacktestConfig, MarketData
+from noxa.broker.models import OrderSide, OrderStatus
+from noxa.live import LiveRunner, PaperBroker
+from noxa.strategy import Signals, Strategy, Weights
 
 SYMBOL = "A/USDT"
 

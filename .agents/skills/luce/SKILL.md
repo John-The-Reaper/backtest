@@ -1,29 +1,27 @@
 ---
-name: data-manager
-description: Acquérir et vérifier des données de marché avec le paquet local data_manager, intégrer un provider ou diagnostiquer son cache et sa couverture. Utiliser aussi pour l'acquisition nécessaire à backtest ; la logique de stratégie reste dans backtest.
+name: luce
+description: Acquérir et vérifier des données de marché avec le paquet local luce, intégrer un provider ou diagnostiquer son cache et sa couverture. Utiliser aussi pour l'acquisition nécessaire à un backtest ; la logique de stratégie reste dans noxa.
 ---
 
-# Acquisition avec data_manager
+# Acquisition avec luce
 
 ## Trouver le bon paquet
 
-`data_manager` est packagé sous le nom de distribution `market-data-manager`.
-Dans `backtest`, `uv` le référence en editable depuis `../data_manager`.
+`luce` est dans `packages/luce`, installé en editable par l'espace de travail `uv`.
 Avant un diagnostic d'import, vérifier dans l'environnement du projet :
 
 ```bash
-uv run python -c "import data_manager; print(data_manager.__file__)"
+uv run python -c "import luce; print(luce.__file__)"
 ```
 
-Ne pas importer `manager` directement ni utiliser la copie archivée sous
-`backtest/legacy/data_manager`. Le README du paquet décrit les extras optionnels.
+Ne pas importer `manager` directement. Le README du paquet décrit les extras optionnels.
 L'environnement qui lance Python doit déjà disposer des variables nécessaires ;
 ne pas supposer que le provider charge `.zshrc` ou `.env`.
 
 ## OHLCV
 
 ```python
-from data_manager import DataManager, CCXTProvider
+from luce import DataManager, CCXTProvider
 
 dm = DataManager(CCXTProvider("binance"), data_dir="data")
 bars = dm.get("BTC/USDT", "1h", "2024-01-01", "2024-02-01")
@@ -79,15 +77,15 @@ vérifier dates min/max, nombre de règlements et écarts entre règlements.
 
 ## Comparaison de cotations
 
-Réutiliser `data_manager.quote_comparison` et
-`examples/etoro_coinbase_quotes.py` pour les snapshots BTC/ETH en USD.
+Réutiliser `luce.quote_comparison` et
+`packages/luce/examples/etoro_coinbase_quotes.py` pour les snapshots BTC/ETH en USD.
 Conserver timestamps source/réception et controles age/skew. Les frais inconnus
 restent inconnus. Sans profondeur eToro ni validation d'exécution, les estimations
 restent indicatives et `executable` reste faux.
 
 ## Terminer un changement
 
-Depuis le paquet : `uv run --extra dev pytest -q`, avec l'extra du provider si
-nécessaire, puis Ruff sur les fichiers modifiés. Mettre à jour README/exemple
-et `../backtest/doc.html` lorsque leur API ou comportement documenté change.
+Depuis la racine : `uv run --locked pytest -q packages/luce/tests`, puis Ruff sur les
+fichiers modifiés. Mettre à jour README et exemple lorsque leur API ou comportement
+documenté change.
 Rapporter ce qui est testé offline, observé en réel et encore non vérifié.

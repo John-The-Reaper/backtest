@@ -76,7 +76,7 @@ class IBKRDataClient:
             except ImportError as exc:
                 raise ImportError(
                     "IBKR support requires the optional dependency: "
-                    "pip install 'market-data-manager[ibkr]'"
+                    "pip install 'luce[ibkr]'"
                 ) from exc
             self._ib = IB()
 

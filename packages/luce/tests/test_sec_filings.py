@@ -2,7 +2,8 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from data_manager.sec import SecFilingsClient, SecFilingsError
+
+from luce.sec import SecFilingsClient, SecFilingsError
 
 
 def _cols(rows):

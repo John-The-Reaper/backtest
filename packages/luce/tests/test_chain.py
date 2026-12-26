@@ -2,9 +2,10 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from data_manager.ibkr.chain import select_chain_definition, select_contract_specs
-from data_manager.ibkr.config import OptionChainSelection
-from data_manager.ibkr.models import OptionRight
+
+from luce.ibkr.chain import select_chain_definition, select_contract_specs
+from luce.ibkr.config import OptionChainSelection
+from luce.ibkr.models import OptionRight
 
 
 def test_prefers_smart_chain_and_filters_contracts() -> None:

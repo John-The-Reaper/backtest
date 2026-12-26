@@ -5,8 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import MarketData
+from noxa import MarketData
 
 
 def make_frames(n_bars: int = 1500, n_assets: int = 4, seed: int = 7, freq: str = "1h"):

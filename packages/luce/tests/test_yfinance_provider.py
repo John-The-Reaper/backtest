@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import pandas as pd
 import yfinance as yf
-from data_manager import YFinanceProvider
+
+from luce import YFinanceProvider
 
 
 def test_daily_fetch_preserves_millisecond_timestamps(monkeypatch) -> None:

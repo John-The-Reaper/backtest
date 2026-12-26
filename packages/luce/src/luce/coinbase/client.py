@@ -47,7 +47,7 @@ class CoinbaseMarketDataClient:
             http_request = Request(
                 url,
                 headers={
-                    "User-Agent": "market-data-manager/0.1.0",
+                    "User-Agent": "luce/0.1.0",
                     "Cache-Control": "no-cache",
                 },
             )

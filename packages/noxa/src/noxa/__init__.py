@@ -1,11 +1,11 @@
-"""backtest_lib : recherche et simulation quantitatives multi-actifs.
+"""noxa : recherche et simulation quantitatives multi-actifs.
 
 Le paquet est rangé par rôle : `data`, `strategy`, `indicators` et `portfolio` à la
 racine, les moteurs dans `simulation/`, la mesure et la validation dans `evaluation/`,
 les expériences enregistrées dans `runs/`, la recherche de paires dans `research/`,
 l'exécution barre par barre contre un broker dans `live/`.
-Tout se charge à la demande depuis la racine (`from backtest_lib import run_backtest,
-metrics, lob`), pour que `import backtest_lib` reste léger : vectorbt et matplotlib ne
+Tout se charge à la demande depuis la racine (`from noxa import run_backtest,
+metrics, lob`), pour que `import noxa` reste léger : vectorbt et matplotlib ne
 sont importés que si l'on s'en sert.
 """
 

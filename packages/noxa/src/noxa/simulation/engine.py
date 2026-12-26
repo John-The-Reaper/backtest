@@ -11,10 +11,10 @@ clôture de `t` est exécuté à l'ouverture ou à la clôture de `t+1`, sauf en
 `same_close` (hypothèse optimiste : le signal est exécuté sur la barre qui le produit).
 
 Deux moteurs produisent les mêmes ordres (`tests/simulation/test_kernel.py`) : `native`, le
-noyau numba de `backtest_lib.simulation.kernel` (défaut), et `vectorbt`, la référence, à
+noyau numba de `noxa.simulation.kernel` (défaut), et `vectorbt`, la référence, à
 laquelle le noyau est comparé stratégie par stratégie, stops compris.
 
-Un troisième, `orders` (`backtest_lib.simulation.order_engine`), simule des ordres explicites :
+Un troisième, `orders` (`noxa.simulation.order_engine`), simule des ordres explicites :
 limite, stop, tailles libres, stop suiveur, frais maker et par actif, levier, coût
 d'emprunt et funding, plafond de participation au volume, exécution partielle et impact
 de marché. Il est pris d'office pour les sorties `Orders`, `OrderSlots` et `OrderRule`, et dès qu'une

@@ -7,11 +7,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
+from noxa import BacktestConfig, MarketData, OrderRule, Strategy, run_backtest
+from noxa import indicators as ind
+from noxa import order_engine as oe
 from numba import njit
-
-from backtest_lib import BacktestConfig, MarketData, OrderRule, Strategy, run_backtest
-from backtest_lib import indicators as ind
-from backtest_lib import order_engine as oe
 
 FREE = BacktestConfig(init_cash=1000.0, fees=0.0, slippage=0.0, benchmark=None)
 BOTH = pytest.mark.parametrize("portfolio", ["independent", "shared"])
@@ -239,7 +238,7 @@ def test_custom_rules_do_not_depend_on_future_bars(data, portfolio):
 
 
 def test_memory_starts_again_when_the_order_buffer_overflows(monkeypatch):
-    from backtest_lib import engine
+    from noxa import engine
 
     @njit
     def alternate(i, col, position, cash, equity, entry, held, o, h, low, c, realized, memory):

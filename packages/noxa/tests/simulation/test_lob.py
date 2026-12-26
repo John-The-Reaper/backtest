@@ -9,9 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from numba import njit
-
-from backtest_lib.simulation.lob import (
+from noxa.simulation.lob import (
     BookConfig,
     BookData,
     BookStrategy,
@@ -22,6 +20,7 @@ from backtest_lib.simulation.lob import (
     synthetic_book,
     twap,
 )
+from numba import njit
 
 NAN = np.nan
 INIT = 1000.0

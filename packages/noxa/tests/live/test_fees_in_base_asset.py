@@ -8,11 +8,10 @@ from dataclasses import dataclass
 import pandas as pd
 import pytest
 from conftest import make_frames
+from noxa import BacktestConfig, MarketData
+from noxa.live import LiveRunner, PaperBroker
+from noxa.strategy import Signals, Strategy
 from test_recovery import FaultyBroker, WeightPlan, feed
-
-from backtest_lib import BacktestConfig, MarketData
-from backtest_lib.live import LiveRunner, PaperBroker
-from backtest_lib.strategy import Signals, Strategy
 
 RATE = 0.001
 

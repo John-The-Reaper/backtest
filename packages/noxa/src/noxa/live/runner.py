@@ -49,8 +49,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from broker.base import Broker
-from broker.exceptions import (
+from noxa.broker.base import Broker
+from noxa.broker.exceptions import (
     AuthError,
     BrokerError,
     InsufficientFunds,
@@ -59,7 +59,7 @@ from broker.exceptions import (
     RateLimited,
     SymbolNotFound,
 )
-from broker.models import Balance, OrderSide, OrderStatus
+from noxa.broker.models import Balance, OrderSide, OrderStatus
 
 from ..data import MarketData
 from ..simulation.engine import BacktestConfig, shared_signal_size

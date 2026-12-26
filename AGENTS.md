@@ -1,8 +1,12 @@
-# backtest — instructions de projet
+# noxa — instructions de projet
 
 ## Responsabilité et imports
 
-Le code est sous `src/`. La bibliothèque `src/backtest_lib/` est rangée par rôle :
+Deux paquets : `packages/noxa` (backtest) et `packages/luce` (données). Noxa dépend de
+Luce ; Luce n'importe jamais Noxa (`packages/noxa/tests/test_environment.py`). Sauf mention
+contraire, les chemins `tests/` et de modules ci-dessous sont relatifs à `packages/noxa`.
+
+La bibliothèque `packages/noxa/src/noxa/` est rangée par rôle :
 
 - à la racine du paquet : panel de données (`data`), contrat des stratégies (`strategy`),
   indicateurs (`indicators`), construction de portefeuille (`portfolio`), `threads`, `cli` ;
@@ -18,22 +22,21 @@ Le code est sous `src/`. La bibliothèque `src/backtest_lib/` est rangée par r�
 - `runs/` : `experiment` (fichier TOML) et `store` (enregistrement des runs).
 
 Un nouveau module va dans le sous-paquet de son rôle, jamais à la racine du dépôt ; son
-nom public s'ajoute à `_EXPORTS` ou `_SUBMODULES` de `src/backtest_lib/__init__.py`.
+nom public s'ajoute à `_EXPORTS` ou `_SUBMODULES` de `noxa/__init__.py`.
 Les tests suivent le même rangement (`tests/simulation/`, `tests/evaluation/`...).
-`src/broker/` exécute des ordres. L'acquisition de
-données appartient au paquet voisin `../data_manager` ; l'utiliser comme dépendance
-editable, sans réintroduire de copie locale.
+`noxa.broker` exécute des ordres. Acquisition, normalisation, couverture, pacing et cache
+des données restent dans Luce.
 
 ## Environnement et vérification
 
 ```bash
 uv sync --locked --group research
-uv run --locked python -c "import data_manager; print(data_manager.__file__)"
+uv run --locked python -c "import luce; print(luce.__file__)"
 uv run --locked --group research pytest -q
 ```
 
-Python 3.12 est fixé dans `.python-version`. Le chemin importé doit pointer dans
-`../data_manager`. Le lock inclut les outils de développement.
+Python 3.12 est fixé dans `.python-version`. Un seul `uv.lock`, à la racine ; il inclut les
+outils de développement.
 Après un changement de dépendances, mettre à jour `uv.lock` avec `uv lock`.
 Passer Ruff sur les fichiers modifiés ; ne pas reformater les modifications d'autrui.
 `test.py` (brouillon local, hors de Git) et `examples/` peuvent
@@ -42,8 +45,8 @@ la suite offline `tests/`.
 
 ## Expériences
 
-Pour acquérir des données, consulter `.agents/skills/data-manager/SKILL.md`.
-Pour une recherche de paires ou de cointégration, utiliser `backtest_lib.research`
+Pour acquérir des données, consulter `.agents/skills/luce/SKILL.md`.
+Pour une recherche de paires ou de cointégration, utiliser `noxa.research`
 (`scan_pairs`, sélection sur l'entraînement seul) et `PairsSpread` : voir
 `docs/strategies.md`. L'environnement de recherche s'installe avec
 `uv sync --locked --group research`.
@@ -66,7 +69,7 @@ déclare avec `threads.column_kernel` et alloue ses matrices colonne par colonne
 (`np.empty((n_cols, n_bars)).T`) ; une stratégie qui appelle ses propres noyaux numba
 `parallel=True` déclare `thread_safe = False`, sinon un balayage en threads arrête le
 processus. Un nouvel indicateur est causal et passe `tests/test_indicators.py`.
-Enregistrer les runs avec `save_run` ou `backtest run <expérience.toml>` : chaque
+Enregistrer les runs avec `save_run` ou `noxa run <expérience.toml>` : chaque
 dossier de `backtests/runs/` porte une empreinte des paramètres, des hypothèses et
 des données, et n'est jamais réécrit. Un dossier `.partial` est un run interrompu : ne
 pas le lire comme un run. Avec `trade_from`, `summary()` et `per_asset()` ne comptent
@@ -80,9 +83,28 @@ Ne pas présenter une ancienne simulation comme un nouveau run.
 Rapporter résultats et benchmark avec leurs hypothèses ; distinguer historique,
 simulation, paper et exécution réelle. Un échec d'actif ne doit pas disparaître
 du compte rendu. Les conventions locales ne donnent pas d'autorisation d'envoyer
-des ordres via `src/broker/`.
+des ordres via `noxa.broker`.
 
 Après changement d'API ou de comportement documenté, actualiser `README.md`, le
 guide concerné de `docs/` (`simulation.md`, `strategies.md`, `validation.md`,
-`carnet-ordres.md`, `runs.md`, `broker.md`) et `docs/doc.html` selon le périmètre. Un
-chiffre de benchmark du README vient de `benchmarks/results/`, jamais d'une saisie à la main. Garder les expériences simples et reproductibles.
+`carnet-ordres.md`, `runs.md`, `broker.md`, `limites.md`) selon le périmètre. Un
+chiffre de benchmark vient de `benchmarks/results/`, jamais d'une saisie à la main.
+Garder les expériences simples et reproductibles.
+
+## Luce
+
+Le README de Luce décrit les intégrations ; lire le module concerné pour son comportement
+exact, plutôt que supposer un SDK ou un schéma commun à tous les providers.
+
+`Provider.fetch` retourne timestamp en millisecondes UTC et OHLCV ; `DataManager`
+retourne un DatetimeIndex UTC et les cinq colonnes OHLCV. Conserver l'identité de
+la source dans le cache, y compris lorsque CCXT choisit l'exchange automatiquement.
+Une absence de données, une erreur ou une pagination tronquée ne vaut pas succès.
+Ne pas décaler silencieusement une fenêtre demandée pour masquer un historique ancien.
+
+Préférer les tests offline avec transport/faux provider pour les changements de
+normalisation, pagination, cache ou gestion d'erreurs. Distinguer ces tests d'une
+validation réseau réelle. Pour celle-ci, rapporter période, couverture, freshness
+et limites observées. Ne pas afficher les secrets dans les logs ou les rapports.
+
+Actualiser les exemples concernés et `packages/luce/README.md` quand une API publique change.

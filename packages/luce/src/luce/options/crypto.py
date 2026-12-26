@@ -127,7 +127,7 @@ class DeribitOptionsClient:
         self._last_call: float | None = None
 
     def _http(self, url: str) -> dict[str, Any]:
-        request = Request(url, headers={"User-Agent": "market-data-manager/crypto-options-poc"})
+        request = Request(url, headers={"User-Agent": "luce/crypto-options-poc"})
         with urlopen(request, timeout=self.timeout) as response:
             return json.load(response)
 

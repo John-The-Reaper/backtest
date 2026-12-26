@@ -3,7 +3,8 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pandas as pd
-from data_manager.ibkr.models import (
+
+from luce.ibkr.models import (
     Instrument,
     MarketDataType,
     OptionChainSnapshot,
@@ -12,7 +13,7 @@ from data_manager.ibkr.models import (
     OptionSnapshot,
     UnderlyingQuote,
 )
-from data_manager.options import YFinanceOptionsProvider, fill_missing_from_external
+from luce.options import YFinanceOptionsProvider, fill_missing_from_external
 
 
 class FakeTicker:

@@ -2,13 +2,14 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from data_manager.options.crypto import CryptoOptionsError, DeribitOptionsClient
-from data_manager.options.crypto_microstructure import (
+from test_crypto_options import metadata
+
+from luce.options.crypto import CryptoOptionsError, DeribitOptionsClient
+from luce.options.crypto_microstructure import (
     DeribitOptionsMicrostructureClient,
     normalize_book,
     normalize_trades,
 )
-from test_crypto_options import metadata
 
 NOW = datetime(2026, 10, 22, 10, tzinfo=UTC)
 

@@ -25,7 +25,7 @@ from matplotlib.patches import Rectangle
 # Une couleur par moteur, la même sur toutes les pages (palette catégorielle de référence).
 LIB, VBT, MBT = "#257de0", "#f47230", "#00b894"
 INK, MUTED, RULE, SURFACE = "#191919", "#666666", "#e3e3e3", "#ffffff"
-NAMES = {LIB: "backtest_lib", VBT: "vectorbt", MBT: "manifoldbt"}
+NAMES = {LIB: "noxa", VBT: "vectorbt", MBT: "manifoldbt"}
 WIDTH, HEIGHT = 8.27, 11.69  # A4, pouces
 LEFT, RIGHT = 0.085, 0.915
 
@@ -368,19 +368,19 @@ def build(results: Path, out: Path) -> None:
     native = json.loads((results / "native.json").read_text())
     mbt = json.loads((results / "manifoldbt.json").read_text())
     machine, versions = native["machine"], native["versions"]
-    report = Report(out, "Benchmark des moteurs de backtest : backtest_lib, vectorbt, manifoldbt")
+    report = Report(out, "Benchmark des moteurs de backtest : noxa, vectorbt, manifoldbt")
 
     complete = {row["mode"]: row for row in native["complet"]}
     mbt_modes = {row["mode"]: row for row in mbt["modes"]}
     modes = list(complete)
     base = complete["signaux long"]
     vs_vbt = [
-        complete[m]["vectorbt"]["chaud_ms"] / complete[m]["backtest_lib"]["chaud_ms"] for m in modes
+        complete[m]["vectorbt"]["chaud_ms"] / complete[m]["noxa"]["chaud_ms"] for m in modes
     ]
-    vs_mbt = [mbt_modes[m]["chaud_ms"] / complete[m]["backtest_lib"]["chaud_ms"] for m in modes]
+    vs_mbt = [mbt_modes[m]["chaud_ms"] / complete[m]["noxa"]["chaud_ms"] for m in modes]
     vs_mbt_net = [
         (mbt_modes[m]["chaud_ms"] - mbt_modes[m]["attente_ms"])
-        / complete[m]["backtest_lib"]["chaud_ms"]
+        / complete[m]["noxa"]["chaud_ms"]
         for m in modes
     ]
     sim = native["simulation"]
@@ -407,7 +407,7 @@ def build(results: Path, out: Path) -> None:
     report.put(
         LEFT,
         report.y,
-        f"backtest_lib (noyau numba), vectorbt {versions['vectorbt']} et manifoldbt {mbt['version']} · {date.today().strftime('%d/%m/%Y')}",
+        f"noxa (noyau numba), vectorbt {versions['vectorbt']} et manifoldbt {mbt['version']} · {date.today().strftime('%d/%m/%Y')}",
         size=9.5,
         color=MUTED,
         va="top",
@@ -416,7 +416,7 @@ def build(results: Path, out: Path) -> None:
     bars = [row["symboles"] * row["barres"] for row in native["échelle"]]
     report.text(
         f"Sur {len(modes)} modes de stratégie et des panels de {count(min(bars))} à {number(max(bars) / 1e6, 1)} millions de barres, "
-        f"backtest_lib est le plus rapide des moteurs mesurés, en run comme en balayage. Un run complet y est {times(min(vs_vbt), max(vs_vbt))} "
+        f"noxa est le plus rapide des moteurs mesurés, en run comme en balayage. Un run complet y est {times(min(vs_vbt), max(vs_vbt))} "
         f"plus rapide qu'avec vectorbt et {times(min(vs_mbt), max(vs_mbt))} plus rapide qu'avec manifoldbt, et il passe les mêmes "
         "ordres que vectorbt.",
         size=10.2,
@@ -425,7 +425,7 @@ def build(results: Path, out: Path) -> None:
     report.tiles(
         [
             (
-                duration(base["backtest_lib"]["chaud_ms"]),
+                duration(base["noxa"]["chaud_ms"]),
                 "Run complet",
                 "36 × 24 000 barres, signaux long",
             ),
@@ -440,7 +440,7 @@ def build(results: Path, out: Path) -> None:
                 f"{factor(min(vs_mbt_net))} à {factor(max(vs_mbt_net))} hors attente Community",
             ),
             (
-                duration(sweep12["backtest_lib"]["chaud_ms"]),
+                duration(sweep12["noxa"]["chaud_ms"]),
                 "Balayage de paramètres",
                 f"12 combinaisons\nvectorbt : {duration(sweep12['vectorbt']['chaud_ms'])}\nmanifoldbt : {duration(mbt_sweep12)}",
             ),
@@ -454,7 +454,7 @@ def build(results: Path, out: Path) -> None:
     )
     report.bullet(
         "Run complet, des prix aux métriques",
-        f"{duration(base['backtest_lib']['chaud_ms'])} pour backtest_lib, {duration(base['vectorbt']['chaud_ms'])} pour vectorbt "
+        f"{duration(base['noxa']['chaud_ms'])} pour noxa, {duration(base['vectorbt']['chaud_ms'])} pour vectorbt "
         f"et {duration(mbt_modes['signaux long']['chaud_ms'])} pour manifoldbt (dont {duration(mbt_modes['signaux long']['attente_ms'])} "
         f"d'attente de son édition gratuite).",
     )
@@ -465,17 +465,17 @@ def build(results: Path, out: Path) -> None:
     )
     report.bullet(
         "Balayage de paramètres",
-        f"backtest_lib balaie 12 combinaisons en {duration(sweep12['backtest_lib']['chaud_ms'])}. manifoldbt a un plancher fixe "
+        f"noxa balaie 12 combinaisons en {duration(sweep12['noxa']['chaud_ms'])}. manifoldbt a un plancher fixe "
         f"d'environ {duration(mbt_one['chaud_ms'])} par balayage, présent même pour une seule combinaison : c'est une attente, "
         "pas du calcul (section 4).",
     )
-    cold_lib = cold_total(native["démarrage"]["backtest_lib"])
+    cold_lib = cold_total(native["démarrage"]["noxa"])
     cold_vbt = cold_total(native["démarrage"]["vectorbt"])
     cold_mbt = cold_total(mbt["démarrage"])
     report.bullet(
         "Démarrage à froid",
         f"Un processus neuf va de l'import au premier résultat en {number(cold_mbt, 2)} s avec manifoldbt, {number(cold_lib, 2)} s "
-        f"avec backtest_lib et {number(cold_vbt, 2)} s avec vectorbt. C'est la seule mesure où backtest_lib n'est pas premier.",
+        f"avec noxa et {number(cold_vbt, 2)} s avec vectorbt. C'est la seule mesure où noxa n'est pas premier.",
     )
     report.heading("Protocole", size=12.5)
     report.table(
@@ -503,7 +503,7 @@ def build(results: Path, out: Path) -> None:
     )
     report.note(
         "manifoldbt relit ses barres dans son magasin à chaque run : ce temps est compris. Son édition Community ajoute une "
-        "attente qu'il comptabilise lui-même ; elle est mesurée à part et indiquée dans les tableaux. Les temps de backtest_lib "
+        "attente qu'il comptabilise lui-même ; elle est mesurée à part et indiquée dans les tableaux. Les temps de noxa "
         "supposent le noyau déjà compilé : la première exécution après une modification du noyau prend une dizaine de secondes."
     )
 
@@ -562,7 +562,7 @@ def build(results: Path, out: Path) -> None:
     report.new_page()
     report.heading("2. Run complet : des prix aux métriques")
     report.text(
-        "Chaque moteur calcule ses indicateurs, simule et rend ses métriques. backtest_lib produit son résumé complet et son "
+        "Chaque moteur calcule ses indicateurs, simule et rend ses métriques. noxa produit son résumé complet et son "
         "tableau par actif ; vectorbt, appelé directement, le rendement, le Sharpe, le drawdown et les trades par actif ; "
         "manifoldbt, ses métriques de run."
     )
@@ -577,7 +577,7 @@ def build(results: Path, out: Path) -> None:
         ax,
         [m.capitalize() for m in modes],
         {
-            LIB: [complete[m]["backtest_lib"]["chaud_ms"] for m in modes],
+            LIB: [complete[m]["noxa"]["chaud_ms"] for m in modes],
             VBT: [complete[m]["vectorbt"]["chaud_ms"] for m in modes],
             MBT: [mbt_modes[m]["chaud_ms"] for m in modes],
         },
@@ -585,19 +585,19 @@ def build(results: Path, out: Path) -> None:
     )
     report.legend(ax, [LIB, VBT, MBT])
     report.note(
-        "À droite de chaque rang : avance de backtest_lib sur vectorbt, puis sur manifoldbt."
+        "À droite de chaque rang : avance de noxa sur vectorbt, puis sur manifoldbt."
     )
     report.gap(5)
     report.table(
-        ["Mode", "backtest_lib", "vectorbt", "manifoldbt", "dont attente", "Ordres"],
+        ["Mode", "noxa", "vectorbt", "manifoldbt", "dont attente", "Ordres"],
         [
             [
                 m.capitalize(),
-                duration(complete[m]["backtest_lib"]["chaud_ms"]),
+                duration(complete[m]["noxa"]["chaud_ms"]),
                 duration(complete[m]["vectorbt"]["chaud_ms"]),
                 duration(mbt_modes[m]["chaud_ms"]),
                 duration(mbt_modes[m]["attente_ms"]),
-                count(complete[m]["backtest_lib"]["ordres"]),
+                count(complete[m]["noxa"]["ordres"]),
             ]
             for m in modes
         ],
@@ -606,25 +606,25 @@ def build(results: Path, out: Path) -> None:
     report.heading("Les résultats sont-ils les mêmes ?", size=12.5)
     weights = "poids en coupe à chaque barre"
     report.bullet(
-        "backtest_lib et vectorbt : oui, dans les quatre modes",
+        "noxa et vectorbt : oui, dans les quatre modes",
         "Même nombre d'ordres et même rendement total sur le panel de référence, vérifiés par le script à chaque exécution.",
     )
     check = native["zscore"]
     report.bullet(
-        "Indicateurs : le z-score de backtest_lib est plus exact que celui de pandas",
+        "Indicateurs : le z-score de noxa est plus exact que celui de pandas",
         f"Sur {count(check['signaux'])} valeurs ({count(check['symboles'])} × {count(check['barres'])} barres), {count(check['désaccords'])} signaux "
-        f"d'entrée diffèrent entre les deux. Recalculés directement sur la fenêtre, {count(check['conformes']['backtest_lib'])} donnent "
-        f"raison à backtest_lib et {count(check['conformes']['pandas'])} à pandas. D'où quelques ordres d'écart sur ce panel.",
+        f"d'entrée diffèrent entre les deux. Recalculés directement sur la fenêtre, {count(check['conformes']['noxa'])} donnent "
+        f"raison à noxa et {count(check['conformes']['pandas'])} à pandas. D'où quelques ordres d'écart sur ce panel.",
     )
     report.bullet(
         "manifoldbt, mode à poids : oui",
-        f"Rendement total de {percent(mbt_modes[weights]['rendement_total'], 4)} contre {percent(complete[weights]['backtest_lib']['rendement_total'], 4)} "
-        f"pour backtest_lib, avec {count(mbt_modes[weights]['trades'])} exécutions de part et d'autre.",
+        f"Rendement total de {percent(mbt_modes[weights]['rendement_total'], 4)} contre {percent(complete[weights]['noxa']['rendement_total'], 4)} "
+        f"pour noxa, avec {count(mbt_modes[weights]['trades'])} exécutions de part et d'autre.",
     )
     report.bullet(
         "manifoldbt, modes à signaux : proche sur un actif, non comparable sur le panel",
-        f"Sur le premier actif seul, {percent(mbt['actif_seul']['rendement_total'])} contre {percent(base['backtest_lib']['premier_actif'])}. "
-        "Sur le panel, manifoldbt tient un compte unique là où backtest_lib et vectorbt tiennent un compte par actif : "
+        f"Sur le premier actif seul, {percent(mbt['actif_seul']['rendement_total'])} contre {percent(base['noxa']['premier_actif'])}. "
+        "Sur le panel, manifoldbt tient un compte unique là où noxa et vectorbt tiennent un compte par actif : "
         "la charge de calcul est la même, pas le rendement.",
     )
 
@@ -645,7 +645,7 @@ def build(results: Path, out: Path) -> None:
     )
     xs = [row["barres"] * 36 for row in by_bars]
     lines = {
-        LIB: [row["backtest_lib"]["chaud_ms"] for row in by_bars],
+        LIB: [row["noxa"]["chaud_ms"] for row in by_bars],
         VBT: [row["vectorbt"]["chaud_ms"] for row in by_bars],
         MBT: [mbt_scale[(36, row["barres"])]["chaud_ms"] for row in by_bars],
     }
@@ -680,7 +680,7 @@ def build(results: Path, out: Path) -> None:
 
     def scale_row(row):
         other = mbt_scale[(row["symboles"], row["barres"])]
-        lib = row["backtest_lib"]["chaud_ms"]
+        lib = row["noxa"]["chaud_ms"]
         return [
             f"{count(row['symboles'])} × {count(row['barres'])}",
             count(row["symboles"] * row["barres"]),
@@ -694,7 +694,7 @@ def build(results: Path, out: Path) -> None:
     header = [
         "Symboles × barres",
         "Barres",
-        "backtest_lib",
+        "noxa",
         "vectorbt",
         "manifoldbt",
         "vs vectorbt",
@@ -727,7 +727,7 @@ def build(results: Path, out: Path) -> None:
     report.new_page()
     report.heading("4. Balayage de paramètres")
     report.text(
-        "Grilles de fenêtres et de seuils d'entrée sur la stratégie à signaux long, 36 × 24 000 barres. backtest_lib utilise "
+        "Grilles de fenêtres et de seuils d'entrée sur la stratégie à signaux long, 36 × 24 000 barres. noxa utilise "
         "run_sweep, vectorbt une boucle sur les combinaisons, manifoldbt run_sweep_lite (sa voie la plus rapide) sur tous les cœurs."
     )
     sweeps = sorted(native["balayage"], key=lambda row: row["combinaisons"])
@@ -741,7 +741,7 @@ def build(results: Path, out: Path) -> None:
     )
     xs = [row["combinaisons"] for row in sweeps]
     lines = {
-        LIB: [row["backtest_lib"]["chaud_ms"] for row in sweeps],
+        LIB: [row["noxa"]["chaud_ms"] for row in sweeps],
         VBT: [row["vectorbt"]["chaud_ms"] for row in sweeps],
         MBT: [mbt_sweep[(row["combinaisons"], "run_sweep_lite")]["chaud_ms"] for row in sweeps],
     }
@@ -776,7 +776,7 @@ def build(results: Path, out: Path) -> None:
     report.table(
         [
             "Combinaisons",
-            "backtest_lib",
+            "noxa",
             "vectorbt",
             "manifoldbt lite",
             "manifoldbt complet",
@@ -785,7 +785,7 @@ def build(results: Path, out: Path) -> None:
         [
             [
                 count(row["combinaisons"]),
-                duration(row["backtest_lib"]["chaud_ms"]),
+                duration(row["noxa"]["chaud_ms"]),
                 duration(row["vectorbt"]["chaud_ms"]),
                 duration(mbt_sweep[(row["combinaisons"], "run_sweep_lite")]["chaud_ms"]),
                 duration(mbt_sweep[(row["combinaisons"], "run_sweep")]["chaud_ms"]),
@@ -799,12 +799,12 @@ def build(results: Path, out: Path) -> None:
         [0.16, 0.15, 0.11, 0.18, 0.20, 0.20],
     )
     last = sweeps[-1]
-    last_lib = last["backtest_lib"]["chaud_ms"]
+    last_lib = last["noxa"]["chaud_ms"]
     last_net = max(mbt_sweep[(last["combinaisons"], "run_sweep_lite")]["chaud_ms"] - floor, 0.0)
     verdict = (
-        f"manifoldbt serait alors {times(last_lib / last_net)} plus rapide que backtest_lib"
+        f"manifoldbt serait alors {times(last_lib / last_net)} plus rapide que noxa"
         if last_net < last_lib
-        else f"backtest_lib resterait {times(last_net / last_lib)} plus rapide"
+        else f"noxa resterait {times(last_net / last_lib)} plus rapide"
     )
     report.note(
         f"manifoldbt met {duration(floor)} à balayer une seule combinaison : ce plancher fixe s'ajoute à tous ses balayages. Il ne "
@@ -819,7 +819,7 @@ def build(results: Path, out: Path) -> None:
         "trois lancements, caches disque chauds (noyau numba déjà compilé, magasin manifoldbt déjà importé)."
     )
     cold = {
-        LIB: native["démarrage"]["backtest_lib"],
+        LIB: native["démarrage"]["noxa"],
         VBT: native["démarrage"]["vectorbt"],
         MBT: mbt["démarrage"],
     }
@@ -872,7 +872,7 @@ def build(results: Path, out: Path) -> None:
     )
     report.note(
         f"manifoldbt lit un magasin déjà importé (l'import du panel de référence a pris {number(mbt['import_magasin_36x24000_s'], 2)} s, "
-        "une fois) ; backtest_lib et vectorbt lisent un fichier Parquet. L'import de backtest_lib est celui de pandas et de numba."
+        "une fois) ; noxa et vectorbt lisent un fichier Parquet. L'import de noxa est celui de pandas et de numba."
     )
 
     # ------------------------------------------------------------------ page 6
@@ -885,7 +885,7 @@ def build(results: Path, out: Path) -> None:
     )
     report.bullet(
         "Une seule machine",
-        f"Tout est mesuré sur {machine['processeur']} à {machine['cœurs']} cœurs. Le noyau de backtest_lib et manifoldbt sont "
+        f"Tout est mesuré sur {machine['processeur']} à {machine['cœurs']} cœurs. Le noyau de noxa et manifoldbt sont "
         "parallèles : l'écart avec vectorbt serait plus faible sur une machine à peu de cœurs.",
     )
     report.bullet(
@@ -895,8 +895,8 @@ def build(results: Path, out: Path) -> None:
     )
     report.bullet(
         "Périmètres de métriques différents",
-        "Dans le run complet, backtest_lib calcule plus de métriques que vectorbt appelé directement. L'écart mesuré est donc "
-        "en défaveur de backtest_lib ; la simulation seule (section 1) compare à périmètre égal.",
+        "Dans le run complet, noxa calcule plus de métriques que vectorbt appelé directement. L'écart mesuré est donc "
+        "en défaveur de noxa ; la simulation seule (section 1) compare à périmètre égal.",
     )
     report.bullet(
         "Règles propres à chaque moteur",

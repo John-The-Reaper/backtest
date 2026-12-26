@@ -6,7 +6,7 @@ Prerequis :
   2) Copier .env.example en .env et y mettre BINANCE_API_KEY / BINANCE_API_SECRET
   3) Lancer : python examples/live_broker_demo.py
 """
-from broker import (
+from noxa.broker import (
     BinanceBroker,
     BrokerError,
     OrderSide,

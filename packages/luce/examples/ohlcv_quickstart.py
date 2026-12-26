@@ -1,4 +1,4 @@
-from data_manager import CCXTProvider, DataManager, YFinanceProvider
+from luce import CCXTProvider, DataManager, YFinanceProvider
 
 #
 #  Crypto explicite

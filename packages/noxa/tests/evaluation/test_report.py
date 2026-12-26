@@ -8,8 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import report
+from noxa import report
 
 PNG = b"\x89PNG"
 PPY = 252.0

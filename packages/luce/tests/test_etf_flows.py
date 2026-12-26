@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from data_manager.etf import FarsideETFFlowClient, dated_flows, parse_farside_html
+from luce.etf import FarsideETFFlowClient, dated_flows, parse_farside_html
 
 HTML = """
 <table class="etf"><tbody>

@@ -1,7 +1,8 @@
 from datetime import date
 
 import pytest
-from data_manager.economic_calendar import parse_fomc, parse_ism
+
+from luce.economic_calendar import parse_fomc, parse_ism
 
 
 def meeting(month, days):

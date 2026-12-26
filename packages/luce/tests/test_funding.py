@@ -6,8 +6,9 @@ import json
 
 import pandas as pd
 import pytest
-from data_manager.derivatives import CCXTFundingProvider, FundingManager, FundingTruncated
-from data_manager.derivatives.funding import SETTLE_LAG_MS
+
+from luce.derivatives import CCXTFundingProvider, FundingManager, FundingTruncated
+from luce.derivatives.funding import SETTLE_LAG_MS
 
 HOUR = 3_600_000
 T0 = 1_700_000_000_000 - 1_700_000_000_000 % (8 * HOUR)  # un reglement de 8 h
@@ -100,7 +101,7 @@ def test_retry_then_success(monkeypatch):
         return original(*args)
 
     exchange.fetch_funding_rate_history = flaky
-    monkeypatch.setattr("data_manager.derivatives.funding.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("luce.derivatives.funding.time.sleep", lambda seconds: None)
     provider = provider_for(exchange, monkeypatch)
     assert len(provider.fetch_funding("BTC/USDT", T0, T0 + 100 * HOUR)) == 4
     assert provider.requests == 2

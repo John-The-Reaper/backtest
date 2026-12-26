@@ -1,12 +1,11 @@
-"""Tests hors-ligne de backtest_lib.research (graine fixée)."""
+"""Tests hors-ligne de noxa.research (graine fixée)."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib.research import (
+from noxa.research import (
     PairScanConfig,
     half_life,
     hurst_exponent,
@@ -85,7 +84,7 @@ def test_zscore_matches_direct_computation() -> None:
 
 def test_adf_pvalue() -> None:
     pytest.importorskip("statsmodels")
-    from backtest_lib.research import adf_pvalue
+    from noxa.research import adf_pvalue
 
     rng = np.random.default_rng(5)
     assert adf_pvalue(_ar1(1_000, 0.5, rng)) < 0.01

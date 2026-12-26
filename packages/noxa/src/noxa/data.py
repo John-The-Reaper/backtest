@@ -177,9 +177,9 @@ class MarketData:
         drop_unclosed: bool = True,
         funding: Any | None = None,
     ) -> MarketData:
-        """Charge via un `data_manager.DataManager` et garde la trace des échecs.
+        """Charge via un `luce.DataManager` et garde la trace des échecs.
 
-        `funding` est un `data_manager.derivatives.FundingManager` : l'historique de
+        `funding` est un `luce.derivatives.FundingManager` : l'historique de
         funding de chaque symbole est alors chargé sur la même plage et posé sur les
         barres (`with_funding_events`). Un symbole dont le funding échoue reste dans
         le panel, avec un funding nul, et figure dans `funding_failures`.

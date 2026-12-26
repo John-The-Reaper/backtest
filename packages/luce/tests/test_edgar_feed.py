@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.error import HTTPError
 
-from data_manager.sec.edgar_feed import (
+from luce.sec.edgar_feed import (
     EdgarFeedClient,
     FeedEntry,
     parse_current_atom,

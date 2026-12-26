@@ -7,12 +7,11 @@ from dataclasses import dataclass
 import pandas as pd
 import pytest
 from conftest import make_frames
+from noxa import BacktestConfig, MarketData, run_backtest
+from noxa.broker.models import Balance
+from noxa.live import LiveRunner, PaperBroker, RiskLimits
+from noxa.strategy import Signals, Strategy
 from test_recovery import WeightPlan, feed
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest
-from backtest_lib.live import LiveRunner, PaperBroker, RiskLimits
-from backtest_lib.strategy import Signals, Strategy
-from broker.models import Balance
 
 FREE = {"init_cash": 1000.0, "fees": 0.0, "slippage": 0.0, "benchmark": None}
 

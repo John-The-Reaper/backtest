@@ -2,7 +2,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
-from data_manager.ibkr.models import (
+
+from luce.ibkr.models import (
     Instrument,
     MarketDataType,
     OptionChainSnapshot,
@@ -11,7 +12,7 @@ from data_manager.ibkr.models import (
     OptionSnapshot,
     UnderlyingQuote,
 )
-from data_manager.options import (
+from luce.options import (
     CBOEOptionsError,
     CBOEOptionsProvider,
     DataSource,
@@ -30,7 +31,7 @@ def fixture_clock(monkeypatch):
             instant = cls(2026, 10, 8, 16, tzinfo=UTC)
             return instant.astimezone(tz) if tz is not None else instant.replace(tzinfo=None)
 
-    monkeypatch.setattr("data_manager.options.cboe.datetime", FixtureDatetime)
+    monkeypatch.setattr("luce.options.cboe.datetime", FixtureDatetime)
 
 
 def _mock_payload(
@@ -272,7 +273,7 @@ def test_response_receipt_clock_and_raw_provenance_do_not_invent_field_asof(monk
         @classmethod
         def now(cls,tz=None):
             return next(times)
-    monkeypatch.setattr("data_manager.options.cboe.datetime",Clock)
+    monkeypatch.setattr("luce.options.cboe.datetime",Clock)
     payload=_mock_payload()
     payload["timestamp"]="2026-10-08 15:45:00"
     payload["data"]["seqno"]=123

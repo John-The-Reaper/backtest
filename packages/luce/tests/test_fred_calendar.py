@@ -2,7 +2,8 @@ from datetime import date
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from data_manager.fred import FredClient
+
+from luce.fred import FredClient
 
 
 @pytest.mark.asyncio

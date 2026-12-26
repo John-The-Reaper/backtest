@@ -1,6 +1,6 @@
 """Les timestamps Alpaca doivent sortir en millisecondes quelle que soit la
 résolution choisie par pandas (us par défaut en pandas 3)."""
-from data_manager.providers.alpaca_provider import AlpacaProvider
+from luce.providers.alpaca_provider import AlpacaProvider
 
 
 def test_bars_to_df_milliseconds():

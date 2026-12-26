@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
-from data_manager.ibkr.models import (
+from luce.ibkr.models import (
     Instrument,
     MarketDataType,
     OptionChainSnapshot,
@@ -10,7 +10,7 @@ from data_manager.ibkr.models import (
     OptionSnapshot,
     UnderlyingQuote,
 )
-from data_manager.options import AlpacaOptionsProvider, fill_missing_from_alpaca
+from luce.options import AlpacaOptionsProvider, fill_missing_from_alpaca
 
 
 def _primary(observed_at: datetime, *, iv=None, oi=None, multiplier=100):

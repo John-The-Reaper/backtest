@@ -178,7 +178,7 @@ def _own_parallel_kernels(strategy: Strategy) -> list[str]:
     fois, arrête le processus. Dans le doute, le balayage reste sur un thread.
     """
     module = sys.modules.get(type(strategy).__module__)
-    if module is None or module.__name__.startswith("backtest_lib."):
+    if module is None or module.__name__.startswith("noxa."):
         return []
     found = []
     for name, value in vars(module).items():

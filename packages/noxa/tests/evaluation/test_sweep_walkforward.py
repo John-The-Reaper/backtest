@@ -6,11 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest, run_sweep, walk_forward
-from backtest_lib.evaluation.sweep import parameter_grid
-from backtest_lib.evaluation.walkforward import make_folds
-from backtest_lib.strategies import MovingAverageCross, ZScoreReversion
+from noxa import BacktestConfig, MarketData, run_backtest, run_sweep, walk_forward
+from noxa.evaluation.sweep import parameter_grid
+from noxa.evaluation.walkforward import make_folds
+from noxa.strategies import MovingAverageCross, ZScoreReversion
 
 GRID = {"window": [8, 16, 32], "entry": [1.0, 2.0]}
 CONFIG = BacktestConfig(fees=0.0005, slippage=0.0002)

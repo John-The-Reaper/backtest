@@ -9,12 +9,11 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-
-from backtest_lib import BacktestConfig, run_backtest, save_run
-from backtest_lib.cli import main
-from backtest_lib.runs.experiment import Experiment, load_data, run_experiment
-from backtest_lib.runs.store import jsonable, run_hash
-from backtest_lib.strategies import ZScoreReversion
+from noxa import BacktestConfig, run_backtest, save_run
+from noxa.cli import main
+from noxa.runs.experiment import Experiment, load_data, run_experiment
+from noxa.runs.store import jsonable, run_hash
+from noxa.strategies import ZScoreReversion
 
 TOML = """
 name = "demo"
@@ -223,7 +222,7 @@ def test_experiment_errors_come_before_any_simulation(experiment_file, tmp_path)
 
 def test_a_failing_sweep_leaves_no_run_folder(experiment_file, tmp_path, monkeypatch):
     """Le balayage est calculé avant toute écriture : son échec ne laisse pas de run à moitié fait."""
-    from backtest_lib import experiment as module
+    from noxa import experiment as module
 
     def boom(*args, **kwargs):
         raise ValueError("Aucune combinaison n'a de métrique définie (pas de trade ?)")

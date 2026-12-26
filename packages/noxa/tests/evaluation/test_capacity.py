@@ -12,11 +12,10 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import pytest
-
-from backtest_lib import BacktestConfig, MarketData, run_backtest
-from backtest_lib.evaluation.capacity import capacity_curve, order_participation, participation
-from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
-from backtest_lib.strategy import Orders, Strategy
+from noxa import BacktestConfig, MarketData, run_backtest
+from noxa.evaluation.capacity import capacity_curve, order_participation, participation
+from noxa.strategies import CrossSectionalMomentum, ZScoreReversion
+from noxa.strategy import Orders, Strategy
 
 FREE = {"init_cash": 100_000.0, "fees": 0.0, "slippage": 0.0, "benchmark": None}
 QUARTER = {"max_participation": 0.25}

@@ -1,5 +1,6 @@
 import pytest
-from data_manager.derivatives import PerpetualMarketDataClient
+
+from luce.derivatives import PerpetualMarketDataClient
 
 
 def payload(url: str):

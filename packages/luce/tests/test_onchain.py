@@ -4,7 +4,8 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from data_manager.onchain import OnchainClient, OnchainPoint, dated_rows
+
+from luce.onchain import OnchainClient, OnchainPoint, dated_rows
 
 NOW = datetime(2026, 11, 29, 20, tzinfo=UTC)
 TODAY = NOW.date()

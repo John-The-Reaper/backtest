@@ -9,13 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import BacktestConfig, MarketData
-from backtest_lib.live import LiveRunner, PaperBroker
-from backtest_lib.strategies import CrossSectionalMomentum, ZScoreReversion
-from backtest_lib.strategy import Strategy, Weights
-from broker.exceptions import BrokerConnectionError, InsufficientFunds, OrderNotFound
-from broker.models import OrderStatus
+from noxa import BacktestConfig, MarketData
+from noxa.broker.exceptions import BrokerConnectionError, InsufficientFunds, OrderNotFound
+from noxa.broker.models import OrderStatus
+from noxa.live import LiveRunner, PaperBroker
+from noxa.strategies import CrossSectionalMomentum, ZScoreReversion
+from noxa.strategy import Strategy, Weights
 
 
 @dataclass(frozen=True)

@@ -8,8 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import make_frames
-
-from backtest_lib import (
+from noxa import (
     BacktestConfig,
     MarketData,
     Signals,
@@ -19,8 +18,8 @@ from backtest_lib import (
     run_backtest,
     run_sweep,
 )
-from backtest_lib.strategies import REGISTRY, LeadSpreadReversion, PairsSpread, ZScoreReversion
-from backtest_lib.strategy import signals_to_positions
+from noxa.strategies import REGISTRY, LeadSpreadReversion, PairsSpread, ZScoreReversion
+from noxa.strategy import signals_to_positions
 
 
 @dataclass(frozen=True)
@@ -279,7 +278,7 @@ def test_benchmark_follows_the_price_across_a_missing_bar(frames):
 
 def test_allow_short_does_not_change_the_long_exit():
     """`exit` fixe la sortie longue ; la vente à découvert en est le miroir."""
-    from backtest_lib.strategies.mean_reversion import _zscore_signals
+    from noxa.strategies.mean_reversion import _zscore_signals
 
     z = pd.DataFrame({"a": [-2.5, -1.0, -0.3, 0.2, 0.6, 2.5, 1.0, 0.3, -0.2, -0.6]})
     for exit_level in (0.5, 0.0, -0.5):

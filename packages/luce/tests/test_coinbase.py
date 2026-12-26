@@ -1,7 +1,8 @@
 from decimal import Decimal
 
 import pytest
-from data_manager.coinbase import (
+
+from luce.coinbase import (
     CoinbaseAccountClient,
     CoinbaseMarketDataClient,
     CryptoOrderBookUpdate,
@@ -29,7 +30,7 @@ async def test_public_product_book_uses_no_credentials_and_preserves_source_time
         assert timeout == 15
         return BytesIO(json.dumps(payload).encode())
 
-    monkeypatch.setattr("data_manager.coinbase.client.urlopen", urlopen)
+    monkeypatch.setattr("luce.coinbase.client.urlopen", urlopen)
     result = await CoinbaseMarketDataClient().fetch_product_book("btc-usd")
     assert result == payload
     assert parse_qs(urlparse(calls[0].full_url).query) == {
@@ -143,7 +144,7 @@ async def test_public_historical_candles_bounds_units_and_validation(monkeypatch
         calls.append(req)
         return BytesIO(json.dumps(payload).encode())
 
-    monkeypatch.setattr("data_manager.coinbase.client.urlopen", request)
+    monkeypatch.setattr("luce.coinbase.client.urlopen", request)
     client = CoinbaseMarketDataClient()
     bars = await client.fetch_candles("btc-usd", start, start+timedelta(minutes=10))
     assert [b.start.timestamp() for b in bars] == [stamp, stamp+300]

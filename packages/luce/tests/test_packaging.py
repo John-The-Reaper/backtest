@@ -1,20 +1,11 @@
-"""Garde-fou : chaque sous-package du dépôt doit être déclaré dans pyproject.toml."""
+"""Garde-fou : un dossier de code sans __init__.py serait oublié à l'installation."""
 
-import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "luce"
 
 
-def test_all_subpackages_are_declared():
-    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    setuptools = config["tool"]["setuptools"]
-    on_disk = {
-        f"data_manager.{d.name}"
-        for d in ROOT.iterdir()
-        if d.is_dir() and (d / "__init__.py").is_file() and d.name != "tests"
-    }
-    declared = set(setuptools["packages"])
-    mapped = set(setuptools["package-dir"])
-    assert on_disk <= declared, f"absents de packages: {sorted(on_disk - declared)}"
-    assert on_disk <= mapped, f"absents de package-dir: {sorted(on_disk - mapped)}"
+def test_every_code_folder_is_a_package():
+    folders = {path.parent for path in SOURCE.rglob("*.py")}
+    assert len(folders) > 10
+    assert not [str(f) for f in folders if not (f / "__init__.py").is_file()]
